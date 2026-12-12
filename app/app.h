@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Synthagotchi: the app's half of the contract with fm1-base (base/include/plat.h, device/unity.c,
+ * host/plat_host.c). A musical virtual pet that lives in the FM-1. */
+#pragma once
+#include <stdint.h>
+#include "plat.h"
+
+#define APP_NAME "SYNTHAGOTCHI"
+#ifndef APP_VERSION                      /* a release build passes its own (base/tools/build.py --release X.Y) */
+#define APP_VERSION "0.1-dev"
+#endif
+#define APP_SPLASH_RGB RGB(232, 168, 72) /* honey-amber tungsten */
+#define APP_BLOCK 128u                   /* frames per audio block: 2.9 ms at 44.1 kHz */
+#define APP_CANVAS_PX (240u * 40u)       /* the screen is drawn in six 240 x 40 strips (pet_gfx.h) */
+
+/* the store: the pet (one 64-byte record, A/B sectors, CRC: storage.c) and the panel's calibration */
+enum { OBJ_PET, OBJ_PANEL, OBJ_NOBJ };
+#define APP_STORE_MAP {0xFC000u, 0xDC000u}
+
+/* the contract: the platform calls these */
+void app_init(void);                     /* boot: the voice, then the saved pet (or an egg) */
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);   /* audio interrupt */
+void app_panic(void);                    /* silence now (before an update rewrites the flash) */
+void app_ui_init(void);                  /* the first screen, after the splash */
+void app_frame(void);                    /* the UI: input and a redraw, about 60 times a second */
+void app_input_only(void);               /* between frames: input only */
+void app_say(const char *a, const char *b);   /* a caption on the screen and to a screen reader */
+
+/* the host simulator's checks (host/plat_host.c "expect") */
+#define APP_HOST_EXPECT
+int app_expect(const char *what, int *got);

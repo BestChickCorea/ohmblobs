@@ -1,0 +1,19 @@
+# Synthagotchi build settings (base/tools/build.py)
+name = "SYNTHAGOTCHI"
+id_prefix = "FM-1_117"         # package identity: dev builds FM-1_11700. PICK YOUR OWN before a release: every
+                               # firmware needs a unique prefix (fm1-dev wiki: Firmware Package Format)
+usb_manufacturer = "Synthagotchi"
+usb_product = "Synthagotchi"
+o2 = ["pet/pet_seq.c", "pet/pet_music.c", "pet/pet_voice.c"]   # the sequencer and the voice, compiled at -O2
+include = ["pet"]
+words = "words.tsv"
+tagline = "a cozy musical pet that lives in your FM-1"
+repo = "https://github.com/BestChickCorea/synthagotchi"
+licence = "MPL-2.0"
+credits = ""
+author = "BestChickCorea"
+description = "Synthagotchi is a musical virtual pet for the M-VAVE FM-1. Hatch one of four synth creatures, feed it by playing in the mode it craves, pop static gremlins with the filter, and jam while it sings its own Turing-machine melodies. Neglect it and it slowly turns into a black metal overlord."
+tags = ["synth", "generative"]
+install = "https://bestchickcorea.github.io/synthagotchi/install/"
+site = "https://bestchickcorea.github.io/synthagotchi/"
+screenshot = "docs/img/screen-home.png"

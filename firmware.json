@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "synthagotchi",
+  "name": "Synthagotchi",
+  "author": "BestChickCorea",
+  "license": "MPL-2.0",
+  "tagline": "a cozy musical pet that lives in your FM-1",
+  "description": "Synthagotchi is a musical virtual pet for the M-VAVE FM-1. Hatch one of four synth creatures, feed it by playing in the mode it craves, pop static gremlins with the filter, and jam while it sings its own Turing-machine melodies. Neglect it and it slowly turns into a black metal overlord.",
+  "tags": ["synth", "generative"],
+  "install": "https://bestchickcorea.github.io/synthagotchi/install/",
+  "site": "https://bestchickcorea.github.io/synthagotchi/",
+  "source": "https://github.com/BestChickCorea/synthagotchi",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["usb-audio-in", "usb-audio-out", "screen-reader"]
+  }
+}

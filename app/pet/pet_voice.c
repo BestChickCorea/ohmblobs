@@ -1,0 +1,358 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* pet_voice: see pet_voice.h. */
+#include "pet_voice.h"
+#include "pet_types.h"
+#include "pet_seq.h"
+#include "fastmath.h"
+#include "plat.h"                        /* PLAT_POOL: the echo's line in the pool, not the 96 KB of .bss */
+
+#define TWO_PI 6.2831853f
+
+typedef struct {
+    float a, d, s, r;                    /* seconds, sustain 0..1 */
+} adsr_t;
+
+typedef struct {
+    const char *name;
+    adsr_t env;
+    float p[4];                          /* the engine's own: see each engine */
+} preset_t;
+
+/* Preset DNA: name, envelope, engine parameters.
+ * Algor (FM):      p0 ratio, p1 index, p2 index decay (s), p3 feedback
+ * Bellows (VA):    p0 cutoff (Hz), p1 resonance 0..1, p2 env amount (oct), p3 square mix
+ * Spline (WT):     p0 morph 0..3, p1 scan depth, p2 scan rate (Hz), p3 formant amount
+ * Thump (drums):   p0 pitch drop (oct), p1 noise 0..1, p2 decay (s), p3 tone */
+static const preset_t PRESETS[ENGINE_COUNT][PV_PRESETS] = {
+    {{"GLASS HARP", {0.004f, 1.2f, 0.0f, 1.0f}, {3.5f, 2.2f, 0.9f, 0.0f}},
+     {"E-PIANO", {0.002f, 1.6f, 0.15f, 0.5f}, {1.0f, 1.6f, 0.5f, 0.1f}},
+     {"CHAPEL BELL", {0.001f, 2.5f, 0.0f, 1.6f}, {1.41f, 3.0f, 1.8f, 0.0f}},
+     {"TIN ROBOT", {0.003f, 0.4f, 0.4f, 0.2f}, {2.76f, 4.0f, 0.25f, 0.35f}}},
+    {{"WARM BRASS", {0.03f, 0.5f, 0.7f, 0.35f}, {900.0f, 0.25f, 2.0f, 0.0f}},
+     {"ACID LEAD", {0.002f, 0.25f, 0.4f, 0.12f}, {500.0f, 0.82f, 3.5f, 0.6f}},
+     {"WARM SUB", {0.01f, 0.4f, 0.8f, 0.25f}, {420.0f, 0.1f, 1.0f, 1.0f}},
+     {"COZY PAD", {0.6f, 1.0f, 0.8f, 1.4f}, {1300.0f, 0.15f, 0.6f, 0.3f}}},
+    {{"VOWEL PAD", {0.25f, 0.8f, 0.7f, 0.9f}, {1.0f, 0.8f, 0.35f, 0.8f}},
+     {"DIGI SWEEP", {0.01f, 0.6f, 0.5f, 0.4f}, {2.0f, 1.0f, 1.2f, 0.0f}},
+     {"GLASS PAD", {0.4f, 1.2f, 0.6f, 1.2f}, {0.4f, 0.4f, 0.2f, 0.3f}},
+     {"WHISTLE", {0.05f, 0.3f, 0.8f, 0.3f}, {0.0f, 0.1f, 5.0f, 0.0f}}},
+    {{"808 BOOM", {0.001f, 0.35f, 0.0f, 0.2f}, {1.5f, 0.05f, 0.45f, 0.2f}},
+     {"LO-FI KIT", {0.001f, 0.2f, 0.0f, 0.1f}, {1.0f, 0.35f, 0.22f, 0.6f}},
+     {"CLAP TOMS", {0.001f, 0.25f, 0.0f, 0.15f}, {0.7f, 0.6f, 0.3f, 0.4f}},
+     {"WOOD BLOCK", {0.001f, 0.08f, 0.0f, 0.05f}, {0.3f, 0.0f, 0.09f, 1.0f}}},
+};
+
+typedef struct {
+    uint8_t on, held, lane, note;
+    float vel, inc, ph, ph2, fb, env, t, idx;
+    uint32_t stage;                      /* 0 attack 1 decay 2 sustain 3 release 4 idle */
+    float lp, bp;                        /* SVF state */
+    uint32_t age;
+} voice_t;
+
+typedef struct {
+    uint8_t on, kind;                    /* 0 kick 1 snare 2 hat 3 open hat 4 rim 5 ride 6 noise */
+    float t, vel, ph, hp;
+} drum_t;
+
+static float sr = 44117.647f, isr = 1.0f / 44117.647f;
+static uint32_t eng, pre;
+static const preset_t *P = &PRESETS[0][0];
+static voice_t v[PV_VOICES];
+static drum_t dr[6];
+static uint32_t age, rng = 0x12345u;
+static float drive, sub_on, wind, duty = 0.5f, trem, trem_ph, formant = 0.5f, duck = 1.0f, wind_lp, lfo_ph;
+static uint32_t chip;                    /* a duty param arrived lately: pulse waves (Chiptune Gremlin) */
+static volatile float mouth;
+static volatile uint32_t kicks, snares;
+#define ECHO_N 8192u                     /* ~186 ms of misty echo */
+static float echo[ECHO_N] PLAT_POOL;
+static uint32_t echo_w;
+
+static inline float noise(void)
+{
+    rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+    return (float)(int32_t)rng * (1.0f / 2147483648.0f);
+}
+static inline float mtof(float n) { return 440.0f * fm_exp2f((n - 69.0f) * (1.0f / 12.0f)); }
+static inline float blep(float t, float dt)  /* polyBLEP for the saw and the pulse */
+{
+    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
+    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
+    return 0.0f;
+}
+static inline float saw(float ph, float dt) { return 2.0f * ph - 1.0f - blep(ph, dt); }
+static inline float pulse(float ph, float dt, float w)
+{
+    float p2 = ph + 1.0f - w;
+    if (p2 >= 1.0f) p2 -= 1.0f;
+    return (ph < w ? 1.0f : -1.0f) + blep(ph, dt) - blep(p2, dt);
+}
+
+void pv_init(float rate)
+{
+    uint32_t i;
+    sr = rate;
+    isr = 1.0f / rate;
+    for (i = 0; i < PV_VOICES; i++) v[i].stage = 4;
+    for (i = 0; i < ECHO_N; i++) echo[i] = 0.0f;
+    pv_species(ENGINE_ALGOR_FM, 0);
+}
+
+void pv_species(uint32_t e, uint32_t p)
+{
+    eng = e < ENGINE_COUNT ? e : 0;
+    pre = p < PV_PRESETS ? p : 0;
+    P = &PRESETS[eng][pre];
+}
+
+const char *pv_preset_name(uint32_t e, uint32_t p)
+{
+    return PRESETS[e % ENGINE_COUNT][p % PV_PRESETS].name;
+}
+
+void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
+{
+    uint32_t i, best = 0, best_age = 0xFFFFFFFFu;
+    voice_t *o;
+    if (eng == ENGINE_THUMP_DRUM && lane != PV_LANE_PLAYER && lane != PV_LANE_MELODY) {
+        /* Thump has no indoor voice: harmony and bass become drum hits */
+        pv_drum(lane == PV_LANE_BASS ? 36u : 37u, vel);
+        return;
+    }
+    for (i = 0; i < PV_VOICES; i++) {    /* a free voice, else the one released longest ago, else the oldest */
+        uint32_t a = v[i].stage == 4 ? 0u : v[i].stage == 3 ? v[i].age >> 1 : v[i].age;
+        if (v[i].stage == 4) { best = i; break; }
+        if (a < best_age) { best_age = a; best = i; }
+    }
+    o = &v[best];
+    o->on = 1; o->held = 1; o->lane = (uint8_t)lane; o->note = (uint8_t)note;
+    o->vel = (float)vel * (1.0f / 127.0f);
+    o->inc = mtof((float)note) * isr;
+    o->ph = o->ph2 = o->fb = 0.0f;
+    o->t = 0.0f;
+    o->stage = 0;
+    o->idx = 1.0f;
+    o->age = ++age;
+    if (o->env > 0.3f) o->env = 0.3f;    /* a stolen voice restarts softly, without a click */
+}
+
+void pv_note_off(uint32_t lane, uint32_t note)
+{
+    uint32_t i;
+    for (i = 0; i < PV_VOICES; i++)
+        if (v[i].held && v[i].lane == lane && v[i].note == note) {
+            v[i].held = 0;
+            if (v[i].stage < 3) v[i].stage = 3;
+        }
+}
+
+void pv_drum(uint32_t note, uint32_t vel)
+{
+    uint32_t i, k, slot = 0xFFu;
+    float t_max = -1.0f;
+    switch (note) {
+    case 36: k = 0; kicks++; break;
+    case 38: k = 1; snares++; break;
+    case 42: k = 2; break;
+    case 46: k = 3; break;
+    case 37: k = 4; break;
+    case 51: k = 5; break;
+    case 39: k = 6; snares++; break;
+    default: k = 4; break;
+    }
+    for (i = 0; i < 6u && slot == 0xFFu; i++)   /* the same drum chokes itself */
+        if (dr[i].on && dr[i].kind == k) slot = i;
+    for (i = 0; i < 6u && slot == 0xFFu; i++)   /* else a free one */
+        if (!dr[i].on) slot = i;
+    if (slot == 0xFFu)                          /* else the oldest */
+        for (i = 0; i < 6u; i++)
+            if (dr[i].t > t_max) { slot = i; t_max = dr[i].t; }
+    dr[slot].on = 1; dr[slot].kind = (uint8_t)k; dr[slot].t = 0.0f; dr[slot].ph = 0.0f;
+    dr[slot].vel = (float)vel * (1.0f / 127.0f);
+}
+
+void pv_param(uint32_t id, int32_t val)
+{
+    switch (id) {
+    case PET_PARAM_DRIVE: drive = (float)val; break;
+    case PET_PARAM_SUB_OCT: sub_on = (float)val; break;
+    case PET_PARAM_DUCK: duck = 1.0f - 0.006f * (float)val; break;     /* 100 -> 0.4, recovers in the render */
+    case PET_PARAM_FORMANT: formant = (float)val * (1.0f / 1023.0f); break;
+    case PET_PARAM_DUTY: duty = val == 0 ? 0.125f : val == 1 ? 0.25f : 0.5f; chip = 44100u; break;
+    case PET_PARAM_TREMOLO: trem = (float)val * (1.0f / 127.0f); break;
+    case PET_PARAM_WIND: wind = (float)val * (1.0f / 127.0f); break;
+    default: break;
+    }
+}
+
+void pv_all_off(void)
+{
+    uint32_t i;
+    for (i = 0; i < PV_VOICES; i++) { v[i].held = 0; if (v[i].stage < 3) v[i].stage = 3; }
+}
+
+/* one melodic voice's sample, by species */
+static inline float voice_sample(voice_t *o)
+{
+    const float *p = P->p;
+    float dt = o->inc, s;
+    if (chip) {                          /* the Chiptune Gremlin: a bare pulse whatever the species */
+        s = pulse(o->ph, dt, duty) * 0.7f;
+    } else if (eng == ENGINE_ALGOR_FM) {
+        float idx = p[1] * fm_exp2f(-o->t / (p[2] + 1e-3f)) + 0.3f;
+        float m = fm_sinf(TWO_PI * o->ph2 + p[3] * o->fb);
+        o->fb = m;
+        s = fm_sinf(TWO_PI * o->ph + idx * m);
+        o->ph2 += dt * p[0];
+        if (o->ph2 >= 1.0f) o->ph2 -= 1.0f;
+    } else if (eng == ENGINE_BELLOWS_VA) {
+        float x = (1.0f - p[3]) * saw(o->ph, dt) + p[3] * pulse(o->ph, dt, 0.5f);
+        float fc = p[0] * fm_exp2f(p[2] * o->env * o->vel) * (0.6f + 0.8f * formant);
+        float f = 2.0f * fm_sinf(3.14159265f * fm_clampf(fc * isr, 0.0f, 0.24f));
+        float q = 1.9f - 1.8f * p[1];
+        float hp = x - o->lp - q * o->bp;
+        o->bp += f * hp;
+        o->lp += f * o->bp;
+        o->bp = fm_flush(o->bp);
+        o->lp = fm_flush(o->lp);
+        s = o->lp;
+    } else if (eng == ENGINE_SPLINE_WT) {
+        /* morph sine -> triangle -> saw -> pulse, scanned by an LFO: Spline's jittery wavetable */
+        float pos = fm_clampf(p[0] + p[1] * fm_sinf(TWO_PI * lfo_ph * p[2]) + 0.6f * (formant - 0.5f), 0.0f, 2.99f);
+        float a = fm_sinf(TWO_PI * o->ph), b = 4.0f * fm_fabsf(o->ph - 0.5f) - 1.0f, c = saw(o->ph, dt),
+              d = pulse(o->ph, dt, 0.3f), w0, w1, fr;
+        uint32_t k = (uint32_t)pos;
+        fr = pos - (float)k;
+        w0 = k == 0 ? a : k == 1 ? b : c;
+        w1 = k == 0 ? b : k == 1 ? c : d;
+        s = w0 + (w1 - w0) * fr;
+        if (p[3] > 0.0f) {               /* a vowel: a resonant band on the wave */
+            float fc = 500.0f + 1800.0f * formant, f = 2.0f * fm_sinf(3.14159265f * fc * isr);
+            float hp = s - o->lp - 0.3f * o->bp;
+            o->bp += f * hp; o->lp += f * o->bp;
+            o->bp = fm_flush(o->bp); o->lp = fm_flush(o->lp);
+            s = s * (1.0f - p[3]) + o->bp * p[3] * 1.5f;
+        }
+    } else {                             /* Thump's keys: tuned membranes */
+        float f = fm_exp2f(p[0] * fm_exp2f(-o->t * 30.0f));
+        s = fm_sinf(TWO_PI * o->ph) * (1.0f - p[1]) + noise() * p[1] * fm_exp2f(-o->t * 40.0f);
+        o->ph += dt * (f - 1.0f);
+        if (o->ph >= 1.0f) o->ph -= 1.0f;
+        if (o->t > p[2] && o->stage < 3) o->stage = 3;
+    }
+    o->ph += dt;
+    if (o->ph >= 1.0f) o->ph -= 1.0f;
+    return s;
+}
+
+static inline float env_step(voice_t *o, const adsr_t *e)
+{
+    switch (o->stage) {
+    case 0:
+        o->env += isr / (e->a + 1e-4f);
+        if (o->env >= 1.0f) { o->env = 1.0f; o->stage = 1; }
+        break;
+    case 1:
+        o->env += (e->s - o->env) * (isr * 5.0f / (e->d + 1e-3f));
+        if (o->env - e->s < 0.001f) o->stage = 2;
+        if (eng == ENGINE_THUMP_DRUM && o->env < 0.002f) o->stage = 4;
+        break;
+    case 2:
+        if (e->s < 0.001f) o->stage = 3;
+        break;
+    case 3:
+        o->env -= o->env * (isr * 5.0f / (e->r + 1e-3f));
+        if (o->env < 0.0005f) { o->env = 0.0f; o->stage = 4; o->on = 0; }
+        break;
+    default: break;
+    }
+    return o->env;
+}
+
+static inline float drum_sample(drum_t *d)
+{
+    float t = d->t, s = 0.0f, a;
+    switch (d->kind) {
+    case 0:                              /* kick: a sine falling 150 -> 45 Hz */
+        d->ph += (45.0f + 105.0f * fm_exp2f(-t * 40.0f)) * isr;
+        a = fm_exp2f(-t * 9.0f);
+        s = fm_sinf(TWO_PI * d->ph) * a * 1.2f;
+        if (t > 0.6f) d->on = 0;
+        break;
+    case 1: case 6:                      /* snare: noise and a 190 Hz body; the chip's is noise alone */
+        d->ph += 190.0f * isr;
+        a = fm_exp2f(-t * (d->kind == 6 ? 30.0f : 22.0f));
+        s = (noise() * 0.7f + (d->kind == 1 ? 0.5f * fm_sinf(TWO_PI * d->ph) : 0.0f)) * a;
+        if (t > 0.3f) d->on = 0;
+        break;
+    case 2: case 3: case 5: {            /* hats and ride: high-passed noise */
+        float n = noise(), h = n - d->hp;
+        d->hp += 0.25f * (n - d->hp);
+        a = fm_exp2f(-t * (d->kind == 2 ? 70.0f : d->kind == 3 ? 12.0f : 6.0f));
+        s = h * a * (d->kind == 5 ? 0.35f : 0.5f);
+        if (t > (d->kind == 2 ? 0.12f : 0.9f)) d->on = 0;
+        break;
+    }
+    default:                             /* rim: a short wooden click */
+        d->ph += 1700.0f * isr;
+        s = fm_sinf(TWO_PI * d->ph) * fm_exp2f(-t * 90.0f) * 0.7f;
+        if (t > 0.08f) d->on = 0;
+        break;
+    }
+    if (d->ph >= 1.0f) d->ph -= 1.0f;
+    d->t += isr;
+    return s * d->vel;
+}
+
+void pv_render(float *l, float *r, uint32_t n)
+{
+    uint32_t i, k;
+    float peak = 0.0f, g_drive = 1.0f + drive * drive * 2.5f;
+    if (chip) chip = chip > n ? chip - n : 0;
+    for (i = 0; i < n; i++) {
+        float s = 0.0f, dsum = 0.0f, e, out;
+        for (k = 0; k < PV_VOICES; k++) {
+            voice_t *o = &v[k];
+            if (o->stage == 4) continue;
+            e = env_step(o, &P->env);
+            s += voice_sample(o) * e * o->vel * (o->lane == PV_LANE_HARMONY ? 0.55f : 0.8f);
+            o->t += isr;
+            if (o->lane != PV_LANE_HARMONY && e * o->vel > peak) peak = e * o->vel;
+        }
+        for (k = 0; k < 6u; k++)
+            if (dr[k].on) dsum += drum_sample(&dr[k]);
+        if (trem > 0.0f)                 /* the crooner's tremolo, 6 Hz */
+            s *= 1.0f - trem * 0.5f * (1.0f + fm_sinf(TWO_PI * trem_ph));
+        trem_ph += 6.0f * isr;
+        if (trem_ph >= 1.0f) trem_ph -= 1.0f;
+        lfo_ph += isr;
+        if (lfo_ph >= 1000.0f) lfo_ph -= 1000.0f;
+        s *= duck;
+        duck += (1.0f - duck) * 0.0004f;
+        out = s * 0.6f + dsum * 0.35f;
+        if (drive > 0.0f)                /* Sickness: grunge -> thrash -> overlord fuzz */
+            out = fm_tanhf(out * g_drive) * (0.9f / (0.6f + 0.1f * drive));
+        if (wind > 0.0f) {               /* cold wind in the midnight pines */
+            wind_lp += 0.02f * (noise() - wind_lp);
+            out += wind_lp * wind * 0.6f;
+        }
+        {                                /* a little misty echo */
+            uint32_t rd = (echo_w + 1u) & (ECHO_N - 1u);
+            float e2 = echo[rd];
+            echo[echo_w] = fm_flush(out + e2 * 0.35f);
+            echo_w = rd;
+            out += e2 * 0.18f;
+        }
+        out = fm_clampf(out, -1.2f, 1.2f);
+        l[i] = out;
+        r[i] = out;
+        if (fm_fabsf(dsum) > peak && eng == ENGINE_THUMP_DRUM) peak = fm_fabsf(dsum);
+    }
+    (void)sub_on;
+    mouth += ((peak > 1.0f ? 1.0f : peak) - mouth) * 0.5f;
+}
+
+float pv_mouth(void) { return mouth; }
+uint32_t pv_kicks(void) { return kicks; }
+uint32_t pv_snares(void) { return snares; }

@@ -1,0 +1,284 @@
+/* Host tests for pet_seq / pet_music / pet_gfx layout. Build: make test */
+#include <stdio.h>
+#include <string.h>
+#include "pet_seq.h"
+#include "pet_gfx.h"
+#include "pet_config.h"
+
+static int fails = 0;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("  FAIL %s:%d: ", __FILE__, __LINE__); \
+                           printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+/* ---- event sink that validates note on/off pairing ---------------------- */
+typedef struct {
+    uint8_t  active[4][128];
+    uint32_t ons, offs, drums, params, orphan_offs, bad_frame;
+    uint32_t mel_ons, mel_out_of_scale;
+    uint16_t scale_mask; int check_scale;
+    uint16_t nframes;
+    uint32_t inspire_on, inspire_off, ducks, duty;
+    int      verbose;
+} Sink;
+
+static const char *lane_name[] = { "MEL", "HAR", "BAS", "DRM" };
+
+static void sink(void *ctx, const PetSeqEvent *e)
+{
+    Sink *k = (Sink *)ctx;
+    if (e->frame >= k->nframes) k->bad_frame++;
+    switch (e->type) {
+    case PET_EV_NOTE_ON:
+        k->ons++;
+        k->active[e->lane][e->note]++;
+        if (e->lane == PET_LANE_MELODY) {
+            k->mel_ons++;
+            if (k->check_scale && !((k->scale_mask >> (e->note % 12)) & 1)) k->mel_out_of_scale++;
+        }
+        if (k->verbose) printf("    +%-3s n%-3u v%-3u len%u\n", lane_name[e->lane], e->note, e->vel, e->len);
+        break;
+    case PET_EV_NOTE_OFF:
+        k->offs++;
+        if (k->active[e->lane][e->note]) k->active[e->lane][e->note]--; else k->orphan_offs++;
+        break;
+    case PET_EV_DRUM:
+        k->drums++;
+        if (k->verbose) printf("    *DRM %u v%u\n", e->note, e->vel);
+        break;
+    default:
+        k->params++;
+        if (e->param == PET_PARAM_INSPIRE) { if (e->value) k->inspire_on++; else k->inspire_off++; }
+        if (e->param == PET_PARAM_DUCK) k->ducks++;
+        if (e->param == PET_PARAM_DUTY) k->duty++;
+        break;
+    }
+}
+
+static uint32_t hanging(const Sink *k)
+{
+    uint32_t n = 0; int l, i;
+    for (l = 0; l < 4; l++) for (i = 0; i < 128; i++) n += k->active[l][i];
+    return n;
+}
+
+static void run_frames(PetSeq *s, Sink *k, uint32_t frames)
+{
+    k->nframes = PET_AUDIO_BLOCK;
+    while (frames >= PET_AUDIO_BLOCK) { pet_seq_process(s, PET_AUDIO_BLOCK, sink, k); frames -= PET_AUDIO_BLOCK; }
+}
+
+static const char *genre_name[GENRE_COUNT] = {
+    "Default/Baby", "Jazz Cat", "Black Metal", "Club DJ", "Junkyard Folk",
+    "Ambient Space", "Chiptune", "Velvet Crooner" };
+
+/* ------------------------------------------------------------------------ */
+static void test_euclid(void)
+{
+    uint32_t m; int i, c;
+    printf("[euclid]\n");
+    CHECK(pet_euclid(3, 8, 0) == 0x49, "E(3,8) = %#x", pet_euclid(3, 8, 0));     /* x..x..x. */
+    CHECK(pet_euclid(0, 8, 0) == 0, "E(0,8)");
+    CHECK(pet_euclid(8, 8, 0) == 0xFF, "E(8,8)");
+    CHECK(pet_euclid(4, 16, 0) == 0x1111, "E(4,16) = four on the floor");
+    CHECK(pet_euclid(3, 8, 1) == 0x92, "E(3,8) rot1 = %#x", pet_euclid(3, 8, 1));
+    for (int k = 1; k <= 16; k++) {
+        m = pet_euclid((uint8_t)k, 16, 3);
+        for (c = 0, i = 0; i < 32; i++) c += (int)((m >> i) & 1u);
+        CHECK(c == k && (m >> 16) == 0, "E(%d,16) popcount %d", k, c);
+    }
+    CHECK(pet_euclid(5, 32, 0) != 0, "n=32 works");
+}
+
+static void test_music(void)
+{
+    printf("[music]\n");
+    uint32_t leds = pet_music_key_led_mask(0, PET_MODE_IONIAN);  /* C major on F3..G5 */
+    int c = 0; for (int i = 0; i < 27; i++) c += (int)((leds >> i) & 1u);
+    CHECK(c == 16, "C major lights %d of 27 keys (expect 16)", c);
+    CHECK(((leds >> 7) & 1u) == 1u, "C4 (key 7) lit");
+    CHECK(((leds >> 1) & 1u) == 0u, "F#3 (key 1) dark");
+    CHECK(pet_music_degree_to_note(&pet_scales[PET_MODE_DORIAN], 62, 2) == 65, "D dorian deg2 = F");
+    CHECK(pet_music_degree_to_note(&pet_scales[PET_MODE_IONIAN], 60, -1) == 59, "deg -1 = B3");
+    CHECK(pet_music_degree_to_note(&pet_scales[PET_MODE_IONIAN], 60, 7) == 72, "deg 7 = C5");
+    CHECK(pet_music_degree_to_note(&pet_scales[PET_MODE_IONIAN], 120, 64) == 127, "clamp hi");
+}
+
+/* Every genre, continuous mode, Thump present: pairing, timing, scale */
+static void test_genres(void)
+{
+    static const int scale_safe[GENRE_COUNT] = { 1, 0, 0, 1, 1, 1, 1, 1 };
+    printf("[genres]  (16 bars each @ 120 bpm, continuous, Thump visiting)\n");
+    for (int g = 0; g < GENRE_COUNT; g++) {
+        static PetSeq s; static Sink k; PetSeqControl c; PetSeqStatus st;
+        memset(&k, 0, sizeof k);
+        pet_seq_init(&s, 1234u + (uint32_t)g);
+        pet_seq_control_defaults(&c);
+        c.genre = (uint8_t)g; c.bpm = 120; c.run_mode = PET_RUN_CONTINUOUS;
+        c.thump_present = 1; c.day_root_pc = 2; c.day_mode = PET_MODE_DORIAN;
+        pet_seq_apply(&s, &c);
+        k.nframes = PET_AUDIO_BLOCK;
+        pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k);   /* adopt */
+        pet_seq_get_status(&s, &st);
+        k.scale_mask = pet_music_pc_mask(st.root_pc, (PetMode)st.mode);
+        k.check_scale = scale_safe[g] && s.live.prof.alt_every == 0;
+
+        /* 16 bars: bar length in frames = ppb * spp */
+        uint32_t frames = (uint32_t)(((uint64_t)s.ppb * 16u * s.live.spp_q8) >> 8);
+        run_frames(&s, &k, frames);
+        pet_seq_get_status(&s, &st);
+
+        /* let everything ring out: switch to idle (phrase ends) */
+        printf("  %-15s bars=%-3u ons=%-5u mel=%-4u drums=%-4u params=%-4u root=%u mode=%u ppb=%u\n",
+               genre_name[g], (unsigned)s.bar, (unsigned)k.ons, (unsigned)k.mel_ons,
+               (unsigned)k.drums, (unsigned)k.params, st.root_pc, st.mode, s.ppb);
+        CHECK(s.bar >= 15 && s.bar <= 17, "%s: tempo -> %u bars", genre_name[g], (unsigned)s.bar);
+        CHECK(k.orphan_offs == 0, "%s: %u orphan note-offs", genre_name[g], (unsigned)k.orphan_offs);
+        CHECK(k.bad_frame == 0, "%s: event frame out of block", genre_name[g]);
+        CHECK(hanging(&k) <= PET_SEQ_MAX_OFFS, "%s: %u hanging notes", genre_name[g], (unsigned)hanging(&k));
+        CHECK(k.mel_out_of_scale == 0, "%s: %u melody notes out of scale", genre_name[g], (unsigned)k.mel_out_of_scale);
+        CHECK(k.mel_ons > 0 || g == GENRE_NONE, "%s: no melody", genre_name[g]);
+        CHECK(k.ons == k.offs + hanging(&k), "%s: on/off accounting", genre_name[g]);
+        if (g == GENRE_CLUB_DJ)  CHECK(k.ducks >= 60, "DJ sidechain ducks %u", (unsigned)k.ducks);
+        if (g == GENRE_CHIPTUNE) CHECK(k.duty > 0, "chip duty sweep");
+        if (g == GENRE_VELVET_CROONER) {
+            CHECK(st.root_pc == 6 && s.ppb == 144, "velvet = F# 12/8");
+        }
+        if (g == GENRE_JUNKYARD_FOLK) CHECK(s.ppb == 72, "folk 3/4");
+    }
+}
+
+/* Accompaniment lock: chaos 255, but player keeps playing -> register
+ * must loop exactly with period turing_len (8 steps = 1 bar of 8ths). */
+static void test_lock(void)
+{
+    static PetSeq s; static Sink k; PetSeqControl c; PetSeqStatus st;
+    uint16_t regs[12]; int n = 0; uint32_t last_bar = 0;
+    printf("[accompaniment lock]\n");
+    memset(&k, 0, sizeof k);
+    pet_seq_init(&s, 77);
+    pet_seq_control_defaults(&c);
+    c.run_mode = PET_RUN_CONTINUOUS; c.chaos = 255; c.turing_len = 8; c.bpm = 120;
+    pet_seq_apply(&s, &c);
+    k.nframes = PET_AUDIO_BLOCK;
+    for (int b = 0; b < 20000 && n < 12; b++) {
+        pet_seq_user_activity(&s);
+        pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k);
+        if (s.bar != last_bar) { last_bar = s.bar; if (s.bar > 2) regs[n++] = s.reg; }
+    }
+    pet_seq_get_status(&s, &st);
+    CHECK(st.locked == 1, "locked while playing");
+    int same = 1; for (int i = 1; i < n; i++) if (regs[i] != regs[0]) same = 0;
+    CHECK(n == 12 && same, "register loops while locked (got %d samples)", n);
+
+    /* stop playing: lock releases after 2 quiet bars and mutation resumes */
+    uint32_t start_bar = s.bar;
+    while (s.bar < start_bar + 4) pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k);
+    pet_seq_get_status(&s, &st);
+    CHECK(st.locked == 0, "lock released after quiet bars");
+    uint16_t r0 = s.reg; int changed = 0; uint32_t b0 = s.bar;
+    while (s.bar < b0 + 3) { pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k); if (s.bar > b0 && s.reg != r0) changed = 1; }
+    CHECK(changed, "mutation resumed");
+    printf("  locked reg=%#06x held for %d bars, then released\n", regs[0], n);
+}
+
+/* Strike of Inspiration in idle mode, 1-2 s gaps for the test */
+static void test_inspiration(void)
+{
+    static PetSeq s; static Sink k; PetSeqControl c; PetSeqStatus st;
+    printf("[strike of inspiration]\n");
+    memset(&k, 0, sizeof k);
+    pet_seq_init(&s, 4242);
+    pet_seq_control_defaults(&c);
+    c.bpm = 120; c.idle_min_s = 1; c.idle_max_s = 2;
+    pet_seq_apply(&s, &c);
+    run_frames(&s, &k, PET_SAMPLE_RATE * 60u);          /* one minute */
+    pet_seq_get_status(&s, &st);
+    printf("  60 s idle: %u phrases started, %u ended, %u melody notes\n",
+           (unsigned)k.inspire_on, (unsigned)k.inspire_off, (unsigned)k.mel_ons);
+    CHECK(st.inspirations == k.inspire_on, "status counter matches events");
+    CHECK(k.inspire_on >= 2 && k.inspire_on <= 6, "phrase count %u (4-8 bars + 1-2 s gaps)", (unsigned)k.inspire_on);
+    CHECK(k.inspire_off + 1 >= k.inspire_on, "phrases end");
+    CHECK(k.orphan_offs == 0, "orphan offs");
+
+    /* silence before the first phrase: nothing but params */
+    memset(&k, 0, sizeof k);
+    pet_seq_init(&s, 5); c.idle_min_s = 30; c.idle_max_s = 30; pet_seq_apply(&s, &c);
+    run_frames(&s, &k, PET_SAMPLE_RATE * 10u);
+    CHECK(k.ons == 0, "silent while waiting");
+    pet_seq_inspire_now(&s);
+    run_frames(&s, &k, PET_SAMPLE_RATE * 3u);
+    CHECK(k.inspire_on == 1 && k.mel_ons > 0, "forced inspiration sings");
+}
+
+static void test_metal(void)
+{
+    static const struct { uint8_t lvl; uint8_t mode; uint8_t drive; } cases[] = {
+        { 10, PET_MODE_IONIAN, 0 }, { 30, PET_MODE_BLUES, 1 },
+        { 60, PET_MODE_AEOLIAN, 2 }, { 90, PET_MODE_PHRYGIAN, 3 } };
+    printf("[sickness stages]\n");
+    for (unsigned i = 0; i < 4; i++) {
+        static PetSeq s; static Sink k; PetSeqControl c; PetSeqStatus st;
+        memset(&k, 0, sizeof k);
+        pet_seq_init(&s, 9);
+        pet_seq_control_defaults(&c);
+        c.sickness = cases[i].lvl; c.run_mode = PET_RUN_CONTINUOUS; c.thump_present = 1;
+        pet_seq_apply(&s, &c);
+        run_frames(&s, &k, PET_SAMPLE_RATE * 2u);
+        pet_seq_get_status(&s, &st);
+        printf("  sickness %3u -> drive %u mode %u flags %#07x mel %u drums %u\n", cases[i].lvl,
+               s.live.prof.drive, s.live.prof.mode, (unsigned)s.live.prof.flags,
+               (unsigned)k.mel_ons, (unsigned)k.drums);
+        CHECK(s.live.prof.mode == cases[i].mode, "stage mode");
+        CHECK(s.live.prof.drive == cases[i].drive, "stage drive");
+        CHECK(k.orphan_offs == 0, "orphans");
+    }
+}
+
+static void test_frenzy_and_thump(void)
+{
+    static PetSeq s; static Sink k; PetSeqControl c;
+    printf("[thump resident + frenzy]\n");
+    memset(&k, 0, sizeof k);
+    pet_seq_init(&s, 31);
+    pet_seq_control_defaults(&c);
+    c.resident = ENGINE_THUMP_DRUM; c.thump_present = 1; c.frenzy = 1;
+    c.run_mode = PET_RUN_CONTINUOUS; c.bpm = 140;
+    pet_seq_apply(&s, &c);
+    run_frames(&s, &k, PET_SAMPLE_RATE * 4u);
+    printf("  kick %#06x snare %#06x hat %#06x  drums=%u melody=%u\n",
+           (unsigned)s.live.prof.drum_mask[0], (unsigned)s.live.prof.drum_mask[1],
+           (unsigned)s.live.prof.drum_mask[2], (unsigned)k.drums, (unsigned)k.mel_ons);
+    CHECK(k.mel_ons == 0 && k.drums > 0, "Thump's voice is drums only");
+    CHECK(s.live.prof.drum_mask[0] != 0x1111, "frenzy replaced four-on-floor");
+}
+
+static void demo_bar(int g)
+{
+    static PetSeq s; static Sink k; PetSeqControl c;
+    memset(&k, 0, sizeof k);
+    pet_seq_init(&s, 2026);
+    pet_seq_control_defaults(&c);
+    c.genre = (uint8_t)g; c.run_mode = PET_RUN_CONTINUOUS; c.bpm = 100;
+    pet_seq_apply(&s, &c);
+    printf("  -- %s, first beat --\n", genre_name[g]);
+    k.verbose = 1; k.nframes = PET_AUDIO_BLOCK;
+    uint32_t frames = (uint32_t)(((uint64_t)s.live.prof.beat * s.live.spp_q8) >> 8);
+    for (uint32_t f = 0; f < frames; f += PET_AUDIO_BLOCK) pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k);
+}
+
+int main(void)
+{
+    printf("sizeof(PetSeq)=%u bytes, sizeof(PetSeqShadow)=%u, sizeof(PetSeqEvent)=%u\n",
+           (unsigned)sizeof(PetSeq), (unsigned)sizeof(PetSeqShadow), (unsigned)sizeof(PetSeqEvent));
+    test_euclid();
+    test_music();
+    test_genres();
+    test_lock();
+    test_inspiration();
+    test_metal();
+    test_frenzy_and_thump();
+    printf("[demo]\n");
+    demo_bar(GENRE_JAZZ_CAT);
+    demo_bar(GENRE_VELVET_CROONER);
+    printf(fails ? "\n%d FAILURES\n" : "\nALL TESTS PASSED\n", fails);
+    return fails != 0;
+}

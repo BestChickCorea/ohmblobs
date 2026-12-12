@@ -1,0 +1,570 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Synthagotchi's screen: included by app.c (static, in the unity build), drawn on fm1-base's canvas (gfx.c cv_*)
+ * in six 240 x 40 strips. Everything is shapes, not bitmaps: spans, discs, ellipses and text, so the rooms and the
+ * creature cost no flash for art yet (the paper-doll sprites come later, at the same anchors: pet_gfx.h).
+ * Coordinates below are the screen's; each helper clips to the strip being drawn. */
+
+/* ------------------------------------------------------------------ strip helpers --- */
+static int32_t sy;                                 /* the strip's top row on the screen */
+#define STRIP_H GFX_STRIP_H
+
+static inline int32_t isqrt32(int32_t v)
+{
+    int32_t r = 0, b = 1 << 14;
+    if (v <= 0) return 0;
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; }
+        else r >>= 1;
+        b >>= 2;
+    }
+    return r;
+}
+static inline int row_in(int32_t y) { return y >= sy && y < sy + STRIP_H; }
+static void span(int32_t x0, int32_t x1, int32_t y, uint16_t c)
+{
+    if (row_in(y) && x1 > x0) cv_rect(x0, y - sy, x1 - x0, 1, c);
+}
+static void box(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
+{
+    if (y + h <= sy || y >= sy + STRIP_H || w <= 0 || h <= 0) return;
+    cv_rect(x, y - sy, w, h, c);
+}
+static void ellipse(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t c)
+{
+    int32_t y0 = cy - ry, y1 = cy + ry, y;
+    if (rx <= 0 || ry <= 0) return;
+    if (y0 < sy) y0 = sy;
+    if (y1 > sy + STRIP_H - 1) y1 = sy + STRIP_H - 1;
+    for (y = y0; y <= y1; y++) {
+        int32_t dy = y - cy, hw = isqrt32((rx * rx) * (ry * ry - dy * dy) / (ry * ry));
+        span(cx - hw, cx + hw + 1, y, c);
+    }
+}
+static void disc(int32_t cx, int32_t cy, int32_t r, uint16_t c) { ellipse(cx, cy, r, r, c); }
+static void tri_up(int32_t cx, int32_t top, int32_t w, int32_t h, uint16_t c)   /* an evergreen, a spike */
+{
+    int32_t y;
+    for (y = 0; y < h; y++) {
+        int32_t hw = (y * w) / (2 * h);
+        span(cx - hw, cx + hw + 1, top + y, c);
+    }
+}
+static void text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
+{
+    if (y + 32 < sy || y >= sy + STRIP_H) return;
+    cv_text(x, y - sy, f, s, c);
+}
+static void text_c(int32_t cx, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
+{
+    text(cx - text_w(f, s) / 2, y, f, s, c);
+}
+static uint16_t mix(uint16_t a, uint16_t b, uint32_t t)   /* t 0..256 */
+{
+    uint32_t r = ((a >> 11) * (256u - t) + (b >> 11) * t) >> 8, g = (((a >> 5) & 63u) * (256u - t) + ((b >> 5) & 63u) * t) >> 8,
+             bl = ((a & 31u) * (256u - t) + (b & 31u) * t) >> 8;
+    return (uint16_t)(r << 11 | g << 5 | bl);
+}
+static inline uint32_t hash(uint32_t x)
+{
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return x;
+}
+
+/* ------------------------------------------------------------------ "Misty Timber & Neon" --- */
+#define C_NIGHT RGB(18, 22, 38)
+#define C_FOG RGB(120, 132, 150)
+#define C_PINE RGB(20, 42, 36)
+#define C_AMBER RGB(244, 176, 74)
+#define C_CEDAR RGB(150, 82, 46)
+#define C_NEON_P RGB(255, 70, 170)
+#define C_NEON_B RGB(70, 200, 255)
+#define C_INK RGB(28, 18, 14)
+#define C_CREAM RGB(242, 230, 205)
+
+static void window_view(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t fx)
+{
+    int32_t i;
+    box(x - 3, y - 3, w + 6, h + 6, RGB(84, 46, 24));                 /* the frame */
+    for (i = 0; i < h; i++) span(x, x + w, y + i, mix(C_NIGHT, RGB(70, 60, 96), (uint32_t)(i * 256 / h)));   /* twilight */
+    disc(x + w - 14, y + 12, 6, RGB(236, 232, 210));                  /* the moon */
+    for (i = 0; i < 5; i++) tri_up(x + 6 + i * 15, y + h - 30 - (int32_t)(hash((uint32_t)i) % 10u), 16, 34, C_PINE);
+    for (i = 0; i < 6; i++)                                         /* fog drifting */
+        span(x, x + w, y + h - 12 + i, mix(C_PINE, C_FOG, (uint32_t)(60 + 20 * i + 30 * (int32_t)fm_sinf((float)(ui.anim + (uint32_t)i * 13u) * 0.03f))));
+    if (fx == 1)                                                    /* rain streaks on the glass */
+        for (i = 0; i < 9; i++) {
+            int32_t rx = x + (int32_t)(hash((uint32_t)i * 31u) % (uint32_t)w), ry = y + (int32_t)((ui.anim * 3u + hash((uint32_t)i) ) % (uint32_t)h);
+            box(rx, ry, 1, 6, RGB(150, 170, 200));
+        }
+    box(x + w / 2 - 1, y, 2, h, RGB(84, 46, 24));                     /* the mullions */
+    box(x, y + h / 2 - 1, w, 2, RGB(84, 46, 24));
+}
+
+static void lamp(int32_t x, int32_t y)       /* the warm amber table lamp, 32 x 32 corner prop */
+{
+    int32_t i;
+    for (i = 0; i < 14; i++) span(x + 10 - i / 2, x + 22 + i / 2, y + i, mix(C_AMBER, RGB(255, 220, 150), (uint32_t)(i * 12)));
+    box(x + 15, y + 14, 2, 12, RGB(60, 40, 30));
+    box(x + 8, y + 26, 16, 6, RGB(70, 44, 30));
+}
+
+static void pine_row(int32_t base, uint16_t c, uint32_t seed)
+{
+    int32_t i;
+    for (i = 0; i < 9; i++) {
+        int32_t h = 50 + (int32_t)(hash(seed + (uint32_t)i) % 40u);
+        tri_up(i * 30 + (int32_t)(hash(seed * 7u + (uint32_t)i) % 12u), base - h, 34, h, c);
+    }
+}
+
+static void wall(uint32_t room)
+{
+    int32_t i, y;
+    switch (room) {
+    case 0:                                                         /* Cozy Cedar Cabin: knotty pine boards */
+    default:
+        for (i = 0; i < 15; i++) {
+            uint16_t c = (i & 1) ? C_CEDAR : RGB(166, 96, 54);
+            box(i * 16, 0, 16, GFX_HORIZON_Y, c);
+            box(i * 16, 0, 1, GFX_HORIZON_Y, RGB(96, 50, 28));
+            disc(i * 16 + 8, (int32_t)(hash((uint32_t)i) % 140u) + 10, 2, RGB(110, 60, 34));   /* a knot */
+        }
+        window_view(GFX_WINDOW_X, GFX_WINDOW_Y, GFX_WINDOW_W, GFX_WINDOW_H, 2);
+        lamp(GFX_CORNER_L_X, GFX_CORNER_Y);
+        break;
+    case 1:                                                         /* Rainy Late-Night Diner */
+        box(0, 0, 240, 100, RGB(214, 200, 170));
+        for (y = 0; y < 100; y += 8) box(0, y, 240, 1, RGB(186, 170, 140));
+        for (i = 0; i < 240; i += 16) for (y = 0; y < 100; y += 16) box(i + ((y >> 3) & 8), y, 1, 8, RGB(186, 170, 140));
+        box(0, 100, 240, 60, RGB(150, 30, 36));                     /* the booth's red */
+        box(0, 98, 240, 3, RGB(200, 200, 210));                     /* chrome trim */
+        window_view(18, 22, 96, 60, 1);
+        box(196, 70, 34, 90, RGB(90, 40, 120));                     /* the jukebox */
+        ellipse(213, 76, 17, 12, RGB(90, 40, 120));
+        for (i = 0; i < 4; i++) box(200, 84 + i * 14, 26, 3, (ui.anim / 8u + (uint32_t)i) & 1u ? C_NEON_P : C_AMBER);
+        break;
+    case 2:                                                         /* Foggy Midnight Pines */
+        for (y = 0; y < GFX_HORIZON_Y; y++) span(0, 240, y, mix(RGB(8, 10, 24), RGB(40, 48, 70), (uint32_t)(y * 256 / GFX_HORIZON_Y)));
+        disc(180, 40, 16, RGB(232, 230, 214));
+        pine_row(GFX_HORIZON_Y, RGB(26, 40, 46), 5u);
+        pine_row(GFX_HORIZON_Y + 6, C_PINE, 9u);
+        for (i = 0; i < 7; i++) {                                   /* embers, rising */
+            uint32_t t = (ui.anim * (uint32_t)(i % 3 + 1) + hash((uint32_t)i)) % 90u;
+            disc((int32_t)(hash((uint32_t)i * 5u) % 220u) + 10 + (int32_t)(6.0f * fm_sinf((float)t * 0.2f)), 156 - (int32_t)t, 1,
+                 t < 60u ? RGB(255, 140, 50) : RGB(150, 60, 30));
+        }
+        break;
+    case 3:                                                         /* Basement Rec-Room: panelling and a neon tube */
+        for (i = 0; i < 12; i++) box(i * 20, 0, 20, GFX_HORIZON_Y, (i & 1) ? RGB(112, 70, 40) : RGB(124, 80, 46));
+        for (i = 0; i < 12; i++) box(i * 20 + 10, 0, 1, GFX_HORIZON_Y, RGB(80, 48, 28));
+        box(20, 28, 200, 4, (ui.anim / 10u & 1u) ? C_NEON_P : RGB(200, 60, 150));
+        box(20, 26, 200, 1, RGB(255, 170, 220));
+        box(190, 120, 34, 40, RGB(40, 40, 44));                     /* the vinyl crate */
+        for (i = 0; i < 6; i++) box(193 + i * 5, 112, 3, 12, i & 1 ? C_NEON_B : C_CREAM);
+        break;
+    case 4:                                                         /* Misty Street Corner, one stoplight */
+        for (y = 0; y < GFX_HORIZON_Y; y++) span(0, 240, y, mix(RGB(40, 44, 80), RGB(170, 120, 120), (uint32_t)(y * 256 / GFX_HORIZON_Y)));
+        pine_row(GFX_HORIZON_Y - 10, RGB(60, 64, 84), 13u);
+        for (y = 110; y < GFX_HORIZON_Y; y++) span(0, 240, y, mix(RGB(60, 64, 84), C_FOG, (uint32_t)((y - 110) * 4)));
+        box(204, 20, 3, 140, RGB(40, 40, 44));
+        box(196, 20, 19, 44, RGB(30, 30, 30));
+        disc(205, 30, 5, (ui.anim / 50u % 3u) == 0 ? RGB(255, 60, 50) : RGB(70, 20, 20));
+        disc(205, 42, 5, (ui.anim / 50u % 3u) == 1 ? RGB(255, 190, 40) : RGB(70, 50, 20));
+        disc(205, 54, 5, (ui.anim / 50u % 3u) == 2 ? RGB(60, 255, 130) : RGB(20, 60, 30));
+        break;
+    case 5:                                                         /* Misty Ridge Overlook */
+        for (y = 0; y < GFX_HORIZON_Y; y++) span(0, 240, y, mix(RGB(10, 12, 40), RGB(90, 80, 130), (uint32_t)(y * 256 / GFX_HORIZON_Y)));
+        for (i = 0; i < 40; i++) box((int32_t)(hash((uint32_t)i) % 240u), (int32_t)(hash((uint32_t)i * 3u) % 90u), 1, 1,
+                                     ((ui.anim + (uint32_t)i * 7u) / 20u & 3u) ? C_CREAM : RGB(90, 90, 120));
+        for (i = 0; i < 240; i++) {
+            int32_t h = 40 + (int32_t)(18.0f * fm_sinf((float)i * 0.04f) + 10.0f * fm_sinf((float)i * 0.11f + 1.0f));
+            span(i, i + 1, GFX_HORIZON_Y - h, RGB(46, 50, 80));
+            box(i, GFX_HORIZON_Y - h + 1, 1, h - 1, RGB(46, 50, 80));
+        }
+        box(150, 70, 3, 80, RGB(200, 220, 240));                    /* the distant waterfall */
+        for (i = 0; i < 4; i++) box(0, 140 + i * 5, 240, 2, mix(RGB(46, 50, 80), C_FOG, 120));
+        break;
+    case 6:                                                         /* Late-Night Corner Bodega */
+        box(0, 0, 240, GFX_HORIZON_Y, RGB(206, 214, 200));
+        box(0, 0, 240, 6, (ui.anim / 3u & 1u) ? RGB(240, 250, 240) : RGB(220, 232, 220));   /* fluorescent hum */
+        for (y = 30; y < 150; y += 30) {
+            box(0, y + 22, 240, 4, RGB(120, 120, 130));
+            for (i = 0; i < 24; i++) box(i * 10 + 1, y + 6 + (int32_t)(hash((uint32_t)(i + y)) % 6u), 8, 16 - (int32_t)(hash((uint32_t)(i * y)) % 6u),
+                                         (uint16_t)(0x8410u | (hash((uint32_t)(i * 13 + y)) & 0x7BEFu)));
+        }
+        box(196, 60, 36, 30, RGB(30, 30, 40));                      /* the mini arcade screen */
+        box(199, 63, 30, 24, (ui.anim / 6u & 1u) ? RGB(60, 255, 120) : RGB(40, 200, 255));
+        break;
+    case 7:                                                         /* After-Hours Velvet Curtain Stage */
+        for (i = 0; i < 240; i++) {
+            uint32_t t = (uint32_t)(128 + 110 * fm_sinf((float)i * 0.35f));
+            box(i, 0, 1, GFX_HORIZON_Y, mix(RGB(70, 6, 14), RGB(190, 24, 40), t));
+        }
+        box(20, 70, 3, 90, RGB(60, 50, 40));                        /* the antique floor lamp */
+        for (i = 0; i < 12; i++) span(12 - i / 2 + 10, 32 + i / 2, 58 + i, C_AMBER);
+        break;
+    }
+    if (room == 0 || room == 3) {                                   /* the door (it wiggles when a friend rings) */
+        int32_t wx = (int32_t)(ui.door * 3.0f * fm_sinf((float)ui.anim * 1.7f));
+        box(GFX_DOOR_X + wx, GFX_DOOR_Y, GFX_DOOR_W, GFX_DOOR_H, RGB(96, 54, 30));
+        box(GFX_DOOR_X + 6 + wx, GFX_DOOR_Y + 8, GFX_DOOR_W - 12, 36, RGB(110, 64, 36));
+        box(GFX_DOOR_X + 6 + wx, GFX_DOOR_Y + 52, GFX_DOOR_W - 12, 36, RGB(110, 64, 36));
+        disc(GFX_DOOR_X + GFX_DOOR_W - 8 + wx, GFX_DOOR_Y + 50, 2, C_AMBER);
+    }
+}
+
+static void floor_(uint32_t room)
+{
+    int32_t y, i;
+    for (y = GFX_HORIZON_Y; y < 240; y++) {
+        int32_t d = y - GFX_HORIZON_Y;
+        if (!row_in(y)) continue;
+        switch (room) {
+        case 1: case 6: {                                           /* black & white tile */
+            int32_t sz = 16, rowp = (d / 12) & 1;
+            for (i = rowp * sz; i < 240; i += 2 * sz) span(i, i + sz, y, room == 1 ? C_INK : RGB(120, 40, 50));
+            break;
+        }
+        case 2: span(0, 240, y, mix(RGB(26, 34, 30), C_FOG, (uint32_t)clamp(160 - d * 3 + (int32_t)(hash((uint32_t)(y + (int32_t)ui.anim / 4)) & 31u), 0, 255))); break;
+        case 3: for (i = 0; i < 240; i += 20) span(i, i + 10, y, ((d / 10) & 1) ? C_INK : C_CREAM);
+                for (i = 10; i < 240; i += 20) span(i, i + 10, y, ((d / 10) & 1) ? C_CREAM : C_INK);
+                break;
+        case 4: span(0, 240, y, mix(RGB(50, 52, 60), RGB(80, 84, 96), (uint32_t)(hash((uint32_t)y) & 63u)));
+                if (d > 30 && d < 34) for (i = 0; i < 240; i += 40) span(i, i + 20, y, RGB(220, 190, 80));
+                break;
+        case 5: span(0, 240, y, (d % 10) == 0 ? RGB(70, 50, 36) : RGB(120, 86, 60)); break;
+        case 7: {                                                   /* the black & white chevron zigzag */
+            int32_t p = d % 16;
+            for (i = 0; i < 240; i++) {
+                int32_t z = (i + (p < 8 ? p : 16 - p)) / 8;
+                if (z & 1) { int32_t s0 = i; while (i < 240 && ((i + (p < 8 ? p : 16 - p)) / 8 & 1)) i++; span(s0, i, y, C_INK); }
+            }
+            break;
+        }
+        default: span(0, 240, y, (d % 9) == 0 ? RGB(92, 52, 30) : mix(RGB(150, 92, 52), RGB(170, 108, 62), (uint32_t)(hash((uint32_t)(y / 9)) & 127u))); break;
+        }
+    }
+    if (room == 0) ellipse(120, 196, 76, 14, RGB(140, 60, 50));     /* the braided rug */
+    if (room == 0) ellipse(120, 196, 60, 10, RGB(176, 120, 70));
+}
+
+static void floor_base(uint32_t room)       /* the light tiles under the dark ones */
+{
+    uint16_t c = room == 1 ? C_CREAM : room == 6 ? RGB(232, 226, 210) : room == 3 ? C_CREAM : room == 7 ? C_CREAM : 0;
+    if (c) box(0, GFX_HORIZON_Y, 240, GFX_FLOOR_H, c);
+}
+
+/* ------------------------------------------------------------------ the creature --- */
+static const uint16_t FUR[ENGINE_COUNT][PV_PRESETS] = {
+    {RGB(176, 140, 230), RGB(150, 120, 220), RGB(200, 170, 240), RGB(140, 150, 190)},   /* Algor: lilac */
+    {RGB(238, 150, 70), RGB(230, 110, 60), RGB(214, 160, 90), RGB(240, 186, 120)},      /* Bellows: amber */
+    {RGB(70, 200, 190), RGB(60, 170, 220), RGB(140, 220, 210), RGB(100, 230, 160)},     /* Spline: teal */
+    {RGB(230, 80, 110), RGB(210, 60, 160), RGB(240, 110, 90), RGB(190, 90, 60)},        /* Thump: berry */
+};
+
+typedef struct {
+    int32_t fx, fy;                      /* the foot anchor */
+    float sx, sy;                        /* squash & stretch (and size) */
+    uint32_t species, preset, metal, persona;
+    float mouth;
+    int asleep, egg;
+} critter_t;
+
+static void fur_body(const critter_t *c, int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t base)
+{
+    uint16_t shade = mix(base, C_INK, 80), mid = mix(base, C_INK, 38), hi = mix(base, C_CREAM, 70), outline = mix(base, C_INK, 190);
+    int32_t y, k, amp = 4 + (int32_t)c->metal * 2 + (ui.spikes_until > plat_ms() && c->species == ENGINE_THUMP_DRUM ? 5 : 0);
+    int32_t y0 = cy - ry - 2 > sy ? cy - ry - 2 : sy, y1 = cy + ry + 2 < sy + STRIP_H - 1 ? cy + ry + 2 : sy + STRIP_H - 1;
+    for (y = y0; y <= y1; y++) {
+        int32_t dy = y - cy, hw, fl, fr;
+        if (dy < -ry || dy > ry) continue;
+        hw = isqrt32((rx * rx) * (ry * ry - dy * dy) / (ry * ry));
+        fl = (int32_t)(hash((uint32_t)(y * 3 + 7) + c->species) % (uint32_t)(amp + 1));   /* shaggy, uneven edges */
+        fr = (int32_t)(hash((uint32_t)(y * 5 + 1) + c->species * 9u) % (uint32_t)(amp + 1));
+        if (c->metal >= 2 && (y & 3) == 0) { fl += 4; fr += 4; }  /* thrash spikes */
+        span(cx - hw - fl - 1, cx + hw + fr + 2, y, outline);
+        span(cx - hw - fl, cx + hw + fr + 1, y, base);
+        span(cx + hw / 5, cx + hw * 3 / 5, y, mid);               /* the light comes from the lamp, left */
+        span(cx + hw * 3 / 5, cx + hw + fr + 1, y, shade);
+        if (dy < -ry / 3) span(cx - hw + 4, cx - hw / 4, y, hi);
+        for (k = 0; k < 3; k++) {                                 /* strands of shaggy fur */
+            uint32_t h = hash((uint32_t)y * 11u + (uint32_t)k * 101u + c->species);
+            int32_t sx0 = cx - hw + (int32_t)(h % (uint32_t)(2 * hw + 1));
+            if ((h >> 12 & 3u) == 0u) span(sx0, sx0 + 2, y, sx0 > cx ? outline : shade);
+        }
+    }
+}
+
+static void eye(int32_t x, int32_t y, int32_t r, float lx, float ly, int shut, int half, int paint)
+{
+    disc(x, y, r + 1, C_INK);
+    disc(x, y, r, paint ? C_INK : C_CREAM);
+    if (shut) { box(x - r, y - 1, 2 * r + 1, 2, C_INK); return; }
+    disc(x + (int32_t)(lx * (float)(r - 5)), y + (int32_t)(ly * (float)(r - 5)), r / 2 > 3 ? r / 2 : 3, paint ? C_CREAM : C_INK);
+    disc(x + (int32_t)(lx * (float)(r - 5)) - 2, y + (int32_t)(ly * (float)(r - 5)) - 2, 1, paint ? C_INK : RGB(255, 255, 255));
+    if (half) box(x - r, y - r, 2 * r + 1, r, mix(C_INK, C_FOG, 60));   /* serene half-closed lids */
+}
+
+static void props(const critter_t *c, int32_t cx, int32_t top, int32_t ex, int32_t ey, int32_t mouth_y, int32_t mouth_b, int32_t rx)
+{
+    switch (c->persona) {
+    case GENRE_JAZZ_CAT:                                            /* tilted pillbox, horn-rims, soul patch */
+        box(cx - 12, top - 14, 26, 12, RGB(40, 40, 52));
+        box(cx - 12, top - 6, 26, 3, RGB(200, 160, 60));
+        box(cx - ex - 12, ey - 2, 24, 3, C_INK);
+        box(cx + ex - 12, ey - 2, 24, 3, C_INK);
+        box(cx - 3, mouth_b + 3, 6, 5, C_INK);
+        break;
+    case GENRE_CLUB_DJ:                                             /* crooked headphones, neon visor */
+        ellipse(cx, top + 6, rx + 4, 18, RGB(30, 30, 36));
+        ellipse(cx, top + 9, rx - 2, 15, mix(FUR[c->species][c->preset], C_INK, 20));
+        box(cx - rx - 8, top + 22, 12, 22, RGB(30, 30, 36));
+        box(cx + rx - 4, top + 20, 12, 22, RGB(30, 30, 36));
+        box(cx - ex - 12, ey - 6, 2 * ex + 24, 9, RGB(20, 20, 30));
+        box(cx - ex - 12, ey - 6, 2 * ex + 24, 2, (ui.anim / 5u & 1u) ? C_NEON_P : C_NEON_B);
+        break;
+    case GENRE_JUNKYARD_FOLK:                                       /* crumpled porkpie, harmonica rack */
+        box(cx - 22, top - 4, 44, 4, RGB(70, 56, 40));
+        box(cx - 13, top - 14, 26, 11, RGB(84, 68, 50));
+        box(cx - 13, top - 7, 26, 2, RGB(40, 30, 22));
+        box(cx - 14, mouth_y - 6, 28, 5, RGB(190, 190, 200));
+        box(cx - 16, mouth_y - 6, 2, 20, RGB(150, 150, 160));
+        box(cx + 14, mouth_y - 6, 2, 20, RGB(150, 150, 160));
+        break;
+    case GENRE_AMBIENT_SPACE:                                       /* the Saturn-ringed crown */
+        disc(cx, top - 14, 8, RGB(240, 200, 120));
+        ellipse(cx, top - 14, 18, 3, RGB(190, 160, 240));
+        disc(cx, top - 16, 6, RGB(250, 214, 140));
+        break;
+    case GENRE_CHIPTUNE:                                            /* the two-tone brick, a pixel heart */
+        box(cx + rx - 2, mouth_y + 4, 18, 28, RGB(150, 150, 156));
+        box(cx + rx + 1, mouth_y + 7, 12, 10, RGB(140, 170, 60));
+        disc(cx + rx + 11, mouth_y + 25, 2, RGB(170, 30, 110));
+        disc(cx + rx + 5, mouth_y + 27, 2, RGB(170, 30, 110));
+        box(cx - 6, top - 12, 4, 4, RGB(255, 60, 90)); box(cx + 2, top - 12, 4, 4, RGB(255, 60, 90));
+        box(cx - 6, top - 8, 12, 4, RGB(255, 60, 90)); box(cx - 2, top - 4, 4, 3, RGB(255, 60, 90));
+        break;
+    case GENRE_VELVET_CROONER:                                      /* silver pompadour, bow tie, chrome mic */
+        ellipse(cx - 4, top - 4, 24, 11, RGB(200, 204, 214));
+        ellipse(cx + 4, top - 8, 16, 8, RGB(226, 230, 238));
+        box(cx - 12, mouth_b + 6, 10, 8, RGB(30, 30, 40));
+        box(cx + 2, mouth_b + 6, 10, 8, RGB(30, 30, 40));
+        box(cx - 2, mouth_b + 8, 4, 4, RGB(60, 60, 80));
+        box(cx - rx - 10, mouth_y, 3, 34, RGB(120, 120, 130));
+        disc(cx - rx - 9, mouth_y - 2, 6, RGB(210, 214, 224));
+        break;
+    default: break;
+    }
+}
+
+static void critter(const critter_t *c)
+{
+    float s = c->sx;
+    int32_t rx = (int32_t)(44.0f * c->sx), ry = (int32_t)(46.0f * c->sy);
+    int32_t cx = c->fx, cy = c->fy - ry, top = cy - ry;
+    uint16_t base = FUR[c->species % ENGINE_COUNT][c->preset % PV_PRESETS];
+    int32_t ex = (int32_t)(16.0f * s), ey = top + (int32_t)(4.0f * c->sy), er = (int32_t)(11.0f * s);
+    int32_t mh = (int32_t)((float)GFX_MOUTH_H_MIN * s + c->mouth * (float)(GFX_MOUTH_H_MAX - GFX_MOUTH_H_MIN) * s * 0.8f);
+    int32_t my = cy - (int32_t)(10.0f * c->sy), mw = (int32_t)(15.0f * s * (0.75f + 0.25f * c->mouth));
+    int blink = (plat_ms() - ui.blink_at) < 130u;
+    if (c->egg) {                                                   /* an egg, speckled in the species' colour */
+        int32_t w = (int32_t)(4.0f * fm_sinf((float)ui.anim * 0.15f));
+        ellipse(cx + w / 2, c->fy - 46, 36, 48, C_INK);
+        ellipse(cx + w / 2, c->fy - 46, 34, 46, C_CREAM);
+        for (int i = 0; i < 14; i++)
+            disc(cx + w / 2 - 24 + (int32_t)(hash((uint32_t)i * 7u) % 48u), c->fy - 80 + (int32_t)(hash((uint32_t)i * 13u) % 70u), 3, base);
+        ellipse(cx + w / 2 - 12, c->fy - 70, 6, 10, RGB(255, 255, 255));
+        return;
+    }
+    /* the shadow, then bat wings behind (the Overlord), then the shaggy body */
+    ellipse(cx, c->fy + 2, rx, 6, mix(C_INK, RGB(80, 60, 50), 60));
+    if (c->metal >= 3 || c->persona == GENRE_BLACK_METAL) {         /* the bat-wing cape, scalloped */
+        int32_t h = ry + 10, w = rx + 14, r;
+        for (r = 0; r < h; r++) {
+            int32_t e = r < h / 3 ? w * r / (h / 3) : w - w * (r - h / 3) / (h * 2 / 3) / 2;
+            if (r > h / 2 && (r / 6) % 2) e -= 8;                   /* the ribs' scallops */
+            span(cx - rx / 2 - e, cx - rx / 2, cy - ry + r, RGB(24, 16, 30));
+            span(cx + rx / 2, cx + rx / 2 + e, cy - ry + r, RGB(24, 16, 30));
+        }
+    }
+    for (int i = -2; i <= 2; i++) {                                 /* the shaggy puppet's tufts, up top */
+        int32_t tx = cx + i * rx / 3, th = 12 + (int32_t)(hash((uint32_t)i + 3u) % 6u) + (int32_t)c->metal * 4;
+        tri_up(tx, top - th + 6, 12, th, mix(base, C_INK, 190));
+        tri_up(tx, top - th + 8, 9, th - 2, base);
+    }
+    fur_body(c, cx, cy, rx, ry, base);
+    if (c->species == ENGINE_ALGOR_FM) {                            /* six operator orbs, arranged by algorithm */
+        for (int i = 0; i < 6; i++) {
+            float a = (float)ui.anim * 0.05f + (float)i * 1.047f, wob = (float)(c->preset + 1u) * 0.5f;
+            disc(cx + (int32_t)(fm_sinf(a) * (float)(rx + 8)), top - 6 + (int32_t)(fm_sinf(a * wob + 1.57f) * 5.0f), 3,
+                 i & 1 ? RGB(250, 240, 255) : RGB(200, 180, 255));
+        }
+    }
+    if (c->metal >= 3 || c->persona == GENRE_BLACK_METAL) {         /* corpse paint */
+        ellipse(cx, cy - 4, rx - 10, ry / 2, C_CREAM);
+        box(cx - 2, cy - 18, 4, 30, C_INK);
+    }
+    /* the singing-O: its height follows the voice's envelope */
+    ellipse(cx, my + mh / 2, mw + 1, mh / 2 + 1, C_INK);
+    ellipse(cx, my + mh / 2, mw, mh / 2, RGB(90, 20, 30));
+    if (mh > 12) ellipse(cx, my + mh - mh / 4, mw * 2 / 3, mh / 5, RGB(230, 100, 120));
+    /* googly eyes, resting on top */
+    eye(cx - ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
+    eye(cx + ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
+    if (c->metal >= 2) {                                            /* spiky wristbands */
+        box(cx - rx - 4, cy + 10, 8, 10, C_INK);
+        box(cx + rx - 4, cy + 10, 8, 10, C_INK);
+        tri_up(cx - rx, cy + 4, 6, 6, RGB(200, 200, 210));
+        tri_up(cx + rx, cy + 4, 6, 6, RGB(200, 200, 210));
+    }
+    if (c->metal == 1) box(cx - ex - 12, ey - er - 6, 24, 3, C_INK);   /* a grungy furrowed brow */
+    props(c, cx, top, ex, ey, my, my + mh, rx);
+    if (c->asleep) { text(cx + rx, top - 10, &FONT_B, "Z", C_CREAM); text(cx + rx + 12, top - 22, &FONT_XS, "Z", C_CREAM); }
+}
+
+/* ------------------------------------------------------------------ HUD, bubble, caption --- */
+static void stat_bar(int32_t x, const char *label, uint32_t v, uint16_t c)
+{
+    text(x, 1, &FONT_XS, label, C_CREAM);
+    box(x, 14, 40, 4, RGB(60, 44, 36));
+    box(x, 14, (int32_t)(v * 40u / 100u), 4, c);
+}
+
+static void hud(void)
+{
+    char t[16] = "";
+    box(0, 0, 240, GFX_HUD_H, RGB(34, 22, 18));
+    if (ui.mode == MODE_HATCH) {
+        text_c(120, 2, &FONT_XS, "A NEW DAY IN TIMBER HOLLOW", C_AMBER);
+        return;
+    }
+    stat_bar(4, "FOOD", pet.hunger, RGB(240, 170, 80));
+    stat_bar(48, "JOY", pet.happiness, RGB(250, 120, 160));
+    stat_bar(92, "CLEAN", pet.cleanliness, RGB(110, 210, 240));
+    stat_bar(136, "METAL", pet.sickness, RGB(200, 200, 210));
+    text_cat(t, NOTE_NAME[seq.st_root_pc % 12u]);
+    text_cat(t, " ");
+    text_cat(t, MODE_ABBR[seq.st_mode % PET_MODE_COUNT]);
+    text(240 - 6 - text_w(&FONT_B, t), 2, &FONT_B, t, pet.musician ? C_NEON_B : C_AMBER);
+}
+
+static void bubble(void)
+{
+    char t[16] = "";
+    int32_t i;
+    box(GFX_BUBBLE_X + 2, GFX_BUBBLE_Y, GFX_BUBBLE_W - 4, GFX_BUBBLE_H, C_CREAM);
+    box(GFX_BUBBLE_X, GFX_BUBBLE_Y + 2, GFX_BUBBLE_W, GFX_BUBBLE_H - 4, C_CREAM);
+    disc(GFX_BUBBLE_X + 4, GFX_BUBBLE_Y + GFX_BUBBLE_H + 4, 4, C_CREAM);
+    disc(GFX_BUBBLE_X - 4, GFX_BUBBLE_Y + GFX_BUBBLE_H + 12, 2, C_CREAM);
+    text_cat(t, FOODS[ui.food].taste);
+    text_c(GFX_BUBBLE_X + GFX_BUBBLE_W / 2, GFX_BUBBLE_Y + 2, &FONT_XS, t, C_INK);
+    text_c(GFX_BUBBLE_X + GFX_BUBBLE_W / 2, GFX_BUBBLE_Y + 13, &FONT_XS, MODE_NAME[FOODS[ui.food].mode], RGB(150, 40, 60));
+    for (i = 0; i < 8; i++)                                         /* the meal: eight notes */
+        disc(GFX_BUBBLE_X + 9 + i * 8, GFX_BUBBLE_Y + 30, 2, i < ui.fed_notes ? RGB(200, 90, 60) : RGB(200, 190, 170));
+}
+
+static void bulb(int32_t x, int32_t y)
+{
+    disc(x + 8, y + 6, 7, (ui.anim / 6u & 1u) ? RGB(255, 236, 120) : RGB(255, 214, 80));
+    box(x + 5, y + 12, 7, 4, RGB(150, 150, 160));
+    text(x + 20, y - 2, &FONT_XS, "!", RGB(255, 236, 120));
+}
+
+static void gremlin(int32_t i)
+{
+    int32_t x = GFX_GREMLIN_ZONE_X + 20 + i * 52 + (int32_t)(4.0f * fm_sinf((float)(ui.anim + (uint32_t)i * 9u) * 0.4f));
+    int32_t y = GFX_GREMLIN_ZONE_Y + 18 + (int32_t)(hash((uint32_t)(ui.anim / 2u + (uint32_t)i)) % 3u);
+    int32_t k;
+    for (k = 0; k < 10; k++)                                        /* static: a fuzz of noise */
+        box(x - 8 + (int32_t)(hash((uint32_t)(k + i * 17) + ui.anim) % 16u), y - 8 + (int32_t)(hash((uint32_t)(k * 3 + i) + ui.anim * 7u) % 16u), 2, 2, RGB(70, 70, 80));
+    disc(x, y, 7, RGB(50, 50, 60));
+    disc(x - 3, y - 2, 2, RGB(200, 255, 120));
+    disc(x + 3, y - 2, 2, RGB(200, 255, 120));
+    if (!pet.musician) text_c(x, y - 22, &FONT_XS, NOTE_NAME[ui.gremlin_note[i]], RGB(200, 255, 120));
+}
+
+static void caption(void)
+{
+    box(0, 202, 240, 38, mix(C_INK, RGB(0, 0, 0), 120));
+    text_c(120, 203, &FONT_B, ui.msg[0], C_AMBER);
+    text_c(120, 224, &FONT_XS, ui.msg[1], C_CREAM);
+}
+
+static void hatch_panel(void)
+{
+    char t[40] = "DNA: ";
+    char k[24] = "";
+    box(0, 174, 240, 66, mix(C_INK, RGB(0, 0, 0), 120));
+    text_cat(k, SPECIES[ui.egg]);
+    text_cat(k, "  ");
+    text_cat(k, SPECIES_KIND[ui.egg]);
+    text_c(120, 175, &FONT_B, k, C_AMBER);
+    text_c(120, 193, &FONT_XS, SPECIES_LINE[ui.egg], C_CREAM);
+    text_cat(t, pv_preset_name(ui.egg, ui.egg_preset));
+    text_c(120, 207, &FONT_XS, t, RGB(200, 200, 210));
+    text_c(120, 224, &FONT_XS, "SELECT EGG   PRESETS DNA   PLAY HATCH", RGB(160, 150, 140));
+}
+
+/* ------------------------------------------------------------------ the body's motion --- */
+static void body_step(uint32_t now)
+{
+    uint32_t k = pv_kicks(), s = pv_snares();
+    ui.anim++;
+    if (k != ui.last_kicks) { ui.last_kicks = k; ui.squash = 1.0f; }         /* Thump squashes flat on kicks */
+    if (s != ui.last_snares) { ui.last_snares = s; ui.spikes_until = now + 120u; }
+    ui.squash *= 0.82f;
+    ui.stretch *= 0.9f;
+    if (pet.engine != ENGINE_BELLOWS_VA) ui.inflate *= 0.94f;               /* Bellows keeps its breath */
+    ui.look_x *= 0.97f;
+    ui.look_y *= 0.97f;
+    ui.door *= 0.95f;
+    if (now - ui.blink_at > 2500u + (hash(ui.blink_at) % 3000u)) ui.blink_at = now;
+}
+
+/* ------------------------------------------------------------------ the frame --- */
+static void draw(void)
+{
+    uint32_t strip;
+    critter_t res, vis;
+    uint32_t persona = pet.stage == STAGE_ADULT ? pet.persona : ui.persona_preview;
+    uint32_t room = ui.mode == MODE_HATCH ? 0u : pet.room;
+    float sq = ui.squash * (pet.engine == ENGINE_THUMP_DRUM ? 1.0f : 0.35f);
+    res.species = ui.mode == MODE_HATCH ? ui.egg : pet.engine;
+    res.preset = ui.mode == MODE_HATCH ? ui.egg_preset : pet.preset;
+    res.metal = ui.mode == MODE_HATCH ? 0u : pet_metal_stage(pet.sickness);
+    res.persona = persona;
+    res.mouth = pv_mouth() * 1.6f > 1.0f ? 1.0f : pv_mouth() * 1.6f;
+    res.asleep = ui.sleep_until != 0;
+    res.egg = ui.mode == MODE_HATCH;
+    res.fx = ui.visitor ? GFX_DUO_RES_FOOT_X : GFX_FOOT_X;
+    res.fy = GFX_FOOT_Y;
+    res.sx = 1.0f + ui.inflate + sq * 0.25f;
+    res.sy = 1.0f + ui.inflate * 0.6f - sq * 0.3f + ui.stretch * 0.4f + 0.02f * fm_sinf((float)ui.anim * 0.08f);   /* breathing */
+    vis = res;
+    vis.species = ui.visitor ? ui.visitor - 1u : 0u;
+    vis.preset = 0;
+    vis.metal = 0;
+    vis.persona = GENRE_NONE;
+    vis.asleep = 0;
+    vis.egg = 0;
+    vis.fx = GFX_DUO_VIS_FOOT_X;
+    vis.fy = GFX_DUO_VIS_FOOT_Y;
+    vis.sx = 0.7f + (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.2f : 0.0f);
+    vis.sy = 0.7f - (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.25f : 0.0f);
+    vis.mouth = res.mouth * 0.8f;
+    for (strip = 0; strip < GFX_STRIP_COUNT; strip++) {
+        sy = (int32_t)(strip * STRIP_H);
+        cv_begin(240, STRIP_H, C_BLACK);
+        if (sy < GFX_HORIZON_Y) wall(room);
+        if (sy + STRIP_H > GFX_HORIZON_Y) { floor_base(room); floor_(room); }
+        if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);
+        if (ui.visitor && ui.mode != MODE_HATCH) critter(&vis);
+        critter(&res);
+        if (ui.mode == MODE_FEED) bubble();
+        if (seq.st_singing && ui.mode == MODE_HOME) bulb(ui.visitor ? 112 : GFX_BULB_X, GFX_BULB_Y - 30);
+        if (ui.mode == MODE_HATCH) hatch_panel();
+        else if (ui.msg_until) caption();
+        hud();
+        cv_blit(0, (uint32_t)sy);
+    }
+}
