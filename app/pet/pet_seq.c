@@ -4,7 +4,14 @@
  */
 #include "pet_seq.h"
 #include "pet_config.h"
-#include <string.h>
+/* (no <string.h>: the FM-1 build has no C library headers; these two are all it needs) */
+static void pet_zero(void *d, uint32_t n) { uint8_t *p = (uint8_t *)d; while (n--) *p++ = 0; }
+static void pet_copy(void *d, const void *s, uint32_t n)
+{
+    uint8_t *p = (uint8_t *)d;
+    const uint8_t *q = (const uint8_t *)s;
+    while (n--) *p++ = *q++;
+}
 
 #define LOCK_HOLD_BARS  2u   /* accompaniment lock lasts 2 bars after the
                                 player's last note                       */
@@ -110,10 +117,10 @@ static void build_drums(PetSeqProfile *p, uint8_t style,
     uint32_t *m = p->drum_mask;
     uint8_t n;
 
-    memcpy(p->drum_note, std_notes, sizeof std_notes);
+    pet_copy(p->drum_note, std_notes, sizeof std_notes);
     p->drum_vel[0] = 110; p->drum_vel[1] = 100;
     p->drum_vel[2] = 70;  p->drum_vel[3] = 80;
-    memset(m, 0, sizeof p->drum_mask);
+    pet_zero(m, sizeof p->drum_mask);
 
     /* Frenzy: Euclidean on 16ths (unless the Overlord's blast wins) */
     if (c->frenzy && style != DS_BLAST && style != DS_NONE && (ppb % 6u) == 0) {
@@ -160,7 +167,7 @@ static void build_drums(PetSeqProfile *p, uint8_t style,
 
     n = p->drum_steps;
     if (!c->thump_present || n == 0) {
-        memset(m, 0, sizeof p->drum_mask);
+        pet_zero(m, sizeof p->drum_mask);
     } else if (n < 32) {
         uint8_t i;
         for (i = 0; i < PET_SEQ_DRUM_LANES; i++) m[i] &= (1ul << n) - 1u;
@@ -169,7 +176,7 @@ static void build_drums(PetSeqProfile *p, uint8_t style,
 
 void pet_seq_control_defaults(PetSeqControl *c)
 {
-    memset(c, 0, sizeof *c);
+    pet_zero(c, sizeof *c);
     c->bpm         = 96;
     c->day_root_pc = 0;
     c->day_mode    = PET_MODE_IONIAN;
@@ -219,7 +226,7 @@ static void resolve_profile(PetSeqShadow *sh, uint32_t *rng)
     if (mode     >= PET_MODE_COUNT) mode     = PET_MODE_IONIAN;
     if (mode_alt >= PET_MODE_COUNT) mode_alt = mode;
 
-    memset(p, 0, sizeof *p);
+    pet_zero(p, sizeof *p);
     p->flags       = d.flags;
     p->scale       = pet_scales[mode];
     p->scale_alt   = pet_scales[mode_alt];
@@ -236,7 +243,7 @@ static void resolve_profile(PetSeqShadow *sh, uint32_t *rng)
     p->beats       = d.beats ? d.beats : 4;
     p->note_len    = d.note_len ? d.note_len : 1;
     p->chord_tones = d.chord_tones;
-    memcpy(p->prog, d.prog, sizeof p->prog);
+    pet_copy(p->prog, d.prog, sizeof p->prog);
     p->prog_bars   = d.prog_bars;
     p->chaos_floor = d.chaos_floor;
     p->drive       = (uint8_t)stage;
@@ -254,7 +261,7 @@ static void resolve_profile(PetSeqShadow *sh, uint32_t *rng)
 void pet_seq_init(PetSeq *s, uint32_t seed)
 {
     PetSeqControl c;
-    memset(s, 0, sizeof *s);
+    pet_zero(s, sizeof *s);
     s->rng      = seed ? seed : 0x9E3779B9u;
     s->main_rng = s->rng ^ 0xA5A5A5A5u;
     if (!s->main_rng) s->main_rng = 1;
@@ -596,7 +603,7 @@ PET_RAM_FUNC static void start_phrase(PetSeq *s)
     if (!s->reg) s->reg = 0xACE1u;
     s->quiet_bars = LOCK_HOLD_BARS;
     s->arp_idx = s->trem_hits = s->run_left = 0;
-    memset(s->poly_pos, 0, sizeof s->poly_pos);
+    pet_zero(s->poly_pos, sizeof s->poly_pos);
     s->st_inspirations++;
     param(s, PET_PARAM_INSPIRE, 1);
     if (s->live.prof.flags & PSF_SWELLS)
