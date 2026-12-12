@@ -8,6 +8,8 @@ SLUG="$(tools/brand_get.py slug)"
 mkdir -p build
 cc -std=c99 -O2 -Wall -Wextra -Werror -Iapp/pet -o build/test_seq app/pet/pet_music.c app/pet/pet_seq.c tests/test_seq.c
 build/test_seq | tail -1
+cc -std=c99 -O2 -Wall -Wextra -Werror -Iapp/pet -Ibase/include -o build/test_voice app/pet/pet_voice.c tests/test_voice.c -lm
+build/test_voice | tail -1
 python3 base/tools/build.py app --host >/dev/null 2>&1
 fail=0
 for t in app/tests/*.txt; do

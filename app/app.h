@@ -14,8 +14,8 @@
 #define APP_CANVAS_PX (240u * 40u)       /* the screen is drawn in six 240 x 40 strips (pet_gfx.h) */
 
 /* the store: the pet (one 64-byte record, A/B sectors, CRC: storage.c) and the panel's calibration */
-enum { OBJ_PET, OBJ_PANEL, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u}
+enum { OBJ_PET, OBJ_PANEL, OBJ_RECORDS, OBJ_NOBJ };   /* OBJ_RECORDS: yours (awards, bests, the hall of fame) */
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u}
 
 /* the theme packs' art: fm1-base's resource region (fm1.toml resources; tools/theme_pack.py makes it from themes/),
  * 64 sectors (256 KB) at the start of the data area, below the panel's sectors */
@@ -24,10 +24,10 @@ enum { OBJ_PET, OBJ_PANEL, OBJ_NOBJ };
 
 /* backup and restore over USB (fm1.toml backup = true): the pet, all or nothing (the installer's "Back up first",
  * tools/fm1_backup.py) */
-#define APP_BACKUP_OBJS {OBJ_PET}
+#define APP_BACKUP_OBJS {OBJ_PET, OBJ_RECORDS}
 #define APP_BACKUP_MAGIC 0x31544753u    /* "SGT1", little-endian (a file tag: kept whatever the firmware is called) */
-#define APP_BACKUP_VERSION 1u
-#define APP_BACKUP_WHAT "replaces your pet"
+#define APP_BACKUP_VERSION 2u
+#define APP_BACKUP_WHAT "replaces your pet and awards"
 int app_backup_playing(void);
 void app_backup_flush(void);
 void app_backup_hold(int on);

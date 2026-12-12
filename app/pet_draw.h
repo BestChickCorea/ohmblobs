@@ -696,7 +696,173 @@ static void body_step(uint32_t now)
     ui.look_y *= 0.97f;
     ui.door *= 0.95f;
     ui.diner += ((ui.mode == MODE_DINER ? 1.0f : 0.0f) - ui.diner) * 0.15f;
+    ui.bob *= 0.8f;
+    for (k = 0; k < 8u; k++)                                                /* your notes drift up, then fade */
+        if (ui.fly[k].age && ++ui.fly[k].age > 60u) ui.fly[k].age = 0;
     if (now - ui.blink_at > 2500u + (hash(ui.blink_at) % 3000u)) ui.blink_at = now;
+}
+
+/* ------------------------------------------------------------------ you, playing --- */
+#define SPK_X 20                                   /* your speaker's foot, front left on the floor */
+#define SPK_Y 198
+static void note_glyph(int32_t x, int32_t y, uint32_t kind, uint16_t c)   /* a quaver, a crotchet, two beamed... */
+{
+    if (art_draw(THM_UI_NOTE, kind, x, y, 256u, 256u, ART_NONE, 0)) return;
+    ellipse(x - 2, y + 4, 3, 2, c);
+    box(x, y - 5, 1, 9, c);
+    if (kind & 1u) box(x + 1, y - 5, 3, 2, c);
+    if (kind & 2u) { box(x + 5, y - 3, 1, 9, c); ellipse(x + 3, y + 6, 3, 2, c); box(x, y - 5, 6, 2, c); }
+}
+static void speaker(void)                          /* your instrument's place in the cabin, sound lines as you play */
+{
+    float lv = pv_player_level();
+    uint32_t n = lv > 0.55f ? 3u : lv > 0.25f ? 2u : lv > 0.04f ? 1u : 0u, i;
+    if (!art_draw(THM_UI_SPEAKER, n, SPK_X, SPK_Y, 256u, 256u, ART_NONE, 0)) {
+        box(SPK_X - 11, SPK_Y - 30, 22, 30, RGB(92, 58, 38));          /* a little wooden cabinet */
+        box(SPK_X - 10, SPK_Y - 29, 20, 28, RGB(122, 80, 52));
+        disc(SPK_X, SPK_Y - 19, 7 + (n ? 1 : 0), RGB(40, 30, 26));     /* the cone pumps */
+        disc(SPK_X, SPK_Y - 19, 3, RGB(90, 70, 60));
+        disc(SPK_X, SPK_Y - 6, 2, RGB(40, 30, 26));
+        box(SPK_X - 8, SPK_Y - 2, 3, 2, C_INK);
+        box(SPK_X + 5, SPK_Y - 2, 3, 2, C_INK);
+    }
+    for (i = 0; i < n; i++) {                      /* sound lines, toward the pet */
+        int32_t r = 13 + (int32_t)i * 6 + (int32_t)(ui.anim % 6u), a;
+        for (a = -r * 6 / 10; a <= r * 6 / 10; a++) {
+            int32_t x = SPK_X + isqrt32((uint32_t)(r * r - a * a));
+            span(x, x + 1, SPK_Y - 19 + a, mix(C_CREAM, C_AMBER, (uint32_t)(i * 70)));
+        }
+    }
+}
+static void flying_notes(int32_t mouth_x, int32_t mouth_y)   /* the notes you play, drifting up and fading */
+{
+    uint32_t i;
+    for (i = 0; i < 8u; i++) {
+        uint32_t a = ui.fly[i].age;
+        int32_t x, y;
+        if (!a) continue;
+        if (ui.fly[i].x)                           /* from your speaker */
+            x = SPK_X + 6 + (int32_t)a / 2 + (int32_t)(4.0f * fm_sinf((float)a * 0.2f + (float)i)), y = SPK_Y - 34 - (int32_t)a;
+        else                                       /* from its mouth: you're playing its voice */
+            x = mouth_x + 14 + (int32_t)a / 3, y = mouth_y - (int32_t)a;
+        note_glyph(x, y, ui.fly[i].kind, a < 30u ? C_AMBER : mix(C_AMBER, C_FOG, (a - 30u) * 8u > 255u ? 255u : (a - 30u) * 8u));
+    }
+}
+
+/* ------------------------------------------------------------------ the trophy room --- */
+static void badge(int32_t x, int32_t y, uint32_t a, int earned, int sel)
+{
+    int shine = earned && ui.award_at && a == ui.award_new && ui.now - ui.award_at < 4000u && (ui.anim / 4u & 1u);
+    if (sel) disc(x, y, 15, C_CREAM);
+    if (earned && art_draw(THM_UI_AWARD, a, x, y, 256u, 256u, ART_NONE, 0)) return;
+    if (earned) {
+        tri_up(x - 6, y + 4, 5, 9, RGB(60, 110, 170));             /* the ribbon */
+        tri_up(x + 6, y + 4, 5, 9, RGB(170, 50, 60));
+        disc(x, y, 12, RGB(150, 96, 30));
+        disc(x, y, 10, shine ? RGB(255, 236, 150) : C_AMBER);
+        disc(x - 3, y - 3, 3, RGB(255, 230, 170));
+        text_c(x, y - 5, &FONT_XS, AWARDS[a].name[0] == '1' ? (a == A_NOTES1K ? "1K" : "10K") : (char[]){AWARDS[a].name[0], 0},
+               RGB(110, 60, 20));
+    } else {
+        disc(x, y, 11, RGB(70, 52, 42));
+        disc(x, y, 9, RGB(44, 32, 28));
+        text_c(x, y - 5, &FONT_XS, "?", RGB(110, 90, 80));
+    }
+}
+static void row(int32_t y, const char *label, const char *val, uint16_t c)
+{
+    text(12, y, &FONT_XS, label, C_CREAM);
+    text(228 - text_w(&FONT_XS, val), y, &FONT_XS, val, c);
+}
+static void trophy_room(void)
+{
+    char t[40];
+    uint32_t i;
+    if (!art_draw(THM_UI_TROPHY, 0, 0, 0, 256u, 256u, ART_NONE, 0)) {   /* a pine-panelled trophy wall */
+        for (i = 0; i < 240u; i += 20u) {
+            box((int32_t)i, 0, 20, 240, i / 20u & 1u ? RGB(70, 44, 30) : RGB(78, 50, 34));
+            box((int32_t)i, 0, 1, 240, RGB(50, 32, 22));
+        }
+    }
+    box(0, 0, 240, 34, RGB(34, 22, 18));
+    text_c(120, 1, &FONT_B, "TROPHY ROOM", C_AMBER);
+    for (i = 0; i < 4u; i++)                      /* the page tabs */
+        box(60 + (int32_t)i * 32, 27, 24, 3, i == ui.page ? C_AMBER : RGB(90, 70, 60));
+    if (ui.page == 0) {                            /* the awards */
+        uint32_t got = popcount(rec.awards);
+        for (i = 0; i < A_COUNT; i++)
+            badge(24 + (int32_t)(i % 7u) * 32, 54 + (int32_t)(i / 7u) * 34, i, has_award(i), i == ui.cursor);
+        box(0, 190, 240, 50, mix(C_INK, RGB(0, 0, 0), 120));
+        text_c(120, 192, &FONT_XS, AWARDS[ui.cursor % A_COUNT].name, has_award(ui.cursor % A_COUNT) ? C_AMBER : C_FOG);
+        text_c(120, 205, &FONT_XS, AWARDS[ui.cursor % A_COUNT].how, C_CREAM);
+        t[0] = 0;
+        if (AWARDS[ui.cursor % A_COUNT].unlock != 0xFFu) {
+            text_set(t, "UNLOCKS ");
+            text_cat(t, pv_instrument_name(AWARDS[ui.cursor % A_COUNT].unlock));
+        }
+        text_c(120, 218, &FONT_XS, t, C_NEON_B);
+        int_text((int32_t)got, t);
+        text_cat(t, " OF ");
+        { char n[8]; int_text(A_COUNT, n); text_cat(t, n); }
+        text(4, 227, &FONT_XS, t, C_FOG);
+    } else if (ui.page == 1) {                     /* personal bests */
+        struct { const char *l; int32_t v; const char *u; } R[10] = {
+            {"CONTOUR BOUNCE", rec.best_bounce, " OF 6"}, {"RHYTHM HURDLES", rec.best_hurdles, " OF 12"},
+            {"BEST MEAL", rec.best_meal, "%"}, {"LONGEST LIFE", rec.best_days, " DAYS"},
+            {"TOP SCORE", rec.best_score, ""}, {"NOTES PLAYED", (int32_t)rec.notes, ""},
+            {"MEALS COOKED", rec.meals, ""}, {"GREMLINS POPPED", rec.gremlins, ""},
+            {"PETS RAISED", rec.pets, ""}, {"DUET", rec.duet_s / 60, " MIN"}};
+        text_c(120, 38, &FONT_XS, "PERSONAL BESTS", C_AMBER);
+        for (i = 0; i < 10u; i++) {
+            int_text(R[i].v, t);
+            text_cat(t, R[i].u);
+            row(56 + (int32_t)i * 17, R[i].l, t, C_AMBER);
+        }
+    } else if (ui.page == 2) {                     /* the hall of fame: past pets, and the one you have now */
+        uint32_t now_sc = pet_score(), shown = 0, k = 0, now_done = !pet.hatched;
+        text_c(120, 38, &FONT_XS, "HALL OF FAME", C_AMBER);
+        while (shown < 9u && (k < rec.hof_n || !now_done)) {
+            int now = !now_done && (k >= rec.hof_n || now_sc > rec.hof[k].score);
+            const char *nm = now ? pet.name : rec.hof[k].name;
+            uint32_t sp = now ? pet.engine : rec.hof[k].species, pe = now ? pet.persona : rec.hof[k].persona,
+                     st = now ? pet.stage : rec.hof[k].stage, sc = now ? now_sc : rec.hof[k].score;
+            int32_t y = 56 + (int32_t)shown * 19;
+            char nb[10];
+            uint16_t c = now ? C_NEON_B : C_CREAM;
+            (void)sp;
+            int_text((int32_t)shown + 1, t);
+            text(8, y, &FONT_XS, t, C_FOG);
+            for (i = 0; i < 8u && nm[i]; i++) nb[i] = nm[i];
+            nb[i] = 0;
+            text(26, y, &FONT_XS, nb, c);
+            text(86, y, &FONT_XS, st == STAGE_ADULT ? PERSONA[pe % GENRE_COUNT] : st == STAGE_TEEN ? "TEEN" : "BABY",
+                 now ? C_NEON_B : C_FOG);
+            int_text((int32_t)sc, t);
+            if (now) text_cat(t, " NOW");
+            text(232 - text_w(&FONT_XS, t), y, &FONT_XS, t, now ? C_NEON_B : C_AMBER);
+            if (now) now_done = 1; else k++;
+            shown++;
+        }
+        if (!shown) text_c(120, 110, &FONT_XS, "NO PETS YET", C_FOG);
+        text_c(120, 228, &FONT_XS, "A PET JOINS THE HALL AT A FRESH START", C_FOG);
+    } else {                                       /* instruments: yours, its voice, voices you've raised */
+        text_c(120, 38, &FONT_XS, "WHAT YOUR KEYS PLAY", C_AMBER);
+        for (i = 0; i < PV_INSTRUMENTS + 1u; i++) {
+            int32_t y = 54 + (int32_t)i * 18;
+            uint32_t src = i < PV_INSTRUMENTS ? i : PV_SRC_ITS_VOICE;
+            int open = i < PV_INSTRUMENTS ? inst_unlocked(i) : 1;
+            if (rec.inst == src) text(4, y, &FONT_XS, ">", C_NEON_B);
+            text(14, y, &FONT_XS, i < PV_INSTRUMENTS ? pv_instrument_name(i) : "ITS VOICE", open ? C_CREAM : C_FOG);
+            text_set(t, open ? (rec.inst == src ? "PLAYING" : "") : inst_how(i));
+            text(232 - text_w(&FONT_XS, t), y, &FONT_XS, t, open ? C_NEON_B : RGB(150, 120, 100));
+        }
+        t[0] = 0;
+        for (i = 0; i < ENGINE_COUNT; i++)
+            if (rec.species_adult >> i & 1u) { if (t[0]) text_cat(t, " "); text_cat(t, SPECIES[i]); }
+        text_c(120, 202, &FONT_XS, t[0] ? "VOICES YOU'VE RAISED:" : "RAISE AN ADULT TO PLAY ITS VOICE", C_FOG);
+        text_c(120, 214, &FONT_XS, t, C_AMBER);
+        text_c(120, 228, &FONT_XS, "SEL + PRESETS: CHOOSE", C_FOG);
+    }
 }
 
 /* ------------------------------------------------------------------ the frame --- */
@@ -735,9 +901,15 @@ static void draw(void)
     vis.sx = 0.7f + (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.2f : 0.0f);
     vis.sy = 0.7f - (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.25f : 0.0f);
     vis.mouth = res.mouth * 0.8f;
+    res.sy -= 0.06f * ui.bob;                       /* a nod for each note you play: it's listening */
     for (strip = 0; strip < GFX_STRIP_COUNT; strip++) {
         sy = (int32_t)(strip * STRIP_H);
         cv_begin(240, STRIP_H, C_BLACK);
+        if (ui.mode == MODE_TROPHY) {
+            trophy_room();                         /* (the screen reader says the page; no caption over it) */
+            cv_blit(0, (uint32_t)sy);
+            continue;
+        }
         if (sy < GFX_HORIZON_Y && !art_draw(ROOM_WALL[room], ui.anim / 24u, 0, 0, 256u, 256u, ART_NONE, 0)) wall(room);
         if (sy + STRIP_H > GFX_HORIZON_Y && !art_draw(ROOM_FLOOR[room], ui.anim / 24u, 0, GFX_HORIZON_Y, 256u, 256u, ART_NONE, 0)) {
             floor_base(room);
@@ -746,7 +918,9 @@ static void draw(void)
         art_draw(ROOM_PROP[room], 0, GFX_CORNER_L_X, GFX_HORIZON_Y - 1, 256u, 256u, ART_NONE, 0);
         if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);
         if (ui.visitor && ui.mode != MODE_HATCH) critter(&vis);
+        if (ui.mode != MODE_HATCH && ui.diner < 0.5f && rec.inst != PV_SRC_ITS_VOICE) speaker();
         critter(&res);
+        if (ui.mode != MODE_HATCH) flying_notes(res.fx, res.fy - (int32_t)(56.0f * res.sy));
         if (ui.diner > 0.02f) diner_overlay();
         if (ui.mode == MODE_FEED) bubble();
         if (ui.mode == MODE_BOUNCE) bounce_ui();

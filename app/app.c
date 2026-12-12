@@ -48,7 +48,8 @@ typedef struct {                         /* the design doc's PetSaveData, fixed:
     uint16_t props_mask;
     uint8_t friends_met, room, octave_plus2, best_bounce;
     uint8_t theme;                       /* the theme pack drawn (0: the placeholders): added in version 2 */
-    uint8_t rsv[3];
+    uint8_t awards_life;                 /* awards earned while this pet was yours (the hall of fame) */
+    uint8_t rsv[2];
 } pet_save_t;
 #define PET_SIZE_V1 52u                  /* a version 1 record: everything before theme */
 PET_STATIC_ASSERT(sizeof(pet_save_t) <= 64, pet_record_fits_64_bytes);
@@ -56,6 +57,65 @@ enum { H_JAZZ, H_METAL, H_DJ, H_FOLK, H_AMBIENT, H_CHIP, H_VELVET };   /* habit 
 
 static pet_save_t pet;
 static uint8_t pet_dirty;
+
+/* ------------------------------------------------------------------ your records (OBJ_RECORDS) --- */
+/* Yours, not the pet's: kept through a Fresh Start. Awards, what they unlock, personal bests, the hall of fame. */
+#define REC_MAGIC 0x31524753u            /* "SGR1" */
+#define REC_VERSION 1u
+#define HOF_N 8u
+typedef struct {                         /* a pet that came before (the hall of fame), 16 bytes */
+    char name[8];
+    uint8_t species, persona, stage, awards;
+    uint16_t days, score;
+} hof_t;
+typedef struct {
+    uint32_t magic;
+    uint8_t version, inst, harmony, hof_n;   /* inst: what your keys play (pv_player); harmony: the duet's interval */
+    uint32_t awards;                     /* A_* bits */
+    uint32_t notes;                      /* notes you've played, all time */
+    uint16_t meals, diners, gremlins, bounces, hurdles, pets, duet_s, lullabies;
+    uint8_t best_bounce, best_hurdles, best_meal, dishes;   /* dishes: Modal Cooking's four, a bit each */
+    uint8_t rooms, species_adult, personas, rsv;           /* masks: rooms visited, species and personas raised */
+    uint16_t best_days, best_score;
+    hof_t hof[HOF_N];
+} rec_t;
+PET_STATIC_ASSERT(sizeof(rec_t) <= 256, records_fit);
+static rec_t rec;
+static uint8_t rec_dirty;
+
+enum { A_HATCH, A_MEAL, A_GOURMET, A_CHEF, A_BY_HEART, A_EARS, A_PITCH, A_HOPPER, A_SWEEP, A_GROUNDED, A_EAR_POP,
+       A_GHOST, A_LULLABY, A_NEIGHBOUR, A_REGULAR, A_SOUVENIR, A_DUET, A_NOTES1K, A_NOTES10K, A_EXPLORER, A_TEEN,
+       A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_COUNT };
+typedef struct { const char *name, *how; uint8_t unlock; } award_t;   /* unlock: an instrument, 0xFF none */
+static const award_t AWARDS[A_COUNT] = {
+    {"HATCHLING", "HATCH AN EGG", 0xFF},
+    {"FIRST MEAL", "COOK A MODAL MEAL", 0xFF},
+    {"GOURMET", "A MEAL AT 100% TASTE", 0xFF},
+    {"MODE CHEF", "COOK ALL FOUR DISHES", 0xFF},
+    {"BY HEART", "A MEAL IN MUSICIAN MODE", 0xFF},
+    {"GOOD EARS", "CONTOUR BOUNCE: 5 OF 6", 2},
+    {"PERFECT PITCH", "CONTOUR BOUNCE: 6 OF 6", 0xFF},
+    {"HOPPER", "RHYTHM HURDLES: 10 OF 12", 4},
+    {"CLEAN SWEEP", "RHYTHM HURDLES: 12 OF 12", 0xFF},
+    {"GROUNDED", "CALM A TEMPO TANTRUM", 0xFF},
+    {"BY EAR", "MATCH A GREMLIN'S NOTE", 0xFF},
+    {"GHOSTBUSTER", "POP 10 GREMLINS", 0xFF},
+    {"LULLABY", "SING IT TO SLEEP", 3},
+    {"GOOD NEIGHBOUR", "MEET EVERY FRIEND", 5},
+    {"DINER REGULAR", "5 HANGOUTS AT THE DINER", 0xFF},
+    {"SOUVENIR", "A PATCH FROM THE DINER", 0xFF},
+    {"DUETTIST", "2 MINUTES OF DUET", 0xFF},
+    {"1,000 NOTES", "PLAY 1,000 NOTES", 6},
+    {"10,000 NOTES", "PLAY 10,000 NOTES", 0xFF},
+    {"EXPLORER", "VISIT ALL 8 ROOMS", 0xFF},
+    {"TEENAGER", "RAISE A TEEN", 0xFF},
+    {"ALL GROWN UP", "RAISE AN ADULT: PLAY ITS VOICE", 0xFF},
+    {"OVERLORD", "A BLACK METAL ADULT", 0xFF},
+    {"GENRE HOPPER", "RAISE 4 DIFFERENT ADULTS", 0xFF},
+    {"COLLECTOR", "RAISE EVERY SPECIES", 0xFF},
+    {"SEVEN DAYS", "A PET'S 7TH DAY", 0xFF},
+};
+#define INST_FREE 0x03u                  /* the upright piano and the kalimba: yours from the start */
 
 /* the theme packs (pet_art.h, included with the drawing below) */
 static uint32_t art_count(void);
@@ -83,7 +143,8 @@ static const food_t FOODS[4] = {{PET_MODE_LYDIAN, "SWEET", "LYDIAN PIE"},
                                 {PET_MODE_LOCRIAN, "SOUR", "LOCRIAN PICKLES"}};
 
 /* ------------------------------------------------------------------ main -> render: the key ring --- */
-enum { EV_ON, EV_OFF, EV_DRUM, EV_SPECIES, EV_ALL_OFF, EV_PET_ON, EV_PET_OFF, EV_HOLD_ON, EV_HOLD_OFF, EV_VISITOR };
+enum { EV_ON, EV_OFF, EV_DRUM, EV_SPECIES, EV_ALL_OFF, EV_PET_ON, EV_PET_OFF, EV_HOLD_ON, EV_HOLD_OFF, EV_VISITOR,
+       EV_PLAYER };
 #define RING 64u
 static volatile uint32_t kring[RING];
 static volatile uint32_t kring_w, kring_r;
@@ -157,6 +218,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         case EV_HOLD_ON: pv_note_on(PV_LANE_HARMONY, a, b); break;
         case EV_HOLD_OFF: pv_note_off(PV_LANE_HARMONY, a); break;
         case EV_VISITOR: pv_visitor(a); break;
+        case EV_PLAYER: pv_player(a); break;
         default: pv_all_off(); break;
         }
     }
@@ -176,7 +238,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 void app_panic(void) { post(EV_ALL_OFF, 0, 0); }
 
 /* ------------------------------------------------------------------ UI state --- */
-enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP };
+enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP, MODE_TROPHY };
 static struct {
     uint8_t mode, redraw;
     char msg[2][28];
@@ -224,6 +286,16 @@ static struct {
     uint32_t last_kicks, last_snares, blink_at, spikes_until;
     uint32_t anim;
     uint8_t holding[2];                            /* the diner friend's drone notes */
+    /* the duet: the harmony it sang for each key */
+    uint8_t harm[NKEYS];
+    /* listening to you: the corner speaker's notes floating up */
+    float bob;
+    struct { int16_t x, y; uint8_t age, kind; } fly[8];
+    uint8_t fly_w;
+    /* the trophy room */
+    uint8_t page, cursor, back_mode;
+    uint32_t award_at;                             /* a new award: its badge shines a moment */
+    uint8_t award_new;
 } ui;
 
 static uint32_t rnd(void)
@@ -292,7 +364,7 @@ static void seq_update(void)
     c.sickness = pet.sickness;
     c.chaos = ui.mode == MODE_TANTRUM ? 255u : ui.chaos;
     c.turing_len = 8;
-    c.run_mode = ((ui.duet || ui.visitor) && ui.mode == MODE_HOME) || ui.mode == MODE_TANTRUM ||
+    c.run_mode = (ui.visitor && ui.mode == MODE_HOME) || ui.mode == MODE_TANTRUM ||
                          (ui.mode == MODE_DINER && ui.visitor == ENGINE_THUMP_DRUM + 1u)
                      ? PET_RUN_CONTINUOUS : PET_RUN_IDLE;
     c.resident = pet.engine;
@@ -354,10 +426,151 @@ static int pet_save(void)                /* "Tuck In" and the milestones: the ma
     return r;
 }
 
+static void rec_defaults(void)
+{
+    uint32_t i;
+    for (i = 0; i < sizeof rec; i++) ((uint8_t *)&rec)[i] = 0;
+    rec.magic = REC_MAGIC;
+    rec.version = REC_VERSION;
+}
+static void rec_load(void)
+{
+    if (plat_store_load(OBJ_RECORDS, &rec, sizeof rec) != (int)sizeof rec || rec.magic != REC_MAGIC ||
+        rec.hof_n > HOF_N)
+        rec_defaults();
+}
+static void rec_save(void)
+{
+    if (backup_held) return;
+    if (plat_store_save(OBJ_RECORDS, &rec, sizeof rec) == 0) rec_dirty = 0;
+}
+
+static uint32_t popcount(uint32_t x) { uint32_t n = 0; while (x) { n += x & 1u; x >>= 1; } return n; }
+static int has_award(uint32_t a) { return rec.awards >> a & 1u; }
+
+static void award(uint32_t a)            /* earned: said, saved, and anything it unlocks */
+{
+    char t[28] = "";
+    if (a >= A_COUNT || has_award(a)) return;
+    rec.awards |= 1u << a;
+    if (pet.awards_life < 255u) pet.awards_life++;
+    ui.award_new = (uint8_t)a;
+    ui.award_at = ui.now ? ui.now : 1u;
+    rec_save();
+    if (AWARDS[a].unlock != 0xFFu) {
+        text_set(t, "UNLOCKED ");
+        text_cat(t, pv_instrument_name(AWARDS[a].unlock));
+    } else if (a == A_ADULT) {
+        text_set(t, "PLAY ITS VOICE: SEL+PRESETS");
+    } else {
+        text_set(t, AWARDS[a].how);
+    }
+    {
+        char n[28] = "AWARD: ";
+        text_cat(n, AWARDS[a].name);
+        app_say(n, t);
+    }
+}
+
+static int inst_unlocked(uint32_t i)
+{
+    uint32_t a;
+    if (INST_FREE >> i & 1u) return 1;
+    for (a = 0; a < A_COUNT; a++)
+        if (AWARDS[a].unlock == i && has_award(a)) return 1;
+    return 0;
+}
+static const char *inst_how(uint32_t i)     /* the award that unlocks instrument i */
+{
+    uint32_t a;
+    for (a = 0; a < A_COUNT; a++)
+        if (AWARDS[a].unlock == i) return AWARDS[a].how;
+    return "";
+}
+
+/* what your keys can play, in order: your instruments, its voice, other species' voices you've raised */
+static uint32_t sources(uint8_t *out)
+{
+    uint32_t n = 0, i, e;
+    for (i = 0; i < PV_INSTRUMENTS; i++)
+        if (inst_unlocked(i)) out[n++] = (uint8_t)i;
+    out[n++] = PV_SRC_ITS_VOICE;
+    for (e = 0; e < ENGINE_COUNT; e++)
+        if (e != pet.engine && (rec.species_adult >> e & 1u))
+            for (i = 0; i < PV_PRESETS; i++) out[n++] = (uint8_t)PV_SRC_SPECIES(e, i);
+    return n;
+}
+static void source_name(uint32_t src, char *t)
+{
+    if (src == PV_SRC_ITS_VOICE) {
+        text_set(t, "ITS VOICE");
+    } else if (src & 0x80u) {
+        text_set(t, SPECIES[(src >> 2) & 3u]);
+        text_cat(t, ": ");
+        text_cat(t, pv_preset_name((src >> 2) & 3u, src & 3u));
+    } else {
+        text_set(t, pv_instrument_name(src));
+    }
+}
+
+static const char *const PAGE_NAME[4] = {"AWARDS", "PERSONAL BESTS", "HALL OF FAME", "INSTRUMENTS"};
+static void trophy_say(void)             /* the trophy room, read aloud (and captioned): the page, the item */
+{
+    char t[28] = "";
+    if (ui.page == 0) {
+        uint32_t a = ui.cursor % A_COUNT;
+        text_set(t, AWARDS[a].name);
+        text_cat(t, has_award(a) ? ": EARNED" : ": NOT YET");
+        app_say(t, AWARDS[a].how);
+    } else if (ui.page == 3) {
+        uint8_t src[PV_INSTRUMENTS + 1 + 4 * ENGINE_COUNT];
+        uint32_t n = sources(src);
+        int_text((int32_t)n, t);
+        text_cat(t, " TO PLAY: SEL+PRESETS");
+        app_say(PAGE_NAME[3], t);
+    } else {
+        text_set(t, "TURN SELECT: MORE");
+        app_say(PAGE_NAME[ui.page], t);
+    }
+}
+
+static uint32_t pet_score(void)          /* the hall of fame's: time together, growing up, friends, games */
+{
+    return pet.play_seconds / 60u + 40u * pet.stage + 10u * popcount(pet.friends_met) + 25u * popcount(pet.souvenirs) +
+           5u * pet.best_bounce + 15u * pet.awards_life;
+}
+static void hof_add(void)                /* a Fresh Start: the pet you had takes its place in the hall */
+{
+    hof_t e;
+    uint32_t i, at;
+    if (!pet.hatched) return;
+    for (i = 0; i < 8u; i++) e.name[i] = pet.name[i];
+    e.species = pet.engine;
+    e.persona = pet.persona;
+    e.stage = pet.stage;
+    e.awards = pet.awards_life;
+    e.days = pet.session_day;
+    e.score = (uint16_t)(pet_score() > 65535u ? 65535u : pet_score());
+    for (at = 0; at < rec.hof_n && rec.hof[at].score >= e.score; at++) {}
+    if (at >= HOF_N) return;
+    for (i = (rec.hof_n < HOF_N ? rec.hof_n : HOF_N - 1u); i > at; i--) rec.hof[i] = rec.hof[i - 1u];
+    rec.hof[at] = e;
+    if (rec.hof_n < HOF_N) rec.hof_n++;
+}
+static void bests_check(void)            /* the pet's days and score against your bests */
+{
+    uint32_t sc = pet_score();
+    if (pet.session_day > rec.best_days) { rec.best_days = pet.session_day; rec_dirty = 1; }
+    if (sc > rec.best_score) { rec.best_score = (uint16_t)(sc > 65535u ? 65535u : sc); rec_dirty = 1; }
+    if (pet.hatched && pet.session_day >= 7u) award(A_WEEK);
+}
+
 void app_init(void)
 {
     pv_init(SR);
     pet_load();
+    rec_load();
+    pv_player(rec.inst);
     pet.session_day++;                   /* each power-on is a new day (no clock on the FM-1) */
     new_day();
     ui.rng = 0x9E3779B9u ^ (uint32_t)pet.session_day * 7919u;
@@ -392,6 +605,13 @@ static void evolve(void)                 /* a teen grows up into what it has hea
     pet_save();
     seq_update();
     app_say("EVOLVED!", PERSONA[pet.persona]);
+    rec.species_adult |= (uint8_t)(1u << pet.engine);
+    rec.personas |= (uint8_t)(1u << pet.persona);
+    rec_dirty = 1;
+    if (pet.persona == GENRE_BLACK_METAL) award(A_OVERLORD);
+    if (popcount(rec.personas) >= 4u) award(A_GENRES);
+    if (rec.species_adult == (1u << ENGINE_COUNT) - 1u) award(A_COLLECTOR);
+    award(A_ADULT);
 }
 
 /* ------------------------------------------------------------------ care: feeding, the diner --- */
@@ -444,6 +664,14 @@ static void feed_note(uint32_t note)
         int_text(score, t);
         text_cat(t, "% IN TASTE");
         app_say(score >= 75 ? "YUM!" : score >= 40 ? "NOT BAD" : "BLEH...", t);
+        rec.meals++;
+        rec.dishes |= (uint8_t)(1u << ui.food);
+        if (score > rec.best_meal) rec.best_meal = (uint8_t)score;
+        rec_dirty = 1;
+        award(A_MEAL);
+        if (score >= 100) award(A_GOURMET);
+        if (rec.dishes == 0x0Fu) award(A_CHEF);
+        if (pet.musician && score >= 75) award(A_BY_HEART);
     }
 }
 
@@ -459,6 +687,9 @@ static void diner_note(uint32_t note, uint32_t k)
         pet.hunger = stat_add(pet.hunger, score * 30 / 100);
         pet.happiness = stat_add(pet.happiness, score / 8);
         habit(H_JAZZ, 1);
+        rec.diners++;
+        rec_dirty = 1;
+        if (rec.diners >= 5u) award(A_REGULAR);
         if (score >= 60 && !(pet.souvenirs >> f & 1u)) {   /* a Hybrid Preset for the Scrapbook */
             pet.souvenirs |= (uint16_t)(1u << f);
             text_set(t, SPECIES[pet.engine]);
@@ -467,6 +698,7 @@ static void diner_note(uint32_t note, uint32_t k)
             go_home();
             pet_save();
             app_say("SOUVENIR PATCH!", t);
+            award(A_SOUVENIR);
             return;
         }
         go_home();
@@ -497,6 +729,10 @@ static void pop_gremlin(const char *how)
     post(EV_DRUM, 39u, 90u);
     pet_dirty = 1;
     app_say("POP!", how);
+    rec.gremlins++;
+    rec_dirty = 1;
+    if (how[0] == 'M') award(A_EAR_POP);     /* "MATCHED BY EAR" */
+    if (rec.gremlins >= 10u) award(A_GHOST);
 }
 
 /* ------------------------------------------------------------------ Contour Bounce --- */
@@ -565,6 +801,11 @@ static void bounce_step(void)
                 pet_dirty = 1;
                 go_home();
                 app_say(ui.score >= 5 ? "GREAT EARS!" : ui.score >= 3 ? "NICE BOUNCING" : "KEEP LISTENING", s);
+                rec.bounces++;
+                if (ui.score > rec.best_bounce) rec.best_bounce = ui.score;
+                rec_dirty = 1;
+                if (ui.score >= 5u) award(A_EARS);
+                if (ui.score >= BOUNCE_ROUNDS) award(A_PITCH);
             } else {
                 bounce_round();
             }
@@ -631,6 +872,11 @@ static void hurdle_step(void)
         pet_dirty = 1;
         go_home();
         app_say(ui.hits >= 10 ? "SPEEDY!" : ui.hits >= 6 ? "GOOD HOPS" : "OOF, TRY AGAIN", s);
+        rec.hurdles++;
+        if (ui.hits > rec.best_hurdles) rec.best_hurdles = ui.hits;
+        rec_dirty = 1;
+        if (ui.hits >= 10u) award(A_HOPPER);
+        if (ui.hits >= HURDLES) award(A_SWEEP);
     }
 }
 
@@ -668,6 +914,7 @@ static void tantrum_tap(void)
         pet_dirty = 1;
         go_home();
         app_say("GROUNDED", s);
+        award(A_GROUNDED);
     }
 }
 static void tantrum_step(void)
@@ -720,6 +967,7 @@ static void life_tick(void)
         pet.stage = STAGE_TEEN;
         pet_save();
         app_say("GROWING UP!", "NOW A TEEN");
+        award(A_TEEN);
     } else if (pet.stage == STAGE_TEEN && pet.play_seconds >= ADULT_AT_S && ui.mode == MODE_HOME) {
         evolve();
     }
@@ -729,6 +977,8 @@ static void life_tick(void)
     seq_update();
     pet_dirty = 1;
     ui.redraw = 1;
+    bests_check();
+    if (rec_dirty && (pet.play_seconds % 120u) < TICK_MS / 1000u) rec_save();   /* the counters: every 2 minutes */
 }
 
 static void hatch(void)
@@ -749,7 +999,34 @@ static void hatch(void)
     pet_save();
     seq_update();
     pet_seq_inspire_now(&seq);           /* its first song */
+    rec.pets++;
+    rec.rooms |= 1u;
     app_say("IT HATCHED!", SPECIES_LINE[pet.engine]);
+    award(A_HATCH);
+    rec_save();
+}
+
+/* ------------------------------------------------------------------ the duet: harmony --- */
+enum { HARM_AUTO, HARM_THIRD, HARM_FIFTH, HARM_SIXTH, HARM_OCTAVE, HARM_COUNT };
+static const char *const HARM_NAME[HARM_COUNT] = {"ITS CHOICE", "A THIRD ABOVE", "A FIFTH ABOVE", "A SIXTH ABOVE",
+                                                  "AN OCTAVE ABOVE"};
+static uint32_t harmony_kind(void)       /* AUTO: what its persona likes */
+{
+    uint32_t g = pet.stage == STAGE_ADULT ? pet.persona : GENRE_NONE;
+    if (rec.harmony && rec.harmony < HARM_COUNT) return rec.harmony;
+    switch (g) {
+    case GENRE_BLACK_METAL: case GENRE_CHIPTUNE: return HARM_FIFTH;   /* power chords; open chip fifths */
+    case GENRE_JAZZ_CAT: return HARM_SIXTH;
+    case GENRE_CLUB_DJ: return HARM_OCTAVE;
+    default: return HARM_THIRD;
+    }
+}
+static uint8_t harmony_note(uint32_t note)   /* in the scale it's singing: a diatonic third, fifth, sixth, octave */
+{
+    static const uint8_t STEPS[HARM_COUNT] = {2, 2, 4, 5, 7};
+    uint32_t h = scale_up((uint8_t)note, STEPS[harmony_kind()]);
+    if (h > 96u) h -= 12u;
+    return (uint8_t)h;
 }
 
 /* ------------------------------------------------------------------ input --- */
@@ -776,6 +1053,22 @@ static void key_down(uint32_t k, uint32_t held_now)
         if (note >= 60) wake();
     }
     post(EV_ON, (uint32_t)note, 100u);
+    if (ui.duet && ui.mode == MODE_HOME) {   /* the duet: it sings a harmony to each note you play */
+        ui.harm[k] = harmony_note((uint32_t)note);
+        post(EV_PET_ON, ui.harm[k], 84u);
+    }
+    rec.notes++;
+    rec_dirty = 1;
+    if (rec.notes == 1000u) award(A_NOTES1K);
+    if (rec.notes == 10000u) award(A_NOTES10K);
+    if (ui.mode != MODE_SLEEP) {         /* it listens: a nod, and a note floats up from your speaker */
+        ui.bob = 1.0f;
+        ui.fly[ui.fly_w % 8u].x = (int16_t)(rec.inst == PV_SRC_ITS_VOICE ? 0 : 24);
+        ui.fly[ui.fly_w % 8u].y = 0;
+        ui.fly[ui.fly_w % 8u].age = 1;
+        ui.fly[ui.fly_w % 8u].kind = (uint8_t)(note % 4);
+        ui.fly_w++;
+    }
     pet_seq_user_activity(&seq);         /* the accompaniment lock: its melody holds still under yours */
     ui.look_x = ((float)k - 13.0f) / 13.0f;   /* it looks at the key you play */
     ui.look_y = 0.6f;
@@ -808,7 +1101,11 @@ static void key_down(uint32_t k, uint32_t held_now)
             }
         if (pet_music_note_in_mode((uint8_t)note, ui.day_root, (PetMode)ui.day_mode) && (rnd() & 7u) == 0u)
             pet.happiness = stat_add(pet.happiness, 1);
-        if (ui.lull >= 4u) fall_asleep("A LULLABY");
+        if (ui.lull >= 4u) {
+            fall_asleep("A LULLABY");
+            rec.lullabies++;
+            award(A_LULLABY);
+        }
         break;
     }
     default: break;
@@ -819,6 +1116,7 @@ static void key_up(uint32_t k)
 {
     uint32_t held = ui.now - ui.key_at[k];
     post(EV_OFF, (uint32_t)key_note(k), 0);
+    if (ui.harm[k]) { post(EV_PET_OFF, ui.harm[k], 0); ui.harm[k] = 0; }
     if (held >= 1500u) habit(H_AMBIENT, 2);  /* long pads */
     ui.last_off_at = ui.now;
     ui.last_note_dur = held;
@@ -852,6 +1150,25 @@ static void turned(uint32_t enc, int32_t d)
         return;
     }
     if (ui.mode == MODE_BOUNCE) { bounce_answer(d > 0); return; }
+    if (ui.mode == MODE_TROPHY) {        /* SELECT: the page; PRESETS: the award or instrument */
+        if (enc == EN_SELECT) { ui.page = (uint8_t)((ui.page + 4u + (d > 0 ? 1u : 3u)) % 4u); ui.cursor = 0; }
+        else if (enc == EN_PRESET) ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, ui.page == 0 ? A_COUNT - 1 : 31);
+        trophy_say();
+        return;
+    }
+    if (enc == EN_PRESET && (ui.btn >> B_SEL & 1u)) {   /* SEL + PRESETS: what your keys play */
+        uint8_t src[PV_INSTRUMENTS + 1 + 4 * ENGINE_COUNT];
+        uint32_t n = sources(src), i, at = 0;
+        char nm[28];
+        for (i = 0; i < n; i++) if (src[i] == rec.inst) at = i;
+        at = (at + n + (d > 0 ? 1u : n - 1u)) % n;
+        rec.inst = src[at];
+        rec_dirty = 1;
+        post(EV_PLAYER, rec.inst, 0);
+        source_name(rec.inst, nm);
+        app_say(rec.inst == PV_SRC_ITS_VOICE ? "YOU PLAY ITS VOICE" : "YOU PLAY", rec.inst == PV_SRC_ITS_VOICE ? pv_preset_name(pet.engine, pet.preset) : nm);
+        return;
+    }
     switch (enc) {
     case EN_SELECT:                      /* the town: visit its rooms; SEL + SELECT: the theme pack */
         if (ui.btn >> B_SEL & 1u) {
@@ -864,6 +1181,9 @@ static void turned(uint32_t enc, int32_t d)
         pet.room = (uint8_t)((pet.room + 8u + (d > 0 ? 1u : 7u)) % 8u);
         pet_dirty = 1;
         app_say("ROOM", ROOM_NAME[pet.room]);
+        rec.rooms |= (uint8_t)(1u << pet.room);
+        rec_dirty = 1;
+        if (rec.rooms == 0xFFu) award(A_EXPLORER);
         break;
     case EN_PRESET:                      /* the voice: Preset DNA */
         pet.preset = (uint8_t)((pet.preset + PV_PRESETS + (d > 0 ? 1u : PV_PRESETS - 1u)) % PV_PRESETS);
@@ -916,6 +1236,10 @@ static void pressed(uint32_t b)
         if (b == B_PLAY || b == B_SAVE) hatch();
         return;
     }
+    if (ui.mode == MODE_TROPHY) {        /* HOME (or SEL + HOME): back to the cabin */
+        if (b == B_HOME || b == B_SAVE) { ui.mode = MODE_HOME; seq_update(); app_say("BACK HOME", ""); }
+        return;
+    }
     if (ui.mode == MODE_SLEEP && b != B_SAVE) { wake(); return; }
     if (busy() && ui.mode != MODE_SLEEP && b != B_OCTDN && b != B_OCTUP && b != B_SEL) {
         if (b == B_HOME || b == B_ENV || b == B_LFO || b == B_REC) {   /* the activity's own button, or HOME: leave */
@@ -929,9 +1253,16 @@ static void pressed(uint32_t b)
         pet_seq_inspire_now(&seq);
         app_say("SING!", "A STRIKE OF INSPIRATION");
         break;
-    case B_SEQ:
+    case B_SEQ:                          /* the duet: it harmonises with you; SEL + SEQ: the interval */
+        if (ui.btn >> B_SEL & 1u) {
+            rec.harmony = (uint8_t)((rec.harmony + 1u) % HARM_COUNT);
+            rec_dirty = 1;
+            ui.duet = 1;
+            app_say("DUET HARMONY", rec.harmony ? HARM_NAME[rec.harmony] : HARM_NAME[harmony_kind()]);
+            break;
+        }
         ui.duet = (uint8_t)!ui.duet;
-        app_say("DUET", ui.duet ? "ON: IT SINGS ALONG" : "OFF");
+        app_say("DUET", ui.duet ? HARM_NAME[harmony_kind()] : "OFF");
         break;
     case B_ENV: start_feed(); break;
     case B_LFO: start_bounce(); break;
@@ -945,6 +1276,7 @@ static void pressed(uint32_t b)
         if (next) {
             pet.friends_met |= (uint8_t)(1u << (next - 1u));
             pet_dirty = 1;
+            if ((pet.friends_met | 1u << pet.engine) == (1u << ENGINE_COUNT) - 1u) award(A_NEIGHBOUR);
             if (next == ENGINE_THUMP_DRUM + 1u) { post(EV_DRUM, 38u, 110u); post(EV_DRUM, 37u, 90u); }   /* a fill */
             else { post(EV_HOLD_ON, 76u, 70u); post(EV_HOLD_ON, 83u, 60u); post(EV_HOLD_OFF, 76u, 0); post(EV_HOLD_OFF, 83u, 0); }
             app_say("DING DONG!", SPECIES[next - 1u]);
@@ -975,6 +1307,15 @@ static void pressed(uint32_t b)
         break;
     case B_HOME: {
         char t[28] = "";
+        if (ui.btn >> B_SEL & 1u) {      /* SEL + HOME: the trophy room */
+            if (rec_dirty) rec_save();
+            ui.mode = MODE_TROPHY;
+            ui.page = 0;
+            ui.cursor = 0;
+            seq_update();
+            trophy_say();
+            break;
+        }
         text_cat(t, NOTE_NAME[ui.day_root]);
         text_cat(t, " ");
         text_cat(t, MODE_NAME[ui.day_mode]);
@@ -983,8 +1324,13 @@ static void pressed(uint32_t b)
     }
     case B_EDIT:                         /* SEL + EDIT: Fresh Start (a new egg) */
         if (ui.btn >> B_SEL & 1u) {
+            uint8_t theme = pet.theme;
             post(EV_ALL_OFF, 0, 0);
+            bests_check();
+            hof_add();                   /* the pet you had: into the hall of fame */
+            rec_save();
             pet_defaults();
+            pet.theme = theme;
             pet.session_day = 1;
             ui.mode = MODE_HATCH;
             ui.visitor = ui.duet = 0;
@@ -1054,6 +1400,9 @@ static void lights(void)
         b = (ui.now / 500u & 1u) ? 1u << B_PLAY : 0u;
     } else if (ui.mode == MODE_SLEEP) {
         dimb = 1u << B_SAVE;
+    } else if (ui.mode == MODE_TROPHY) {
+        dimb = 1u << B_HOME;
+        b = 1u << B_HOME;
     } else {
         dimb = 1u << B_PLAY | 1u << B_ENV | 1u << B_LFO | 1u << B_REC | 1u << B_ARP | 1u << B_SEQ | 1u << B_FX |
                1u << B_GLO | 1u << B_SAVE | 1u << B_HOME;
@@ -1101,6 +1450,17 @@ void app_frame(void)
     } else {
         ui.quiet_master_at = 0;
     }
+    {                                    /* the duet's minutes */
+        static uint32_t duet_ms;
+        if (ui.duet && ui.mode == MODE_HOME && ui.keys) {
+            if ((duet_ms += 16u) >= 1000u) {
+                duet_ms = 0;
+                rec.duet_s++;
+                rec_dirty = 1;
+                if (rec.duet_s >= 120u) award(A_DUET);
+            }
+        }
+    }
     body_step(ui.now);
     lights();
     plat_backlight(ui.mode == MODE_SLEEP ? PLAT_BACKLIGHT_MIN : PLAT_BACKLIGHT_FULL);   /* dims; the keys stay lit */
@@ -1114,11 +1474,13 @@ void app_frame(void)
 
 /* ------------------------------------------------------------------ backup over USB --- */
 int app_backup_playing(void) { return 0; }
-void app_backup_flush(void) { if (pet.hatched) pet_save(); }   /* a backup starts: the pet as it is now */
+void app_backup_flush(void) { if (pet.hatched) pet_save(); rec_save(); }   /* a backup starts: as it is now */
 void app_backup_hold(int on) { backup_held = (uint8_t)(on != 0); }
 void app_backup_restored(void)           /* a pet from a backup: it walks in */
 {
     pet_load();
+    rec_load();
+    post(EV_PLAYER, rec.inst, 0);
     art_select(pet.theme);
     ui.mode = pet.hatched ? MODE_HOME : MODE_HATCH;
     post(EV_SPECIES, pet.engine, pet.preset);
@@ -1147,6 +1509,15 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "souvenirs")) *got = pet.souvenirs;
     else if (!strcmp(what, "bpm")) *got = ui.bpm;
     else if (!strcmp(what, "themes")) *got = (int)art_count();
+    else if (!strcmp(what, "awards")) *got = (int)popcount(rec.awards);
+    else if (!strncmp(what, "award", 5)) *got = has_award((uint32_t)atoi(what + 5));
+    else if (!strcmp(what, "inst")) *got = rec.inst;
+    else if (!strcmp(what, "notes")) *got = (int)rec.notes;
+    else if (!strcmp(what, "hof")) *got = rec.hof_n;
+    else if (!strcmp(what, "pets")) *got = rec.pets;
+    else if (!strcmp(what, "page")) *got = ui.page;
+    else if (!strcmp(what, "duet")) *got = ui.duet;
+    else if (!strcmp(what, "sung")) *got = sung_note;
     else if (!strcmp(what, "theme")) *got = pet.theme;
     else if (!strcmp(what, "bounce_score")) *got = ui.score;
     else if (!strcmp(what, "bounce_round")) *got = ui.round;

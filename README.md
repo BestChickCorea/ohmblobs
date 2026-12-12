@@ -41,7 +41,7 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 | `app/pet/pet_gfx.h` | The 240 × 240 coordinate map and the paper-doll anchors |
 | `app/pet/pet_types.h`, `pet_config.h` | Shared enums and budgets |
 | `app/fm1.toml` | Build settings. **`id_prefix` is a placeholder**: pick your own before a release |
-| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`, `markers`; `screens` makes the guide's pictures |
+| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`, `markers`, `awards`; `screens` makes the guide's pictures |
 | `web/emulator.html`, `tools/make_emulator.py` | The emulator page (Subtract 101's) and its one-file maker |
 | `docs/guide.html`, `tools/make_guide.py` | The guide (Subtract 101's layout) and its one-file maker |
 | `build.sh`, `tools/make_installer.py` | The firmware package and the installer page with it inside (needs the JieLi toolchain: GitHub builds it) |
@@ -61,7 +61,12 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 The guide (`docs/guide.html`) has them all. In short: SELECT the egg or the room, PRESETS its voice, ALGORITHM the
 tempo, KNOB 1 mutation, KNOB 2 the filter sweep, KNOB 3 / 4 previews (the Sickness, the adults); PLAY hatches or asks
 for a song, ENV feeds (the diner with a friend over), LFO Contour Bounce, REC Rhythm Hurdles, ARP rings a friend, FX
-the drum frenzy, SEQ duet, GLO Musician Mode, SAVE tucks it in, HOME the Key of the Day, SEL + EDIT a new egg.
+the drum frenzy, SEQ duet (it harmonises; SEL + SEQ the interval), GLO Musician Mode, SAVE tucks it in, HOME the Key
+of the Day, SEL + HOME the trophy room, SEL + PRESETS what your keys play, SEL + EDIT a new egg.
+
+Your keys play your own instrument (seven, two to start, the rest unlocked by awards) from a speaker in the corner,
+or its voice; only its own notes open its mouth. Awards, personal bests and the hall of fame are kept in their own
+store object (OBJ_RECORDS), through a Fresh Start, and in backups.
 
 ## Theme packs (the art)
 

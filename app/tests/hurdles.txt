@@ -61,3 +61,10 @@ wait 602
 wait 1500
 expect mode 1
 expect hurdle_hits >9
+# 10 or more cleared: HOPPER, and the porch banjo is yours to play (your keys: SEL + PRESETS)
+expect award7 1
+press SEL
+turn PRESET 2
+release SEL
+wait 100
+expect inst 4

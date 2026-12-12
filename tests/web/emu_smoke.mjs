@@ -35,7 +35,7 @@ const render = (ms) => {
   return peak;
 };
 const B_PLAY = 10;
-check(ex.web_nobj() === 2, `two store objects (the pet, the panel) (got ${ex.web_nobj()})`);
+check(ex.web_nobj() === 3, `three store objects (the pet, the panel, your records) (got ${ex.web_nobj()})`);
 check(render(1500) < 1e-3, "an egg is quiet");
 const blits0 = ex.web_blits();
 check(blits0 > 0, `it draws (blits ${blits0})`);

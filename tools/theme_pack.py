@@ -197,7 +197,7 @@ def pivot_of(spec, w, h):
     if isinstance(spec, list):
         return spec[0], spec[1]
     return {"bottom-centre": (w // 2, h - 1), "centre": (w // 2, h // 2), "top-centre": (w // 2, 0),
-            "bottom-left": (0, h - 1)}[spec]
+            "bottom-left": (0, h - 1), "top-left": (0, 0)}[spec]
 
 
 def rle_row(px):

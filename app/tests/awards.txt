@@ -1,0 +1,88 @@
+# Your instrument, its voice, the duet's harmony, awards, the trophy room, the hall of fame (kept through a Fresh Start)
+#   app/build/host/synthagotchi_host app/tests/awards.txt OUTDIR
+wait 900
+tap PLAY
+wait 2400
+expect hatched 1
+expect award0 1
+expect awards 1
+expect inst 0
+tap PLAY
+wait 3000
+key 7 down
+wait 250
+shot you-play.png
+key 7 up
+wait 300
+expect notes 1
+# the duet: it sings a harmony above each note you play
+tap SEQ
+wait 100
+expect duet 1
+key 7 down
+wait 150
+expect sung >60
+shot duet.png
+key 7 up
+wait 100
+expect sung <0
+tap SEQ
+# SEL + PRESETS: the kalimba, then its voice (the others are locked yet)
+press SEL
+turn PRESET 1
+release SEL
+wait 100
+expect inst 1
+press SEL
+turn PRESET 1
+release SEL
+wait 2300
+expect inst 255
+key 12 down
+wait 120
+key 14 down
+wait 120
+shot its-voice.png
+key 12 up
+key 14 up
+press SEL
+turn PRESET -2
+release SEL
+wait 100
+expect inst 0
+# the trophy room
+wait 2300
+press SEL
+tap HOME
+release SEL
+wait 300
+expect mode 8
+turn PRESET 5
+wait 200
+shot trophy-awards.png
+turn SELECT 1
+wait 200
+expect page 1
+shot trophy-bests.png
+turn SELECT 1
+wait 200
+shot trophy-hall.png
+turn SELECT 1
+wait 200
+shot trophy-instruments.png
+tap HOME
+wait 100
+expect mode 1
+# a Fresh Start: the pet joins the hall of fame; your awards stay
+press SEL
+tap EDIT
+release SEL
+wait 300
+expect hof 1
+expect awards 1
+expect pets 1
+reboot
+wait 900
+expect awards 1
+expect hof 1
+expect inst 0
