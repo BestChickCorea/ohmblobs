@@ -58,6 +58,15 @@ tap ARP
 wait 400
 expect visitor 1
 shot visitor.png
+# Sandbox mode (SEL + SAVE: the settings; SELECT turns it on): the previews and SEL + PLAY
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn SELECT 1
+tap HOME
+wait 100
+expect sandbox 1
 turn K3 20
 wait 600
 shot metal.png

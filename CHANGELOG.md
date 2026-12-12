@@ -16,6 +16,21 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+First changes after running on an FM-1.
+
+- Static gremlins are drawn in front of everything, so you can always see their notes.
+- They talk: a formant voice (a buzz through three vowel resonances) says little phrases of made-up syllables, each
+  species with its own pitch and accent; questions rise, grumbles fall. A friend over: side conversations, turn by
+  turn, with speech bubbles. Alone: a mutter now and then, "ooh?" at a bird. They hush while you play.
+- Less singing: a song every 2 to 5 minutes, and a friend over no longer means singing nonstop.
+- Settings (SEL + SAVE, before hatching too): Sandbox mode, pet time (Quick 30 s, Relaxed 5 min, Real Time 1 h a
+  pet-hour), theme.
+- Sandbox mode: the previews (KNOB 3 the Sickness, KNOB 4 the adults) and SEL + PLAY (things happen) live there now,
+  with a SANDBOX tag; awards wait while it's on. Outside it, KNOB 3 is the echo and KNOB 4 your instrument's tone.
+- Saved pets and records carry over (the records gain the settings).
+
 ## [0.6.0] - 2026-12-12
 
 First version built for the FM-1 itself.

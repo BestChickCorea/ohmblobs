@@ -74,6 +74,23 @@ static float sr = 44117.647f, isr = 1.0f / 44117.647f;
 static uint32_t eng, pre, vis_eng = 0xFFu;   /* the resident's species, and a visiting friend's (0xFF: none) */
 static uint32_t player_src;                    /* what your keys play (pv_player) */
 static float rain, rain_lp, drop;              /* rain on the roof: a hiss, and drops */
+static float echo_amt = 0.18f, echo_fb = 0.35f, ptone = 0.5f;
+static volatile float vis_mouth;
+
+/* the talkers: a pulse through three formant filters, syllable by syllable (consonant, vowel, a breath between) */
+typedef struct {
+    volatile uint8_t on;
+    uint8_t nsyl, syl, contour, species;
+    float t, len, f0, ph, env, shift, pitch;
+    float fc[3], ft[3], lp[3], bp[3], k[3];
+    uint32_t seed, n;
+    float level;
+} talker_t;
+static talker_t talk[2];
+static const float VOWELS[5][3] = {{730, 1090, 2440}, {530, 1840, 2480}, {270, 2290, 3010}, {570, 840, 2410},
+                                   {300, 870, 2240}};    /* a, e, i, o, u (Hz) */
+static const float TALK_PITCH[4] = {300.0f, 150.0f, 240.0f, 120.0f};    /* Algor, Bellows, Spline, Thump */
+static const float TALK_SHIFT[4] = {1.25f, 0.85f, 1.1f, 0.8f};          /* small and bright .. big and round */
 static volatile float player_level;
 static const preset_t *P = &PRESETS[0][0];
 static voice_t v[PV_VOICES];
@@ -229,6 +246,82 @@ void pv_param(uint32_t id, int32_t val)
 }
 
 void pv_rain(uint32_t level) { rain = (float)level * (1.0f / 127.0f); }
+void pv_echo(uint32_t level) { echo_amt = (float)level * (0.4f / 127.0f); echo_fb = 0.15f + (float)level * (0.4f / 127.0f); }
+void pv_player_tone(uint32_t level) { ptone = (float)level * (1.0f / 127.0f); }
+
+static uint32_t talk_rnd(talker_t *k) { k->seed ^= k->seed << 13; k->seed ^= k->seed >> 17; k->seed ^= k->seed << 5; return k->seed; }
+
+static void talk_syllable(talker_t *k)   /* the next syllable: its vowel, its length, its pitch on the contour */
+{
+    const float *vw = VOWELS[talk_rnd(k) % 5u];
+    float pos = k->nsyl > 1u ? (float)k->syl / (float)(k->nsyl - 1u) : 0.0f, p;
+    uint32_t i;
+    for (i = 0; i < 3u; i++) k->ft[i] = vw[i] * k->shift;
+    k->len = (k->species == ENGINE_THUMP_DRUM ? 0.07f : 0.09f) + (float)(talk_rnd(k) % 80u) * 0.001f;
+    switch (k->contour) {
+    case PV_SAY_QUESTION: p = 1.0f + (k->syl + 1u == k->nsyl ? 0.35f : 0.0f) - 0.05f * pos; k->len *= k->syl + 1u == k->nsyl ? 1.6f : 1.0f; break;
+    case PV_SAY_EXCITED: p = 1.25f + ((k->syl & 1u) ? 0.12f : -0.05f); k->len *= 0.8f; break;
+    case PV_SAY_GRUMBLE: p = 0.8f - 0.1f * pos; k->len *= 1.3f; break;
+    default: p = 1.08f - 0.2f * pos; break;
+    }
+    k->pitch = k->f0 * p * (0.96f + (float)(talk_rnd(k) % 9u) * 0.01f);
+    k->t = 0.0f;
+}
+
+void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour)
+{
+    talker_t *k = &talk[who & 1u];
+    uint32_t i;
+    k->species = (uint8_t)(species % ENGINE_COUNT);
+    k->nsyl = (uint8_t)(syllables < 1u ? 1u : syllables > 8u ? 8u : syllables);
+    k->syl = 0;
+    k->contour = (uint8_t)contour;
+    k->f0 = TALK_PITCH[k->species] * (who ? 0.92f : 1.0f);
+    k->shift = TALK_SHIFT[k->species];
+    k->seed = rng ^ (0x9E37u * (who + 1u)) ^ (syllables << 8);
+    if (!k->seed) k->seed = 1u;
+    if (!k->on) for (i = 0; i < 3u; i++) { k->lp[i] = k->bp[i] = 0.0f; k->fc[i] = VOWELS[0][i] * k->shift; }
+    talk_syllable(k);
+    k->on = 1;
+}
+
+int pv_talking(uint32_t who) { return talk[who & 1u].on; }
+
+static inline float talk_sample(talker_t *k)
+{
+    float s = 0.0f, src, a, out = 0.0f, e;
+    uint32_t i;
+    if (!k->on) return 0.0f;
+    if ((k->n++ & 15u) == 0u)            /* the formants glide toward the vowel; their filters, every 16 samples */
+        for (i = 0; i < 3u; i++) {
+            k->fc[i] += (k->ft[i] - k->fc[i]) * 0.25f;
+            k->k[i] = 2.0f * fm_sinf(3.14159265f * fm_clampf(k->fc[i] * isr, 0.0f, 0.22f));
+        }
+    k->ph += k->pitch * isr * (1.0f + 0.01f * fm_sinf(TWO_PI * 5.0f * k->t));
+    if (k->ph >= 1.0f) k->ph -= 1.0f;
+    src = saw(k->ph, k->pitch * isr) * 0.6f + noise() * 0.06f;   /* a buzzy glottis, a little breath */
+    if (k->t < 0.018f && (k->syl & 1u || k->species == ENGINE_THUMP_DRUM))   /* a consonant: a burst of noise */
+        src = noise() * (k->species == ENGINE_THUMP_DRUM ? 1.0f : 0.5f);
+    for (i = 0; i < 3u; i++) {           /* three resonances: the vowel */
+        float hp = src - k->lp[i] - 0.12f * k->bp[i];
+        k->bp[i] += k->k[i] * hp;
+        k->lp[i] += k->k[i] * k->bp[i];
+        k->bp[i] = fm_flush(k->bp[i]);
+        k->lp[i] = fm_flush(k->lp[i]);
+        out += k->bp[i] * (i == 0u ? 1.0f : i == 1u ? 0.6f : 0.25f);
+    }
+    a = k->t < 0.012f ? k->t / 0.012f : 1.0f;                              /* the syllable's shape */
+    e = k->len - k->t;
+    if (e < 0.03f) a *= e > 0.0f ? e / 0.03f : 0.0f;
+    k->env = a;
+    s = out * a * 0.12f;
+    k->t += isr;
+    if (k->t >= k->len + 0.035f) {       /* a breath, then the next syllable, or the end */
+        if (++k->syl >= k->nsyl) k->on = 0;
+        else talk_syllable(k);
+    }
+    return s;
+}
 
 void pv_all_off(void)
 {
@@ -241,7 +334,7 @@ static inline float voice_sample(voice_t *o)
 {
     const float *p = o->P->p;
     uint32_t veng = o->eng;
-    float dt = o->inc, s, fmt = o->clean ? 0.5f : formant;
+    float dt = o->inc, s, fmt = o->clean ? ptone : formant;
     if (o->P->vib > 0.0f) {              /* vibrato at 5.5 Hz, fading in over half a second */
         float depth = o->P->vib * fm_clampf(o->t * 2.0f, 0.0f, 1.0f);
         dt *= 1.0f + 0.0578f * depth * fm_sinf(TWO_PI * 5.5f * o->t);
@@ -249,7 +342,7 @@ static inline float voice_sample(voice_t *o)
     if (chip && !o->clean) {             /* the Chiptune Gremlin: a bare pulse whatever the species */
         s = pulse(o->ph, dt, duty) * 0.7f;
     } else if (veng == ENGINE_ALGOR_FM) {
-        float idx = p[1] * fm_exp2f(-o->t / (p[2] + 1e-3f)) + 0.3f;
+        float idx = (p[1] * fm_exp2f(-o->t / (p[2] + 1e-3f)) + 0.3f) * (o->clean ? 0.4f + 1.2f * ptone : 1.0f);
         float m = fm_sinf(TWO_PI * o->ph2 + p[3] * o->fb);
         o->fb = m;
         s = fm_sinf(TWO_PI * o->ph + idx * m);
@@ -358,7 +451,7 @@ static inline float drum_sample(drum_t *d)
 void pv_render(float *l, float *r, uint32_t n)
 {
     uint32_t i, k;
-    float peak = 0.0f, ppeak = 0.0f, g_drive = 1.0f + drive * drive * 2.5f;
+    float peak = 0.0f, ppeak = 0.0f, vpeak = 0.0f, g_drive = 1.0f + drive * drive * 2.5f;
     if (chip) chip = chip > n ? chip - n : 0;
     for (i = 0; i < n; i++) {
         float s = 0.0f, mine = 0.0f, dsum = 0.0f, e, out, outl;
@@ -376,11 +469,14 @@ void pv_render(float *l, float *r, uint32_t n)
                 continue;
             }
             s += x * (o->lane == PV_LANE_HARMONY ? 0.55f : 0.8f);
+            if (o->lane == PV_LANE_HARMONY && vis_eng != 0xFFu && e * o->vel > vpeak) vpeak = e * o->vel;   /* the friend sings */
             if (o->lane == PV_LANE_PLAYER && e * o->vel > ppeak) ppeak = e * o->vel;   /* you, playing its voice */
             if (o->lane != PV_LANE_HARMONY && e * o->vel > peak) peak = e * o->vel;
         }
         for (k = 0; k < 6u; k++)
             if (dr[k].on) dsum += drum_sample(&dr[k]);
+        if (talk[0].on) { float x = talk_sample(&talk[0]); s += x; if (talk[0].env * 0.8f > peak) peak = talk[0].env * 0.8f; }
+        if (talk[1].on) { float x = talk_sample(&talk[1]); s += x * 0.85f; if (talk[1].env * 0.8f > vpeak) vpeak = talk[1].env * 0.8f; }
         if (trem > 0.0f)                 /* the crooner's tremolo, 6 Hz */
             s *= 1.0f - trem * 0.5f * (1.0f + fm_sinf(TWO_PI * trem_ph));
         trem_ph += 6.0f * isr;
@@ -407,10 +503,10 @@ void pv_render(float *l, float *r, uint32_t n)
         {                                /* a little misty echo, on everything */
             uint32_t rd = (echo_w + 1u) & (ECHO_N - 1u);
             float e2 = echo[rd];
-            echo[echo_w] = fm_flush((out + outl) * 0.5f + e2 * 0.35f);
+            echo[echo_w] = fm_flush((out + outl) * 0.5f + e2 * echo_fb);
             echo_w = rd;
-            out += e2 * 0.18f;
-            outl += e2 * 0.18f;
+            out += e2 * echo_amt;
+            outl += e2 * echo_amt;
         }
         l[i] = fm_clampf(outl, -1.2f, 1.2f);
         r[i] = fm_clampf(out, -1.2f, 1.2f);
@@ -419,9 +515,11 @@ void pv_render(float *l, float *r, uint32_t n)
     (void)sub_on;
     mouth += ((peak > 1.0f ? 1.0f : peak) - mouth) * 0.5f;
     player_level += ((ppeak > 1.0f ? 1.0f : ppeak) - player_level) * 0.5f;
+    vis_mouth += ((vpeak > 1.0f ? 1.0f : vpeak) - vis_mouth) * 0.5f;
 }
 
 float pv_mouth(void) { return mouth; }
 float pv_player_level(void) { return player_level; }
+float pv_vis_mouth(void) { return vis_mouth; }
 uint32_t pv_kicks(void) { return kicks; }
 uint32_t pv_snares(void) { return snares; }

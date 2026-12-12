@@ -56,6 +56,24 @@ int main(void)
         p = play(PV_SRC_SPECIES(ENGINE_ALGOR_FM, 2), 72, &m, &lv, &bal);
         CHECK(p > 0.05f && m < 0.01f, "another voice peak %.2f, mouth %.2f (an unlocked species: yours, not its)", p, m);
     }
+    for (unsigned sp = 0; sp < 4; sp++)                 /* each species talks: a question, then its friend answers */
+        for (unsigned who = 0; who < 2; who++) {
+            float l[128], r[128], peak = 0, mo = 0, vm = 0;
+            int blocks = 0;
+            pv_talk(who, sp, 4, who ? PV_SAY_STATEMENT : PV_SAY_QUESTION);
+            while (pv_talking(who) && blocks < 2000) {
+                pv_render(l, r, 128);
+                for (int i = 0; i < 128; i++) if (isnan(l[i]) || fabsf(l[i]) > peak) peak = isnan(l[i]) ? 99 : fabsf(l[i]);
+                if (pv_mouth() > mo) mo = pv_mouth();
+                if (pv_vis_mouth() > vm) vm = pv_vis_mouth();
+                out(l, r, 128);
+                blocks++;
+            }
+            float secs = blocks * 128 / 44117.647f;
+            CHECK(peak > 0.02f && peak < 1.0f && secs > 0.25f && secs < 1.6f && (who ? vm > 0.3f && mo < 0.05f : mo > 0.3f),
+                  "talk: species %u, %s: peak %.2f, %.2f s, its mouth %.2f, friend's %.2f", sp, who ? "friend" : "pet ", peak, secs, mo, vm);
+            for (int b2 = 0; b2 < 60; b2++) { pv_render(l, r, 128); out(l, r, 128); }
+        }
     {                                                   /* the RIFF header */
         unsigned data = frames * 4, sr = 44117, br = sr * 4;
         fseek(wav, 0, SEEK_SET);

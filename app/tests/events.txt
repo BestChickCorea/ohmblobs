@@ -5,6 +5,15 @@ tap PLAY
 wait 2400
 expect hour 8
 expect day 1
+# Sandbox mode (SEL + SAVE: the settings; SELECT turns it on): the previews and SEL + PLAY
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn SELECT 1
+tap HOME
+wait 100
+expect sandbox 1
 # a friend drops by, and leaves on its own after a few pet-hours
 press SEL
 tap PLAY

@@ -30,8 +30,9 @@
 /* The pet clock. The FM-1 has no clock of its own, so the pet keeps one that runs while it is switched on: everything
  * it does is counted per pet-hour and per pet-day (meals a day, games an hour, events by the time of day). Asleep at
  * night, the clock runs four times as fast until the morning. Prototype pacing: a pet-hour is 30 s, a pet-day 12 min. */
-#define PET_HOUR_MS 30000u
+#define PET_HOUR_MS hour_ms()          /* the setting: QUICK 30 s (the prototype's), RELAXED 5 min, REAL TIME 1 h */
 #define PET_MIN_MS (PET_HOUR_MS / 60u)
+static uint32_t hour_ms(void);
 #define WAKE_HOUR 7u                     /* asleep at night: it wakes at 7 */
 #define TEEN_AT_H 16u                    /* a teen after 16 pet-hours of life */
 #define ADULT_AT_H 40u                   /* an adult (an evolution) after 40 */
@@ -87,8 +88,11 @@ typedef struct {
     uint8_t rooms, species_adult, personas, best_gold;     /* masks: rooms, species and personas raised; gold stars in a game */
     uint16_t best_days, best_score;
     hof_t hof[HOF_N];
+    uint8_t sandbox, pace, echo, tone;   /* the settings (0.7.0): Sandbox mode, pet time, K3's echo, K4's tone */
 } rec_t;
+#define REC_SIZE_V1 172u                 /* before the settings */
 PET_STATIC_ASSERT(sizeof(rec_t) <= 256, records_fit);
+PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V1 + 4u, records_settings_at_the_end);
 static rec_t rec;
 static uint8_t rec_dirty;
 
@@ -157,7 +161,7 @@ static const food_t FOODS[4] = {{PET_MODE_LYDIAN, "SWEET", "LYDIAN PIE"},
 
 /* ------------------------------------------------------------------ main -> render: the key ring --- */
 enum { EV_ON, EV_OFF, EV_DRUM, EV_SPECIES, EV_ALL_OFF, EV_PET_ON, EV_PET_OFF, EV_HOLD_ON, EV_HOLD_OFF, EV_VISITOR,
-       EV_PLAYER, EV_BIRD_ON, EV_BIRD_OFF, EV_RAIN };
+       EV_PLAYER, EV_BIRD_ON, EV_BIRD_OFF, EV_RAIN, EV_TALK, EV_ECHO, EV_TONE };
 #define RING 64u
 static volatile uint32_t kring[RING];
 static volatile uint32_t kring_w, kring_r;
@@ -235,6 +239,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         case EV_BIRD_ON: pv_note_on(PV_LANE_BIRD, a, b); break;
         case EV_BIRD_OFF: pv_note_off(PV_LANE_BIRD, a); break;
         case EV_RAIN: pv_rain(a); break;
+        case EV_TALK: pv_talk(a & 1u, a >> 1, b & 15u, b >> 4); break;
+        case EV_ECHO: pv_echo(a); break;
+        case EV_TONE: pv_player_tone(a); break;
         default: pv_all_off(); break;
         }
     }
@@ -254,7 +261,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 void app_panic(void) { post(EV_ALL_OFF, 0, 0); }
 
 /* ------------------------------------------------------------------ UI state --- */
-enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP, MODE_TROPHY };
+enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP, MODE_TROPHY,
+       MODE_SETTINGS };
 static struct {
     uint8_t mode, redraw;
     char msg[2][28];
@@ -317,6 +325,9 @@ static struct {
     float wander, wander_to;
     uint16_t ate_at_h;
     uint8_t flicker, farewells;
+    /* talk: a conversation's turns left, whose turn, what each said last (for the bubble) */
+    uint8_t chat_turns, chat_who, said[2], chats;
+    uint32_t chat_at, mutter_at, said_until[2];
     /* the trophy room */
     uint8_t page, cursor, back_mode;
     uint32_t award_at;                             /* a new award: its badge shines a moment */
@@ -389,15 +400,15 @@ static void seq_update(void)
     c.sickness = pet.sickness;
     c.chaos = ui.mode == MODE_TANTRUM ? 255u : ui.chaos;
     c.turing_len = 8;
-    c.run_mode = (ui.visitor && ui.mode == MODE_HOME) || ui.mode == MODE_TANTRUM ||
+    c.run_mode = ui.mode == MODE_TANTRUM ||
                          (ui.mode == MODE_DINER && ui.visitor == ENGINE_THUMP_DRUM + 1u)
                      ? PET_RUN_CONTINUOUS : PET_RUN_IDLE;
     c.resident = pet.engine;
     c.thump_present = pet.engine == ENGINE_THUMP_DRUM || ui.visitor == ENGINE_THUMP_DRUM + 1u;
     c.frenzy = ui.frenzy || ui.mode == MODE_TANTRUM;
     c.folk_six_eight = (uint8_t)(pet.session_day & 1u);
-    c.idle_min_s = busy() ? 3600 : 30;   /* prototype: 30-90 s of quiet (the design: a few minutes) */
-    c.idle_max_s = busy() ? 3600 : 90;
+    c.idle_min_s = busy() ? 3600 : 120;  /* 2 to 5 minutes of quiet between songs (it talks in between) */
+    c.idle_max_s = busy() ? 3600 : 300;
     pet_seq_apply(&seq, &c);
     if (busy() && c.run_mode == PET_RUN_IDLE) pet_seq_hush(&seq);   /* a song in progress ends: the activity's turn */
     visitor_melodic = ui.visitor && ui.visitor != ENGINE_THUMP_DRUM + 1u && ui.mode == MODE_HOME;
@@ -458,18 +469,34 @@ static int pet_save(void)                /* "Tuck In" and the milestones: the ma
     return r;
 }
 
+static void rec_settings_defaults(void);
 static void rec_defaults(void)
 {
     uint32_t i;
     for (i = 0; i < sizeof rec; i++) ((uint8_t *)&rec)[i] = 0;
     rec.magic = REC_MAGIC;
     rec.version = REC_VERSION;
+    rec_settings_defaults();
+}
+static void rec_settings_defaults(void)
+{
+    rec.sandbox = 0;
+    rec.pace = 0;
+    rec.echo = 57;
+    rec.tone = 64;
 }
 static void rec_load(void)
 {
-    if (plat_store_load(OBJ_RECORDS, &rec, sizeof rec) != (int)sizeof rec || rec.magic != REC_MAGIC ||
-        rec.hof_n > HOF_N)
-        rec_defaults();
+    int n = plat_store_load(OBJ_RECORDS, &rec, sizeof rec);
+    if (n == (int)REC_SIZE_V1) rec_settings_defaults();   /* records from before the settings: kept */
+    else if (n != (int)sizeof rec) { rec_defaults(); return; }
+    if (rec.magic != REC_MAGIC || rec.hof_n > HOF_N) rec_defaults();
+    if (rec.pace > 2u || rec.echo > 127u || rec.tone > 127u) rec_settings_defaults();
+}
+static uint32_t hour_ms(void)
+{
+    static const uint32_t MS[3] = {30000u, 300000u, 3600000u};
+    return MS[rec.pace % 3u];
 }
 static void rec_save(void)
 {
@@ -480,13 +507,15 @@ static void rec_save(void)
 static uint32_t popcount(uint32_t x) { uint32_t n = 0; while (x) { n += x & 1u; x >>= 1; } return n; }
 static int has_award(uint32_t a) { return rec.awards >> a & 1u; }
 
+static void say(uint32_t who, uint32_t syl, uint32_t contour);
 static void award(uint32_t a)            /* earned: said, saved, and anything it unlocks */
 {
     char t[28] = "";
-    if (a >= A_COUNT || has_award(a)) return;
+    if (a >= A_COUNT || has_award(a) || rec.sandbox) return;   /* (Sandbox mode: awards wait) */
     rec.awards |= 1u << a;
     if (pet.awards_life < 255u) pet.awards_life++;
     ui.award_new = (uint8_t)a;
+    say(0, 3, PV_SAY_EXCITED);
     ui.award_at = ui.now ? ui.now : 1u;
     rec_save();
     if (AWARDS[a].unlock != 0xFFu) {
@@ -566,6 +595,38 @@ static void trophy_say(void)             /* the trophy room, read aloud (and cap
     }
 }
 
+/* ------------------------------------------------------------------ settings (SEL + SAVE) --- */
+enum { SET_SANDBOX, SET_PACE, SET_THEME, SET_COUNT };
+static const char *const PACE_NAME[3] = {"QUICK: 30 S AN HOUR", "RELAXED: 5 MIN AN HOUR", "REAL TIME"};
+static void setting_say(void)
+{
+    switch (ui.cursor % SET_COUNT) {
+    case SET_SANDBOX:
+        app_say(rec.sandbox ? "SANDBOX: ON" : "SANDBOX: OFF",
+                rec.sandbox ? "KNOBS 3, 4 PREVIEW; NO AWARDS" : "THE PET GROWS ON ITS OWN");
+        break;
+    case SET_PACE: app_say("PET TIME", PACE_NAME[rec.pace % 3u]); break;
+    default: app_say("THEME", art_name(pet.theme)); break;
+    }
+}
+static void setting_change(int32_t d)
+{
+    switch (ui.cursor % SET_COUNT) {
+    case SET_SANDBOX:
+        rec.sandbox = (uint8_t)!rec.sandbox;
+        if (!rec.sandbox) ui.persona_preview = 0;   /* (back to what it really is) */
+        break;
+    case SET_PACE: rec.pace = (uint8_t)((rec.pace + 3u + (d > 0 ? 1u : 2u)) % 3u); break;
+    default:
+        pet.theme = (uint8_t)((pet.theme + art_count() + (d > 0 ? 1u : art_count() - 1u)) % art_count());
+        art_select(pet.theme);
+        pet_dirty = 1;
+        break;
+    }
+    rec_dirty = 1;
+    setting_say();
+}
+
 static uint32_t pet_score(void)          /* the hall of fame's: time together, growing up, friends, games */
 {
     return pet.play_seconds / 60u + 40u * pet.stage + 10u * popcount(pet.friends_met) + 25u * popcount(pet.souvenirs) +
@@ -603,6 +664,8 @@ void app_init(void)
     pet_load();
     rec_load();
     pv_player(rec.inst);
+    pv_echo(rec.echo);
+    pv_player_tone(rec.tone);
     if (!pet.session_day) pet.session_day = 1;   /* the day goes on where it was (the pet clock) */
     new_day();
     ui.rng = 0x9E3779B9u ^ (uint32_t)pet.session_day * 7919u;
@@ -1118,6 +1181,44 @@ static void hatch(void)
     rec_save();
 }
 
+/* ------------------------------------------------------------------ talk --- */
+/* Between songs they talk: little phrases of nonsense syllables from a formant voice (pet_voice pv_talk), each
+ * species its own pitch and vowels. A friend over: side conversations, turn by turn. Alone: muttering, and a word
+ * for whatever happens (a bird: "ooh?"). While you play, they hush and listen. */
+static void say(uint32_t who, uint32_t syl, uint32_t contour)
+{
+    uint32_t sp = who ? (ui.visitor ? ui.visitor - 1u : pet.engine) : pet.engine;
+    if (ui.mode == MODE_SLEEP || ui.mode == MODE_HATCH) return;
+    post(EV_TALK, (who & 1u) | sp << 1, syl | contour << 4);
+    ui.said[who & 1u] = (uint8_t)contour;
+    ui.chats++;
+    ui.said_until[who & 1u] = ui.now + 250u * syl + 400u;
+}
+static void chat_step(void)
+{
+    int quiet = ui.now - ui.last_on_at < 4000u || seq.st_singing || ui.mode != MODE_HOME;
+    if (quiet) { ui.chat_turns = 0; return; }
+    if (ui.chat_turns) {                 /* a conversation: the next turn once the last one has finished */
+        if (pv_talking(0) || pv_talking(1) || (int32_t)(ui.now - ui.chat_at) < 0) return;
+        ui.chat_who ^= 1u;
+        ui.chat_turns--;
+        say(ui.chat_who, 2u + rnd() % 4u, ui.chat_turns == 0u ? PV_SAY_STATEMENT : rnd() % 3u);
+        ui.chat_at = ui.now + 350u + rnd() % 500u;
+        return;
+    }
+    if (ui.visitor && (int32_t)(ui.now - ui.chat_at) >= 0) {   /* a friend's over: a side conversation */
+        ui.chat_turns = (uint8_t)(1u + rnd() % 4u);
+        ui.chat_who = (uint8_t)(rnd() & 1u);
+        say(ui.chat_who, 2u + rnd() % 4u, rnd() % 2u ? PV_SAY_QUESTION : PV_SAY_STATEMENT);
+        ui.chat_at = ui.now + 8000u + rnd() % 12000u;           /* (the next conversation: in 8 to 20 s) */
+        return;
+    }
+    if (!ui.visitor && (int32_t)(ui.now - ui.mutter_at) >= 0) {   /* alone: a mutter now and then */
+        ui.mutter_at = ui.now + 25000u + rnd() % 50000u;
+        say(0, 1u + rnd() % 3u, pet.hunger < 30u || pet.happiness < 35u ? PV_SAY_GRUMBLE : PV_SAY_STATEMENT);
+    }
+}
+
 /* ------------------------------------------------------------------ things that happen --- */
 /* Spontaneity: now and then, by the pet clock's time of day, something happens on its own. A friend drops by, rain
  * on the roof, a bird (or at night an owl) calls from outside and waits for you to echo it, a deer passes, a
@@ -1178,6 +1279,8 @@ static void call_sing(void)              /* the bird's (or owl's) call: three no
 static void event_start(uint32_t e)
 {
     char t[28] = "";
+    if (e == EVT_BIRD || e == EVT_OWL || e == EVT_DEER || e == EVT_POSTCARD) say(0, 2, PV_SAY_QUESTION);   /* "ooh?" */
+    if (e == EVT_FLICKER) say(0, 1, PV_SAY_EXCITED);
     ui.ev = (uint8_t)e;
     ui.ev_t0 = ui.now;
     ui.ev_x = 0;
@@ -1188,6 +1291,10 @@ static void event_start(uint32_t e)
         ui.auto_visit = 1;
         ui.visit_until = ui.now + (3u + rnd() % 3u) * PET_HOUR_MS;   /* it stays 3 to 5 pet-hours */
         friend_door(f + 1u);
+        ui.chat_turns = 2;               /* hello! hello! */
+        ui.chat_who = 1;
+        say(0, 2, PV_SAY_EXCITED);
+        ui.chat_at = ui.now + 900u;
         text_set(t, SPECIES[f]);
         text_cat(t, " DROPPED BY");
         app_say("KNOCK KNOCK!", t);
@@ -1293,6 +1400,7 @@ static void events_step(void)            /* every frame */
         text_set(t, SPECIES[ui.visitor - 1u]);
         text_cat(t, " HEADED HOME");
         ui.auto_visit = 0;
+        say(1, 2, PV_SAY_STATEMENT);     /* bye now */
         friend_door(0);
         ui.farewells++;
         app_say("SEE YOU!", t);
@@ -1300,6 +1408,7 @@ static void events_step(void)            /* every frame */
     if (!ui.ev && ui.ev_until && (int32_t)(ui.now - ui.ev_until) >= 0) { ui.ev_until = 0; hint(0, 0); }   /* the knock's hint */
     if (ui.mode != MODE_HOME) return;
     idle_step();
+    chat_step();
     if (!ui.ev && ui.ev_at && (int32_t)(ui.now - ui.ev_at) >= 0) { ui.ev_at = 0; event_pick(); }
     switch (ui.ev) {
     case EVT_BIRD: case EVT_OWL:
@@ -1519,6 +1628,11 @@ static void turned(uint32_t enc, int32_t d)
         return;
     }
     if (ui.mode == MODE_BOUNCE) { bounce_answer(d > 0, -1, -1); return; }
+    if (ui.mode == MODE_SETTINGS) {      /* PRESETS: which setting; SELECT: change it */
+        if (enc == EN_PRESET) { ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, SET_COUNT - 1); setting_say(); }
+        else if (enc == EN_SELECT) setting_change(d);
+        return;
+    }
     if (ui.mode == MODE_TROPHY) {        /* SELECT: the page; PRESETS: the award or instrument */
         if (enc == EN_SELECT) { ui.page = (uint8_t)((ui.page + 4u + (d > 0 ? 1u : 3u)) % 4u); ui.cursor = 0; }
         else if (enc == EN_PRESET) ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, ui.page == 0 ? A_COUNT - 1 : 31);
@@ -1581,14 +1695,32 @@ static void turned(uint32_t enc, int32_t d)
             pop_gremlin("SWEPT AWAY");
         }
         break;
-    case EN_K3:                          /* preview: the Sickness */
+    case EN_K3:                          /* the misty echo; in Sandbox mode, a preview of the Sickness */
+        if (!rec.sandbox) {
+            rec.echo = (uint8_t)clamp(rec.echo + d * 4, 0, 127);
+            rec_dirty = 1;
+            post(EV_ECHO, rec.echo, 0);
+            int_text(rec.echo * 100 / 127, t);
+            text_cat(t, "%");
+            app_say("ECHO", t);
+            break;
+        }
         pet.sickness = stat_add(pet.sickness, d * 4);
         pet_dirty = 1;
         int_text(pet.sickness, t);
         app_say(pet.sickness >= 75 ? "OVERLORD" : pet.sickness >= 50 ? "THRASH" : pet.sickness >= 25 ? "GRUNGE" : "COZY",
                 t);
         break;
-    case EN_K4:                          /* preview: the adult personas' music (an adult is what it is) */
+    case EN_K4:                          /* your instrument's tone; in Sandbox mode, the adult personas' music */
+        if (!rec.sandbox) {
+            rec.tone = (uint8_t)clamp(rec.tone + d * 4, 0, 127);
+            rec_dirty = 1;
+            post(EV_TONE, rec.tone, 0);
+            int_text(rec.tone * 100 / 127, t);
+            text_cat(t, rec.tone < 43u ? "% (DARKER)" : rec.tone > 85u ? "% (BRIGHTER)" : "%");
+            app_say("YOUR TONE", t);
+            break;
+        }
         if (pet.stage == STAGE_ADULT) { app_say("ALL GROWN UP", PERSONA[pet.persona]); break; }
         ui.persona_preview = (uint8_t)((ui.persona_preview + GENRE_COUNT + (d > 0 ? 1u : GENRE_COUNT - 1u)) % GENRE_COUNT);
         app_say("PERSONA PREVIEW", PERSONA[ui.persona_preview]);
@@ -1601,8 +1733,25 @@ static void turned(uint32_t enc, int32_t d)
 
 static void pressed(uint32_t b)
 {
+    if (ui.mode == MODE_HATCH && b == B_SAVE && (ui.btn >> B_SEL & 1u)) {   /* SEL + SAVE: the settings, before hatching too */
+        ui.back_mode = MODE_HATCH;
+        ui.mode = MODE_SETTINGS;
+        ui.cursor = 0;
+        setting_say();
+        return;
+    }
     if (ui.mode == MODE_HATCH) {
         if (b == B_PLAY || b == B_SAVE) hatch();
+        return;
+    }
+    if (ui.mode == MODE_SETTINGS) {      /* HOME or SAVE: back, the settings kept */
+        if (b == B_HOME || b == B_SAVE) {
+            rec_save();
+            ui.mode = ui.back_mode == MODE_HATCH ? MODE_HATCH : MODE_HOME;
+            ui.back_mode = 0;
+            seq_update();
+            app_say(ui.mode == MODE_HATCH ? "CHOOSE AN EGG" : "BACK HOME", "");
+        }
         return;
     }
     if (ui.mode == MODE_TROPHY) {        /* HOME (or SEL + HOME): back to the cabin */
@@ -1619,7 +1768,8 @@ static void pressed(uint32_t b)
     }
     switch (b) {
     case B_PLAY:
-        if (ui.btn >> B_SEL & 1u) {      /* SEL + PLAY (prototype): the next kind of event, now */
+        if ((ui.btn >> B_SEL & 1u) && !rec.sandbox) { app_say("SANDBOX MODE ONLY", "SETTINGS: SEL + SAVE"); break; }
+        if (ui.btn >> B_SEL & 1u) {      /* SEL + PLAY (Sandbox mode): the next kind of event, now */
             uint32_t e = ui.ev_next_demo % (EVT_COUNT - 1u) + 1u;
             ui.ev_next_demo++;
             if (ui.ev) event_end(0, 0);
@@ -1649,7 +1799,7 @@ static void pressed(uint32_t b)
         do next = (next + 1u) % (ENGINE_COUNT + 1u); while (next == pet.engine + 1u);
         ui.auto_visit = 0;
         friend_door(next);
-        if (next) app_say("DING DONG!", SPECIES[next - 1u]);
+        if (next) { app_say("DING DONG!", SPECIES[next - 1u]); ui.chat_at = ui.now + 1500u; }
         else app_say("SEE YOU", "AROUND TOWN");
         break;
     }
@@ -1665,6 +1815,14 @@ static void pressed(uint32_t b)
         break;
     case B_SAVE:                         /* Tuck In: saved, and it sleeps until you play up high */
         if (ui.mode == MODE_SLEEP) { wake(); break; }
+        if (ui.btn >> B_SEL & 1u) {      /* SEL + SAVE: the settings */
+            ui.back_mode = MODE_HOME;
+            ui.mode = MODE_SETTINGS;
+            ui.cursor = 0;
+            seq_update();
+            setting_say();
+            break;
+        }
         if (pet_save() == 0) fall_asleep("TUCKED IN");
         else app_say("SAVE", "FAILED");
         break;
@@ -1768,7 +1926,7 @@ static void lights(void)
         b = (ui.now / 500u & 1u) ? 1u << B_PLAY : 0u;
     } else if (ui.mode == MODE_SLEEP) {
         dimb = 1u << B_SAVE;
-    } else if (ui.mode == MODE_TROPHY) {
+    } else if (ui.mode == MODE_TROPHY || ui.mode == MODE_SETTINGS) {
         dimb = 1u << B_HOME;
         b = 1u << B_HOME;
     } else {
@@ -1889,6 +2047,12 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "duet")) *got = ui.duet;
     else if (!strcmp(what, "event")) *got = ui.ev;
     else if (!strcmp(what, "farewells")) *got = ui.farewells;
+    else if (!strcmp(what, "talking")) *got = pv_talking(0) | pv_talking(1) << 1;
+    else if (!strcmp(what, "sandbox")) *got = rec.sandbox;
+    else if (!strcmp(what, "chats")) *got = ui.chats;
+    else if (!strcmp(what, "pace")) *got = rec.pace;
+    else if (!strcmp(what, "echo")) *got = rec.echo;
+    else if (!strcmp(what, "tone")) *got = rec.tone;
     else if (!strcmp(what, "octave")) *got = ui.octave;
     else if (!strcmp(what, "silver")) *got = ui.silver;
     else if (!strcmp(what, "gold")) *got = ui.gold;

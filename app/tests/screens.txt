@@ -55,6 +55,15 @@ shot screen-tantrum.png
 wait 31000
 turn K1 -30
 turn SELECT 1
+# Sandbox mode (SEL + SAVE: the settings; SELECT turns it on): the previews and SEL + PLAY
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn SELECT 1
+tap HOME
+wait 100
+expect sandbox 1
 turn K4 1
 wait 2500
 shot screen-jazz.png

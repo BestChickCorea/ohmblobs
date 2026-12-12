@@ -871,6 +871,16 @@ static void event_draw(void)
     }
 }
 
+static void talk_bubble(int32_t x, int32_t y, uint32_t contour)   /* what it's saying, roughly: ? ! ... or a grumble */
+{
+    static const char *const G[4] = {"...", "?", "!", "#@!"};
+    int32_t w = text_w(&FONT_XS, G[contour & 3u]) + 10;
+    box(x - w / 2, y - 16, w, 15, C_CREAM);
+    box(x - w / 2 + 1, y - 17, w - 2, 17, C_CREAM);
+    tri_up(x - 3, y - 1, 3, 4, C_CREAM);
+    text_c(x, y - 17, &FONT_XS, G[contour & 3u], C_INK);
+}
+
 /* ------------------------------------------------------------------ the trophy room --- */
 static void badge(int32_t x, int32_t y, uint32_t a, int earned, int sel)
 {
@@ -896,9 +906,8 @@ static void row(int32_t y, const char *label, const char *val, uint16_t c)
     text(12, y, &FONT_XS, label, C_CREAM);
     text(228 - text_w(&FONT_XS, val), y, &FONT_XS, val, c);
 }
-static void trophy_room(void)
+static void trophy_room_bg(void)
 {
-    char t[40];
     uint32_t i;
     if (!art_draw(THM_UI_TROPHY, 0, 0, 0, 256u, 256u, ART_NONE, 0)) {   /* a pine-panelled trophy wall */
         for (i = 0; i < 240u; i += 20u) {
@@ -907,6 +916,12 @@ static void trophy_room(void)
         }
     }
     box(0, 0, 240, 34, RGB(34, 22, 18));
+}
+static void trophy_room(void)
+{
+    char t[40];
+    uint32_t i;
+    trophy_room_bg();
     text_c(120, 1, &FONT_B, "TROPHY ROOM", C_AMBER);
     for (i = 0; i < 4u; i++)                      /* the page tabs */
         box(60 + (int32_t)i * 32, 27, 24, 3, i == ui.page ? C_AMBER : RGB(90, 70, 60));
@@ -987,6 +1002,34 @@ static void trophy_room(void)
     }
 }
 
+static void settings_screen(void)
+{
+    static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME"};
+    static const char *const ABOUT[SET_COUNT] = {"KNOBS 3 + 4: PREVIEW SICKNESS, ADULTS", "HOW LONG A PET-HOUR LASTS",
+                                                 "HOW IT'S DRAWN (THEME PACKS)"};
+    static const char *const ABOUT2[SET_COUNT] = {"SEL + PLAY: EVENTS. AWARDS PAUSED", "TEEN AT 16 HOURS, ADULT AT 40",
+                                                  "ALSO SEL + SELECT, ANY TIME"};
+    uint32_t i;
+    const char *val;
+    char t[28];
+    trophy_room_bg();
+    text_c(120, 1, &FONT_B, "SETTINGS", C_AMBER);
+    for (i = 0; i < SET_COUNT; i++) {
+        int32_t y = 48 + (int32_t)i * 36;
+        int sel = i == ui.cursor % SET_COUNT;
+        val = i == SET_SANDBOX ? (rec.sandbox ? "ON" : "OFF") : i == SET_PACE ? PACE_NAME[rec.pace % 3u] : art_name(pet.theme);
+        if (sel) box(4, y - 4, 232, 32, RGB(60, 40, 30));
+        text(12, y, &FONT_XS, LABEL[i], sel ? C_AMBER : C_CREAM);
+        text_set(t, val);
+        text(12, y + 13, &FONT_XS, t, i == SET_SANDBOX && rec.sandbox ? C_NEON_P : C_NEON_B);
+    }
+    box(0, 168, 240, 72, mix(C_INK, RGB(0, 0, 0), 120));
+    text_c(120, 172, &FONT_XS, ABOUT[ui.cursor % SET_COUNT], C_CREAM);
+    text_c(120, 186, &FONT_XS, ABOUT2[ui.cursor % SET_COUNT], C_CREAM);
+    text_c(120, 210, &FONT_XS, "PRESETS: WHICH  SELECT: CHANGE", C_FOG);
+    text_c(120, 224, &FONT_XS, "HOME: BACK", C_FOG);
+}
+
 /* ------------------------------------------------------------------ the frame --- */
 static void draw(void)
 {
@@ -1022,14 +1065,15 @@ static void draw(void)
     vis.fy = GFX_DUO_VIS_FOOT_Y;
     vis.sx = 0.7f + (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.2f : 0.0f);
     vis.sy = 0.7f - (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.25f : 0.0f);
-    vis.mouth = res.mouth * 0.8f;
+    vis.mouth = pv_vis_mouth() * 1.6f > 1.0f ? 1.0f : pv_vis_mouth() * 1.6f;
     res.sy -= 0.06f * ui.bob;                       /* a nod for each note you play: it's listening */
     if (!ui.visitor && ui.mode != MODE_HATCH) res.fx += (int32_t)ui.wander;   /* it wanders about */
     for (strip = 0; strip < GFX_STRIP_COUNT; strip++) {
         sy = (int32_t)(strip * STRIP_H);
         cv_begin(240, STRIP_H, C_BLACK);
-        if (ui.mode == MODE_TROPHY) {
-            trophy_room();                         /* (the screen reader says the page; no caption over it) */
+        if (ui.mode == MODE_TROPHY || ui.mode == MODE_SETTINGS) {
+            if (ui.mode == MODE_TROPHY) trophy_room();   /* (the screen reader says the page; no caption over it) */
+            else settings_screen();
             cv_blit(0, (uint32_t)sy);
             continue;
         }
@@ -1039,12 +1083,18 @@ static void draw(void)
             floor_(room);
         }
         art_draw(ROOM_PROP[room], 0, GFX_CORNER_L_X, GFX_HORIZON_Y - 1, 256u, 256u, ART_NONE, 0);
-        if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);
         if (ui.ev && ui.mode == MODE_HOME) event_draw();
         if (ui.visitor && ui.mode != MODE_HATCH) critter(&vis);
         if (ui.mode != MODE_HATCH && ui.diner < 0.5f && rec.inst != PV_SRC_ITS_VOICE) speaker();
         critter(&res);
         if (ui.mode != MODE_HATCH) flying_notes(res.fx, res.fy - (int32_t)(56.0f * res.sy));
+        if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);   /* in front of it all */
+        if (ui.mode == MODE_HOME) {                 /* talking: a little bubble by its head */
+            if ((int32_t)(ui.now - ui.said_until[0]) < 0)
+                talk_bubble(res.fx + (int32_t)(40.0f * res.sx), res.fy - (int32_t)(100.0f * res.sy), ui.said[0]);
+            if (ui.visitor && (int32_t)(ui.now - ui.said_until[1]) < 0)
+                talk_bubble(vis.fx + 24, vis.fy - 72, ui.said[1]);
+        }
         if (ui.diner > 0.02f) diner_overlay();
         if (ui.mode == MODE_FEED) bubble();
         if (ui.mode == MODE_BOUNCE) bounce_ui();
@@ -1055,6 +1105,10 @@ static void draw(void)
         else if (ui.msg_until) caption();
         else if (ui.hint[0][0]) hint_band();
         hud();
+        if (rec.sandbox && ui.mode != MODE_HATCH) {  /* Sandbox mode: a tag under the HUD */
+            box(2, 22, 50, 13, RGB(60, 20, 50));
+            text(5, 21, &FONT_XS, "SANDBOX", C_NEON_P);
+        }
         if (ui.flicker && (ui.anim / 2u) % 3u) {    /* the lights flicker: the room goes dim */
             int32_t yy;
             for (yy = sy; yy < sy + STRIP_H; yy += 2) span(0, 240, yy, RGB(10, 8, 12));

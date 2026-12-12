@@ -30,11 +30,19 @@ void pv_drum(uint32_t note, uint32_t vel);           /* GM numbers: 36 kick, 38 
 void pv_param(uint32_t id, int32_t value);           /* PetSeqParam */
 void pv_all_off(void);
 void pv_rain(uint32_t level);                        /* 0..127: rain on the roof (a random event) */
+/* talk: a formant voice says a little phrase of nonsense syllables. who: 0 the pet, 1 its friend; species picks the
+ * voice (pitch, vowel size, consonants); contour: PV_SAY_* */
+enum { PV_SAY_STATEMENT, PV_SAY_QUESTION, PV_SAY_EXCITED, PV_SAY_GRUMBLE };
+void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour);
+void pv_echo(uint32_t level);                        /* 0..127: the misty echo's amount (K3) */
+void pv_player_tone(uint32_t level);                 /* 0..127: your instrument, darker .. brighter (K4) */
 void pv_render(float *l, float *r, uint32_t n);      /* writes n frames, about -1..1 */
 
 /* for the screen: read by the main loop, written by the render */
 float pv_mouth(void);                    /* 0..1: the loudest of the pet's own voices (the singing-O); yours only
                                           * when your keys play its voice */
 float pv_player_level(void);             /* 0..1: how loud your keys are now (the corner speaker) */
+float pv_vis_mouth(void);                /* 0..1: the visiting friend's mouth (its harmony, its talk) */
+int pv_talking(uint32_t who);            /* 1: still saying something */
 uint32_t pv_kicks(void);                 /* kicks so far: a change squashes the creature */
 uint32_t pv_snares(void);                /* snares so far: Thump's fur spikes */
