@@ -73,6 +73,7 @@ typedef struct {
 static float sr = 44117.647f, isr = 1.0f / 44117.647f;
 static uint32_t eng, pre, vis_eng = 0xFFu;   /* the resident's species, and a visiting friend's (0xFF: none) */
 static uint32_t player_src;                    /* what your keys play (pv_player) */
+static float rain, rain_lp, drop;              /* rain on the roof: a hiss, and drops */
 static volatile float player_level;
 static const preset_t *P = &PRESETS[0][0];
 static voice_t v[PV_VOICES];
@@ -139,7 +140,7 @@ void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
     uint32_t i, best = 0, best_age = 0xFFFFFFFFu;
     voice_t *o;
     uint32_t e = (lane == PV_LANE_HARMONY && vis_eng != 0xFFu) ? vis_eng : eng;
-    if (e == ENGINE_THUMP_DRUM && lane != PV_LANE_PLAYER && lane != PV_LANE_MELODY) {
+    if (e == ENGINE_THUMP_DRUM && lane != PV_LANE_PLAYER && lane != PV_LANE_MELODY && lane != PV_LANE_BIRD) {
         /* Thump has no indoor voice: harmony and bass become drum hits */
         pv_drum(lane == PV_LANE_BASS ? 36u : 37u, vel);
         return;
@@ -154,7 +155,11 @@ void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
     o->eng = (uint8_t)e;
     o->P = e == eng ? P : &PRESETS[e][0];
     o->clean = 0;
-    if (lane == PV_LANE_PLAYER && player_src != PV_SRC_ITS_VOICE) {   /* your own instrument, or another species' */
+    if (lane == PV_LANE_BIRD) {          /* a bird: Spline's whistle, never the pet's mouth or your speaker */
+        o->eng = ENGINE_SPLINE_WT;
+        o->P = &PRESETS[ENGINE_SPLINE_WT][3];
+        o->clean = 2;
+    } else if (lane == PV_LANE_PLAYER && player_src != PV_SRC_ITS_VOICE) {   /* your own instrument, or another species' */
         if (player_src & 0x80u) {
             o->eng = (uint8_t)((player_src >> 2) & 3u);
             o->P = &PRESETS[o->eng][player_src & 3u];
@@ -222,6 +227,8 @@ void pv_param(uint32_t id, int32_t val)
     default: break;
     }
 }
+
+void pv_rain(uint32_t level) { rain = (float)level * (1.0f / 127.0f); }
 
 void pv_all_off(void)
 {
@@ -362,6 +369,7 @@ void pv_render(float *l, float *r, uint32_t n)
             e = env_step(o, &o->P->env);
             x = voice_sample(o) * e * o->vel;
             o->t += isr;
+            if (o->clean == 2) { s += x * 0.5f; continue; }   /* the bird: by the window, apart from both */
             if (o->clean) {              /* yours: apart from the pet, a little to the left */
                 mine += x * 0.7f;
                 if (e * o->vel > ppeak) ppeak = e * o->vel;
@@ -384,6 +392,12 @@ void pv_render(float *l, float *r, uint32_t n)
         out = s * 0.6f + dsum * 0.35f;
         if (drive > 0.0f)                /* Sickness: grunge -> thrash -> overlord fuzz */
             out = fm_tanhf(out * g_drive) * (0.9f / (0.6f + 0.1f * drive));
+        if (rain > 0.0f) {               /* rain on the roof: a soft hiss, and drops here and there */
+            rain_lp += 0.08f * (noise() - rain_lp);
+            if ((rng & 0x3FFu) == 7u) drop = 0.5f + 0.5f * noise();
+            drop *= 0.996f;
+            out += (rain_lp * 0.25f + drop * noise() * 0.3f) * rain;
+        }
         if (wind > 0.0f) {               /* cold wind in the midnight pines */
             wind_lp += 0.02f * (noise() - wind_lp);
             out += wind_lp * wind * 0.6f;

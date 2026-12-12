@@ -15,7 +15,8 @@
 #define PV_SRC_ITS_VOICE 0xFFu
 #define PV_SRC_SPECIES(e, p) (0x80u | (uint32_t)(e) << 2 | (uint32_t)(p))
 
-enum { PV_LANE_MELODY, PV_LANE_HARMONY, PV_LANE_BASS, PV_LANE_DRUM, PV_LANE_PLAYER };
+enum { PV_LANE_MELODY, PV_LANE_HARMONY, PV_LANE_BASS, PV_LANE_DRUM, PV_LANE_PLAYER, PV_LANE_BIRD };   /* BIRD: a visitor
+                                                                                           * on the sill, whistling */
 
 void pv_init(float sample_rate);
 void pv_species(uint32_t engine, uint32_t preset);   /* SynthEngineType, 0..PV_PRESETS-1 */
@@ -28,6 +29,7 @@ void pv_note_off(uint32_t lane, uint32_t note);
 void pv_drum(uint32_t note, uint32_t vel);           /* GM numbers: 36 kick, 38 snare, 42 hat ... */
 void pv_param(uint32_t id, int32_t value);           /* PetSeqParam */
 void pv_all_off(void);
+void pv_rain(uint32_t level);                        /* 0..127: rain on the roof (a random event) */
 void pv_render(float *l, float *r, uint32_t n);      /* writes n frames, about -1..1 */
 
 /* for the screen: read by the main loop, written by the render */

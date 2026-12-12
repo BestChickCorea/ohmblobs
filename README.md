@@ -41,7 +41,7 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 | `app/pet/pet_gfx.h` | The 240 × 240 coordinate map and the paper-doll anchors |
 | `app/pet/pet_types.h`, `pet_config.h` | Shared enums and budgets |
 | `app/fm1.toml` | Build settings. **`id_prefix` is a placeholder**: pick your own before a release |
-| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`, `markers`, `awards`; `screens` makes the guide's pictures |
+| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`, `markers`, `awards`, `events`; `screens` makes the guide's pictures |
 | `web/emulator.html`, `tools/make_emulator.py` | The emulator page (Subtract 101's) and its one-file maker |
 | `docs/guide.html`, `tools/make_guide.py` | The guide (Subtract 101's layout) and its one-file maker |
 | `build.sh`, `tools/make_installer.py` | The firmware package and the installer page with it inside (needs the JieLi toolchain: GitHub builds it) |
@@ -67,6 +67,10 @@ of the Day, SEL + HOME the trophy room, SEL + PRESETS what your keys play, SEL +
 Your keys play your own instrument (seven, two to start, the rest unlocked by awards) from a speaker in the corner,
 or its voice; only its own notes open its mouth. Awards, personal bests and the hall of fame are kept in their own
 store object (OBJ_RECORDS), through a Fresh Start, and in backups.
+
+The pet keeps its own clock (the FM-1 has none): a pet-hour is 30 s awake in the prototype, four times faster asleep
+at night. Needs move per pet-hour; meals count per pet-day, games per pet-hour. Things happen on their own by the time
+of day (`events_step` in app.c): friends drop by, rain, birds and owls to echo, deer, postcards, flickers, hiccups.
 
 ## Theme packs (the art)
 

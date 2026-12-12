@@ -67,4 +67,5 @@ reboot
 wait 900
 expect hatched 1
 expect engine 1
-expect day 2
+expect day 1
+# (a reboot carries on the same day: days pass on the pet clock)

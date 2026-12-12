@@ -27,14 +27,19 @@
 
 #define SR 44117.647f                    /* the FM-1's measured rate (fm1-dev wiki: Audio Output) */
 
-/* prototype pacing (the design's "days" are power-ons; these make a session show everything) */
-#define TICK_MS 20000u                   /* the stats move every 20 s awake */
-#define TEEN_AT_S (10u * 60u)            /* a teen after 10 minutes awake */
-#define ADULT_AT_S (25u * 60u)           /* an adult (an evolution) after 25 */
+/* The pet clock. The FM-1 has no clock of its own, so the pet keeps one that runs while it is switched on: everything
+ * it does is counted per pet-hour and per pet-day (meals a day, games an hour, events by the time of day). Asleep at
+ * night, the clock runs four times as fast until the morning. Prototype pacing: a pet-hour is 30 s, a pet-day 12 min. */
+#define PET_HOUR_MS 30000u
+#define PET_MIN_MS (PET_HOUR_MS / 60u)
+#define WAKE_HOUR 7u                     /* asleep at night: it wakes at 7 */
+#define TEEN_AT_H 16u                    /* a teen after 16 pet-hours of life */
+#define ADULT_AT_H 40u                   /* an adult (an evolution) after 40 */
+#define MEALS_A_DAY 3u                   /* more than that in one pet-day: stuffed */
 
 /* ------------------------------------------------------------------ the pet's record (OBJ_PET) --- */
 #define PET_MAGIC 0x31544753u            /* "SGT1" (a file tag, kept whatever the firmware is called) */
-#define PET_VERSION 2u
+#define PET_VERSION 3u
 typedef struct {                         /* the design doc's PetSaveData, fixed: a real name buffer, enums as bytes;
                                           * storage.c adds the A/B copies and the CRC */
     uint32_t magic;
@@ -49,10 +54,14 @@ typedef struct {                         /* the design doc's PetSaveData, fixed:
     uint8_t friends_met, room, octave_plus2, best_bounce;
     uint8_t theme;                       /* the theme pack drawn (0: the placeholders): added in version 2 */
     uint8_t awards_life;                 /* awards earned while this pet was yours (the hall of fame) */
-    uint8_t rsv[2];
+    uint16_t clock_min;                  /* the pet clock: the minute of its day, 0..1439 (version 3) */
+    uint16_t age_h;                      /* its age in pet-hours */
+    uint8_t meals_today, games_hour;     /* per pet-day, per pet-hour: what it has had (games: a bit each) */
+    uint8_t rsv[4];
 } pet_save_t;
 #define PET_SIZE_V1 52u                  /* a version 1 record: everything before theme */
-PET_STATIC_ASSERT(sizeof(pet_save_t) <= 64, pet_record_fits_64_bytes);
+#define PET_SIZE_V2 56u                  /* version 2: before the clock */
+PET_STATIC_ASSERT(sizeof(pet_save_t) == 64, pet_record_is_64_bytes);
 enum { H_JAZZ, H_METAL, H_DJ, H_FOLK, H_AMBIENT, H_CHIP, H_VELVET };   /* habit i -> persona i + 1 (GENRE_*) */
 
 static pet_save_t pet;
@@ -85,7 +94,7 @@ static uint8_t rec_dirty;
 
 enum { A_HATCH, A_MEAL, A_GOURMET, A_CHEF, A_BY_HEART, A_EARS, A_PITCH, A_HOPPER, A_SWEEP, A_GROUNDED, A_EAR_POP,
        A_GHOST, A_LULLABY, A_NEIGHBOUR, A_REGULAR, A_SOUVENIR, A_DUET, A_NOTES1K, A_NOTES10K, A_EXPLORER, A_TEEN,
-       A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_COUNT };
+       A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_BIRDSONG, A_PEN_PAL, A_COUNT };
 typedef struct { const char *name, *how; uint8_t unlock; } award_t;   /* unlock: an instrument, 0xFF none */
 static const award_t AWARDS[A_COUNT] = {
     {"HATCHLING", "HATCH AN EGG", 0xFF},
@@ -114,6 +123,8 @@ static const award_t AWARDS[A_COUNT] = {
     {"GENRE HOPPER", "RAISE 4 DIFFERENT ADULTS", 0xFF},
     {"COLLECTOR", "RAISE EVERY SPECIES", 0xFF},
     {"SEVEN DAYS", "A PET'S 7TH DAY", 0xFF},
+    {"BIRDSONG", "ECHO A BIRD'S (OR OWL'S) CALL", 0xFF},
+    {"PEN PAL", "ANSWER A POSTCARD IN ITS MODE", 0xFF},
 };
 #define INST_FREE 0x03u                  /* the upright piano and the kalimba: yours from the start */
 
@@ -144,7 +155,7 @@ static const food_t FOODS[4] = {{PET_MODE_LYDIAN, "SWEET", "LYDIAN PIE"},
 
 /* ------------------------------------------------------------------ main -> render: the key ring --- */
 enum { EV_ON, EV_OFF, EV_DRUM, EV_SPECIES, EV_ALL_OFF, EV_PET_ON, EV_PET_OFF, EV_HOLD_ON, EV_HOLD_OFF, EV_VISITOR,
-       EV_PLAYER };
+       EV_PLAYER, EV_BIRD_ON, EV_BIRD_OFF, EV_RAIN };
 #define RING 64u
 static volatile uint32_t kring[RING];
 static volatile uint32_t kring_w, kring_r;
@@ -219,6 +230,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         case EV_HOLD_OFF: pv_note_off(PV_LANE_HARMONY, a); break;
         case EV_VISITOR: pv_visitor(a); break;
         case EV_PLAYER: pv_player(a); break;
+        case EV_BIRD_ON: pv_note_on(PV_LANE_BIRD, a, b); break;
+        case EV_BIRD_OFF: pv_note_off(PV_LANE_BIRD, a); break;
+        case EV_RAIN: pv_rain(a); break;
         default: pv_all_off(); break;
         }
     }
@@ -292,6 +306,13 @@ static struct {
     float bob;
     struct { int16_t x, y; uint8_t age, kind; } fly[8];
     uint8_t fly_w;
+    /* things that happen (events_step): the one going on, when the next may */
+    uint8_t ev, ev_next_demo, call[3], call_n, call_i, call_phase, auto_visit, req_mode, req_n, req_good, hic;
+    uint32_t ev_at, ev_t0, ev_until, visit_until, idle_at, call_t;
+    int32_t ev_x;
+    float wander, wander_to;
+    uint16_t ate_at_h;
+    uint8_t flicker, farewells;
     /* the trophy room */
     uint8_t page, cursor, back_mode;
     uint32_t award_at;                             /* a new award: its badge shines a moment */
@@ -391,6 +412,8 @@ static void pet_defaults(void)
 {
     uint32_t i;
     for (i = 0; i < sizeof pet; i++) ((uint8_t *)&pet)[i] = 0;
+    pet.clock_min = 8u * 60u;            /* a pet hatches at 8 in the morning */
+    pet.session_day = 1;
     pet.magic = PET_MAGIC;
     pet.version = PET_VERSION;
     pet.hunger = 70;
@@ -404,13 +427,18 @@ static void pet_load(void)
     int n;
     pet_defaults();
     n = plat_store_load(OBJ_PET, &pet, sizeof pet);
-    if (n == (int)PET_SIZE_V1) {         /* an older record: the theme, the placeholders */
-        pet.theme = 0;
+    if (n == (int)PET_SIZE_V1 || n == (int)PET_SIZE_V2) {   /* an older record: the placeholders; 8 in the morning */
+        if (n == (int)PET_SIZE_V1) pet.theme = 0;
+        pet.awards_life = n == (int)PET_SIZE_V2 ? pet.awards_life : 0;
+        pet.clock_min = 8u * 60u;
+        pet.age_h = (uint16_t)(pet.play_seconds * 1000u / PET_HOUR_MS);
+        pet.meals_today = pet.games_hour = 0;
         pet.version = PET_VERSION;
     } else if (n != (int)sizeof pet) {
         pet_defaults();
         return;
     }
+    if (pet.clock_min >= 1440u) pet.clock_min = 8u * 60u;
     if (pet.magic != PET_MAGIC ||
         pet.engine >= ENGINE_COUNT || pet.preset >= PV_PRESETS || pet.persona >= GENRE_COUNT || pet.room > 7u)
         pet_defaults();
@@ -571,7 +599,7 @@ void app_init(void)
     pet_load();
     rec_load();
     pv_player(rec.inst);
-    pet.session_day++;                   /* each power-on is a new day (no clock on the FM-1) */
+    if (!pet.session_day) pet.session_day = 1;   /* the day goes on where it was (the pet clock) */
     new_day();
     ui.rng = 0x9E3779B9u ^ (uint32_t)pet.session_day * 7919u;
     ui.bpm = 92;
@@ -654,8 +682,15 @@ static void feed_note(uint32_t note)
     if (ui.fed_notes >= 8u) {            /* a phrase of eight: a meal */
         int32_t score = ui.fed_good * 100 / 8;
         char t[28] = "";
-        pet.hunger = stat_add(pet.hunger, score * 35 / 100 + ui.fed_chord);
-        pet.happiness = stat_add(pet.happiness, score / 12 + (pet.musician ? 5 : 0));
+        if (pet.meals_today < 255u) pet.meals_today++;
+        if (pet.meals_today > MEALS_A_DAY) {   /* a fourth meal today: stuffed */
+            pet.hunger = stat_add(pet.hunger, (score * 35 / 100 + ui.fed_chord) / 3);
+            pet.happiness = stat_add(pet.happiness, -2);
+        } else {
+            pet.hunger = stat_add(pet.hunger, score * 35 / 100 + ui.fed_chord);
+            pet.happiness = stat_add(pet.happiness, score / 12 + (pet.musician ? 5 : 0));
+        }
+        ui.ate_at_h = pet.age_h;
         if (m == PET_MODE_PHRYGIAN || m == PET_MODE_LOCRIAN) { pet.sickness = stat_add(pet.sickness, 4); habit(H_METAL, 2); }
         else habit(m == PET_MODE_DORIAN ? H_JAZZ : H_FOLK, (uint32_t)score / 25u);
         go_home();
@@ -663,7 +698,8 @@ static void feed_note(uint32_t note)
         pet_save();                      /* a milestone: a craving met */
         int_text(score, t);
         text_cat(t, "% IN TASTE");
-        app_say(score >= 75 ? "YUM!" : score >= 40 ? "NOT BAD" : "BLEH...", t);
+        app_say(pet.meals_today > MEALS_A_DAY ? "STUFFED..." : score >= 75 ? "YUM!" : score >= 40 ? "NOT BAD" : "BLEH...",
+                pet.meals_today > MEALS_A_DAY ? "THAT'S A LOT FOR ONE DAY" : t);
         rec.meals++;
         rec.dishes |= (uint8_t)(1u << ui.food);
         if (score > rec.best_meal) rec.best_meal = (uint8_t)score;
@@ -796,7 +832,8 @@ static void bounce_step(void)
                 char s[28] = "";
                 int_text(ui.score, s);
                 text_cat(s, " OF 6 RIGHT");
-                pet.happiness = stat_add(pet.happiness, ui.score * 2);
+                pet.happiness = stat_add(pet.happiness, (pet.games_hour & 1u) ? ui.score : ui.score * 2);   /* again, this hour: less */
+                pet.games_hour |= 1u;
                 if (ui.score > pet.best_bounce) pet.best_bounce = ui.score;
                 pet_dirty = 1;
                 go_home();
@@ -867,7 +904,9 @@ static void hurdle_step(void)
         int_text(ui.hits, s);
         text_cat(s, " OF 12 CLEARED");
         pet.hunger = stat_add(pet.hunger, -3);    /* exercise: hungry */
-        pet.happiness = stat_add(pet.happiness, ui.hits);
+        pet.happiness = stat_add(pet.happiness, (pet.games_hour & 2u) ? ui.hits / 2u : ui.hits);   /* again, this hour: less */
+        pet.hunger = stat_add(pet.hunger, (pet.games_hour & 2u) ? -3 : 0);                        /* and tired */
+        pet.games_hour |= 2u;
         habit(H_DJ, ui.hits / 3u);
         pet_dirty = 1;
         go_home();
@@ -952,33 +991,64 @@ static void wake(void)
     app_say("GOOD MORNING!", "");
 }
 
-static void life_tick(void)
+static uint32_t hour_now(void) { return pet.clock_min / 60u; }
+static int night(void) { uint32_t h = hour_now(); return h >= 22u || h < 6u; }
+
+static void events_hour(void);
+static void hour_tick(void)              /* every pet-hour: its needs move, it grows, things may happen */
 {
     int asleep = ui.mode == MODE_SLEEP;
-    pet.play_seconds += TICK_MS / 1000u;
-    pet.hunger = stat_add(pet.hunger, asleep ? -1 : -2);
-    pet.cleanliness = stat_add(pet.cleanliness, asleep ? 0 : -2);
-    if (asleep) pet.happiness = stat_add(pet.happiness, 2);
+    pet.age_h++;
+    pet.games_hour = 0;
+    pet.hunger = stat_add(pet.hunger, asleep ? -1 : -3);
+    pet.cleanliness = stat_add(pet.cleanliness, asleep ? 0 : -3);
+    if (asleep) pet.happiness = stat_add(pet.happiness, night() ? 3 : 1);   /* a night's sleep, or a nap */
+    else if (night()) pet.happiness = stat_add(pet.happiness, -1);          /* up past its bedtime: sleepy */
     if (pet.hunger < 30u || pet.cleanliness < 30u) pet.happiness = stat_add(pet.happiness, -2);
     if (pet.hunger < 20u || pet.cleanliness < 25u) pet.sickness = stat_add(pet.sickness, 2);
     else if (pet.hunger > 60u && pet.cleanliness > 60u) pet.sickness = stat_add(pet.sickness, -1);
     if (pet.sickness >= 50u) habit(H_METAL, 1);
-    if (pet.stage == STAGE_BABY && pet.play_seconds >= TEEN_AT_S) {
+    if (pet.stage == STAGE_BABY && pet.age_h >= TEEN_AT_H) {
         pet.stage = STAGE_TEEN;
         pet_save();
         app_say("GROWING UP!", "NOW A TEEN");
         award(A_TEEN);
-    } else if (pet.stage == STAGE_TEEN && pet.play_seconds >= ADULT_AT_S && ui.mode == MODE_HOME) {
+    } else if (pet.stage == STAGE_TEEN && pet.age_h >= ADULT_AT_H && ui.mode == MODE_HOME) {
         evolve();
     }
     if (ui.mode == MODE_HOME && (ui.chaos >= 230u || (pet.happiness < 35u && (rnd() & 3u) == 0u)))
         start_tantrum();                 /* 100 % chaos, or a grumpy pet: the loop runs away */
+    if (asleep && night() == 0 && hour_now() == WAKE_HOUR) wake();          /* morning */
     gremlin_check();
+    events_hour();
     seq_update();
     pet_dirty = 1;
     ui.redraw = 1;
     bests_check();
-    if (rec_dirty && (pet.play_seconds % 120u) < TICK_MS / 1000u) rec_save();   /* the counters: every 2 minutes */
+    if (rec_dirty && (pet.age_h & 3u) == 0u) rec_save();   /* the counters: every 4 pet-hours */
+}
+
+static void day_tick(void)               /* midnight: a new day, a new Key & Mode */
+{
+    pet.session_day++;
+    pet.meals_today = 0;
+    new_day();
+    pet_save();
+    bests_check();
+    if (ui.mode != MODE_SLEEP) app_say("MIDNIGHT", "A NEW DAY, A NEW KEY");
+}
+
+static void clock_step(uint32_t ms)      /* the pet clock: a minute each PET_MIN_MS awake, four asleep at night */
+{
+    static uint32_t acc, sec;
+    if (ui.mode == MODE_HATCH) return;
+    acc += ms * (ui.mode == MODE_SLEEP && night() ? 4u : 1u);
+    if ((sec += ms) >= 1000u) { sec -= 1000u; pet.play_seconds++; }
+    while (acc >= PET_MIN_MS) {
+        acc -= PET_MIN_MS;
+        if (++pet.clock_min >= 1440u) { pet.clock_min = 0; day_tick(); }
+        if (pet.clock_min % 60u == 0u) hour_tick();
+    }
 }
 
 static void hatch(void)
@@ -1004,6 +1074,260 @@ static void hatch(void)
     app_say("IT HATCHED!", SPECIES_LINE[pet.engine]);
     award(A_HATCH);
     rec_save();
+}
+
+/* ------------------------------------------------------------------ things that happen --- */
+/* Spontaneity: now and then, by the pet clock's time of day, something happens on its own. A friend drops by, rain
+ * on the roof, a bird (or at night an owl) calls from outside and waits for you to echo it, a deer passes, a
+ * postcard asks for a tune, the lights flicker, hiccups after a meal. Between them, it wanders and looks around.
+ * SEL + PLAY (a prototype control) makes the next one happen now. */
+enum { EV_NONE, EVT_FRIEND, EVT_RAIN, EVT_BIRD, EVT_OWL, EVT_DEER, EVT_POSTCARD, EVT_FLICKER, EVT_HICCUPS, EVT_COUNT };
+static const char *const EVENT_NAME[EVT_COUNT] = {"", "A FRIEND DROPS BY", "RAIN", "A BIRD", "AN OWL", "A DEER",
+                                                  "A POSTCARD", "THE LIGHTS FLICKER", "HICCUPS"};
+static int has_view(void) { return pet.room == 0u || pet.room == 1u || pet.room == 2u || pet.room == 4u || pet.room == 5u; }
+
+static void friend_door(uint32_t next)   /* a friend at the door (next: species + 1), or none (0): goodbye */
+{
+    ui.visitor = (uint8_t)next;
+    ui.door = 1.0f;
+    post(EV_VISITOR, next ? next - 1u : ENGINE_COUNT, 0);
+    if (!next) return;
+    pet.friends_met |= (uint8_t)(1u << (next - 1u));
+    pet_dirty = 1;
+    if ((pet.friends_met | 1u << pet.engine) == (1u << ENGINE_COUNT) - 1u) award(A_NEIGHBOUR);
+    if (next == ENGINE_THUMP_DRUM + 1u) { post(EV_DRUM, 38u, 110u); post(EV_DRUM, 37u, 90u); }   /* a fill */
+    else { post(EV_HOLD_ON, 76u, 70u); post(EV_HOLD_ON, 83u, 60u); post(EV_HOLD_OFF, 76u, 0); post(EV_HOLD_OFF, 83u, 0); }
+}
+
+static uint32_t event_weight(uint32_t e)   /* how likely each is, now: the time of day, the room, what's going on */
+{
+    uint32_t h = hour_now();
+    int day = h >= 6u && h < 21u;
+    switch (e) {
+    case EVT_FRIEND: return ui.visitor ? 0u : (h >= 10u && h < 21u) ? 4u : day ? 1u : 0u;
+    case EVT_RAIN: return 2u;
+    case EVT_BIRD: return !has_view() ? 0u : (h >= 5u && h < 11u) ? 5u : day ? 1u : 0u;
+    case EVT_OWL: return has_view() && night() ? 4u : 0u;
+    case EVT_DEER: return !has_view() ? 0u : ((h >= 5u && h < 8u) || (h >= 17u && h < 20u)) ? 4u : 0u;
+    case EVT_POSTCARD: return (h >= 9u && h < 17u) ? 3u : 0u;
+    case EVT_FLICKER: return (h >= 19u || h < 3u) ? 2u : 0u;
+    case EVT_HICCUPS: return (uint16_t)(pet.age_h - ui.ate_at_h) <= 1u ? 4u : 1u;
+    default: return 0u;
+    }
+}
+
+static void event_end(const char *a, const char *b)
+{
+    if (ui.ev_at && (int32_t)(ui.ev_at - (ui.now + PET_HOUR_MS)) < 0) ui.ev_at = ui.now + PET_HOUR_MS;   /* a breather */
+    if (ui.ev == EVT_RAIN) post(EV_RAIN, 0, 0);
+    ui.ev = EV_NONE;
+    ui.flicker = 0;
+    hint(0, 0);
+    if (a) app_say(a, b);
+}
+
+static void call_sing(void)              /* the bird's (or owl's) call: three notes (an owl's two), then it waits */
+{
+    ui.call_i = 0;
+    ui.call_phase = 0;
+    ui.call_t = ui.now;
+}
+
+static void event_start(uint32_t e)
+{
+    char t[28] = "";
+    ui.ev = (uint8_t)e;
+    ui.ev_t0 = ui.now;
+    ui.ev_x = 0;
+    switch (e) {
+    case EVT_FRIEND: {
+        uint32_t f;
+        do f = rnd() % ENGINE_COUNT; while (f == pet.engine);
+        ui.auto_visit = 1;
+        ui.visit_until = ui.now + (3u + rnd() % 3u) * PET_HOUR_MS;   /* it stays 3 to 5 pet-hours */
+        friend_door(f + 1u);
+        text_set(t, SPECIES[f]);
+        text_cat(t, " DROPPED BY");
+        app_say("KNOCK KNOCK!", t);
+        hint("ENV: THE DINER", "ARP: SAY GOODBYE");
+        ui.ev = EV_NONE;                 /* (the visit goes on by itself) */
+        ui.ev_until = ui.now + 6000u;
+        break;
+    }
+    case EVT_RAIN:
+        ui.ev_until = ui.now + (1u + rnd() % 3u) * PET_HOUR_MS;
+        post(EV_RAIN, 70u, 0);
+        habit(H_AMBIENT, 2);
+        app_say("RAIN", "ON THE ROOF");
+        break;
+    case EVT_BIRD: case EVT_OWL: {
+        uint32_t i, n = e == EVT_OWL ? 2u : 3u;
+        uint16_t mask = pet_music_pc_mask(ui.day_root, (PetMode)ui.day_mode);
+        for (i = 0; i < n; i++) {        /* its call, in today's key: high for a bird, low for an owl */
+            uint32_t note = (e == EVT_OWL ? 55u : 76u) + rnd() % 8u;
+            while (!(mask >> (note % 12u) & 1u)) note++;
+            ui.call[i] = (uint8_t)note;
+        }
+        ui.call_n = (uint8_t)n;
+        ui.ev_until = ui.now + 20000u;
+        call_sing();
+        hint(e == EVT_OWL ? "AN OWL CALLS: ECHO IT" : "A BIRD SINGS: ECHO IT", "ANY OCTAVE");
+        break;
+    }
+    case EVT_DEER:
+        ui.ev_until = ui.now + 9000u;
+        app_say("SHH...", "A DEER, OUTSIDE");
+        break;
+    case EVT_POSTCARD: {
+        uint32_t f;
+        do f = rnd() % ENGINE_COUNT; while (f == pet.engine);
+        ui.req_mode = (uint8_t)(rnd() % PET_MODE_COUNT);
+        ui.req_n = ui.req_good = 0;
+        ui.ev_x = (int32_t)f;
+        ui.ev_until = ui.now + 2u * PET_HOUR_MS;
+        text_set(t, "A POSTCARD FROM ");
+        text_cat(t, SPECIES[f]);
+        app_say(t, "");
+        text_set(t, "PLAY 8 NOTES IN ");
+        text_cat(t, MODE_NAME[ui.req_mode]);
+        hint("A SONG REQUEST:", t);
+        break;
+    }
+    case EVT_FLICKER:
+        ui.ev_until = ui.now + 2500u;
+        ui.flicker = 1;
+        ui.stretch = 0.3f;
+        post(EV_DRUM, 39u, 50u);
+        app_say("BZZT!", "THE LIGHTS FLICKER");
+        if (pet.cleanliness > 40u) pet.cleanliness = stat_add(pet.cleanliness, -12);   /* a gremlin may slip in */
+        break;
+    case EVT_HICCUPS:
+        ui.hic = 0;
+        ui.ev_until = ui.now + 20000u;
+        hint("HIC! IT HAS THE HICCUPS", "HOLD A LOW NOTE TO CALM IT");
+        break;
+    default: ui.ev = EV_NONE; break;
+    }
+}
+
+static void events_hour(void)            /* each pet-hour: maybe something happens within it */
+{
+    if (!ui.ev_at && (rnd() % 100u) < 45u) ui.ev_at = ui.now + rnd() % PET_HOUR_MS;
+}
+
+static void event_pick(void)
+{
+    uint32_t e, total = 0, r;
+    for (e = 1; e < EVT_COUNT; e++) total += event_weight(e);
+    if (!total) return;
+    r = rnd() % total;
+    for (e = 1; e < EVT_COUNT; e++) {
+        uint32_t w = event_weight(e);
+        if (r < w) { event_start(e); return; }
+        r -= w;
+    }
+}
+
+static void idle_step(void)              /* between events: it wanders, looks out, stretches, yawns */
+{
+    uint32_t r;
+    if (ui.now - ui.last_on_at < 5000u || seq.st_singing || (int32_t)(ui.now - ui.idle_at) < 0) return;
+    ui.idle_at = ui.now + 6000u + rnd() % 9000u;
+    r = rnd() % 10u;
+    if (r < 4u && !ui.visitor) ui.wander_to = (float)((int32_t)(rnd() % 73u) - 36);
+    else if (r < 6u && has_view()) { ui.look_x = -0.9f; ui.look_y = -0.6f; }      /* out the window */
+    else if (r < 7u) { ui.look_x = 0.9f; ui.look_y = -0.2f; }                       /* the door */
+    else if (r < 8u) ui.stretch = 0.3f;
+    else if (r < 9u && night()) { ui.stretch = 0.15f; app_say("*YAWN*", "IT'S PAST ITS BEDTIME"); }
+    else ui.wander_to = 0.0f;
+}
+
+static void events_step(void)            /* every frame */
+{
+    ui.wander += (ui.wander_to - ui.wander) * 0.03f;
+    if (ui.mode == MODE_HATCH) return;
+    if (ui.auto_visit && ui.visitor && ui.mode == MODE_HOME && (int32_t)(ui.now - ui.visit_until) >= 0) {
+        char t[28] = "";
+        text_set(t, SPECIES[ui.visitor - 1u]);
+        text_cat(t, " HEADED HOME");
+        ui.auto_visit = 0;
+        friend_door(0);
+        ui.farewells++;
+        app_say("SEE YOU!", t);
+    }
+    if (!ui.ev && ui.ev_until && (int32_t)(ui.now - ui.ev_until) >= 0) { ui.ev_until = 0; hint(0, 0); }   /* the knock's hint */
+    if (ui.mode != MODE_HOME) return;
+    idle_step();
+    if (!ui.ev && ui.ev_at && (int32_t)(ui.now - ui.ev_at) >= 0) { ui.ev_at = 0; event_pick(); }
+    switch (ui.ev) {
+    case EVT_BIRD: case EVT_OWL:
+        if (ui.call_phase < ui.call_n * 2u) {   /* the call: each note 260 ms (an owl's 520), a breath between */
+            uint32_t len = ui.ev == EVT_OWL ? 520u : 260u, idx = ui.call_phase / 2u;
+            if (!(ui.call_phase & 1u) && ui.now - ui.call_t >= 140u) {
+                post(EV_BIRD_ON, ui.call[idx], 90u);
+                ui.call_phase++;
+                ui.call_t = ui.now;
+            } else if ((ui.call_phase & 1u) && ui.now - ui.call_t >= len) {
+                post(EV_BIRD_OFF, ui.call[idx], 0);
+                ui.call_phase++;
+                ui.call_t = ui.now;
+            }
+        }
+        if ((int32_t)(ui.now - ui.ev_until) >= 0) event_end(ui.ev == EVT_OWL ? "WHOO..." : "IT FLEW OFF", "MAYBE NEXT TIME");
+        break;
+    case EVT_HICCUPS:
+        if (ui.now - ui.ev_t0 > (uint32_t)ui.hic * 1700u + 800u) {   /* hic! a hop and a click */
+            ui.hic++;
+            ui.squash = 0.6f;
+            post(EV_DRUM, 37u, 70u);
+        }
+        if ((int32_t)(ui.now - ui.ev_until) >= 0) event_end("...HIC", "THEY WENT AWAY ON THEIR OWN");
+        break;
+    case EVT_RAIN:
+        if ((int32_t)(ui.now - ui.ev_until) >= 0) event_end("THE RAIN STOPPED", "");
+        break;
+    case EVT_DEER: case EVT_FLICKER:
+        ui.look_x = ui.ev == EVT_DEER ? -0.9f : ui.look_x;
+        ui.look_y = ui.ev == EVT_DEER ? -0.5f : ui.look_y;
+        if ((int32_t)(ui.now - ui.ev_until) >= 0) event_end(0, 0);
+        break;
+    case EVT_POSTCARD:
+        if ((int32_t)(ui.now - ui.ev_until) >= 0) event_end("THE POSTCARD", "BLEW AWAY");
+        break;
+    default: break;
+    }
+}
+
+static void events_key(uint32_t note, uint32_t held_ms, int down)   /* your keys, during an event */
+{
+    if (ui.mode != MODE_HOME) return;
+    if (down && (ui.ev == EVT_BIRD || ui.ev == EVT_OWL) && ui.call_phase >= ui.call_n * 2u) {
+        if (note % 12u == ui.call[ui.call_i] % 12u) {
+            if (++ui.call_i >= ui.call_n) {
+                pet.happiness = stat_add(pet.happiness, 10);
+                pet_dirty = 1;
+                event_end(ui.ev == EVT_OWL ? "WHOO-WHOO!" : "TWEET!", "YOU ECHOED ITS CALL");
+                award(A_BIRDSONG);
+            }
+        } else {
+            ui.call_i = 0;               /* not quite: it sings it again */
+            ui.call_phase = 0;
+            ui.call_t = ui.now + 600u;
+        }
+    } else if (down && ui.ev == EVT_POSTCARD) {
+        ui.req_n++;
+        if (pet_music_note_in_mode((uint8_t)note, ui.day_root, (PetMode)ui.req_mode)) ui.req_good++;
+        if (ui.req_n >= 8u) {
+            int good = ui.req_good >= 6u;
+            pet.happiness = stat_add(pet.happiness, good ? 8 : 2);
+            pet_dirty = 1;
+            event_end(good ? "SENT!" : "SENT, SORT OF", good ? "THEY'LL LOVE IT" : "A BIT OUT OF MODE");
+            if (good) award(A_PEN_PAL);
+        }
+    } else if (!down && ui.ev == EVT_HICCUPS && note < 60u && held_ms >= 800u) {
+        pet.happiness = stat_add(pet.happiness, 5);
+        event_end("PHEW", "THE HICCUPS ARE GONE");
+    }
 }
 
 /* ------------------------------------------------------------------ the duet: harmony --- */
@@ -1082,6 +1406,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     ui.last_note = note;
     ui.last_key = k;
     ui.last_on_at = ui.now;
+    events_key((uint32_t)note, 0, 1);
     switch (ui.mode) {
     case MODE_FEED: feed_note((uint32_t)note); break;
     case MODE_DINER: diner_note((uint32_t)note, k); break;
@@ -1117,6 +1442,7 @@ static void key_up(uint32_t k)
     uint32_t held = ui.now - ui.key_at[k];
     post(EV_OFF, (uint32_t)key_note(k), 0);
     if (ui.harm[k]) { post(EV_PET_OFF, ui.harm[k], 0); ui.harm[k] = 0; }
+    events_key((uint32_t)key_note(k), held, 0);
     if (held >= 1500u) habit(H_AMBIENT, 2);  /* long pads */
     ui.last_off_at = ui.now;
     ui.last_note_dur = held;
@@ -1250,6 +1576,14 @@ static void pressed(uint32_t b)
     }
     switch (b) {
     case B_PLAY:
+        if (ui.btn >> B_SEL & 1u) {      /* SEL + PLAY (prototype): the next kind of event, now */
+            uint32_t e = ui.ev_next_demo % (EVT_COUNT - 1u) + 1u;
+            ui.ev_next_demo++;
+            if (ui.ev) event_end(0, 0);
+            if (e == EVT_FRIEND && ui.visitor) friend_door(0);
+            event_start(e);
+            break;
+        }
         pet_seq_inspire_now(&seq);
         app_say("SING!", "A STRIKE OF INSPIRATION");
         break;
@@ -1270,19 +1604,10 @@ static void pressed(uint32_t b)
     case B_ARP: {                        /* ring a friend from town (the others), or say goodbye */
         uint32_t next = ui.visitor;
         do next = (next + 1u) % (ENGINE_COUNT + 1u); while (next == pet.engine + 1u);
-        ui.visitor = (uint8_t)next;
-        ui.door = 1.0f;
-        post(EV_VISITOR, next ? next - 1u : ENGINE_COUNT, 0);
-        if (next) {
-            pet.friends_met |= (uint8_t)(1u << (next - 1u));
-            pet_dirty = 1;
-            if ((pet.friends_met | 1u << pet.engine) == (1u << ENGINE_COUNT) - 1u) award(A_NEIGHBOUR);
-            if (next == ENGINE_THUMP_DRUM + 1u) { post(EV_DRUM, 38u, 110u); post(EV_DRUM, 37u, 90u); }   /* a fill */
-            else { post(EV_HOLD_ON, 76u, 70u); post(EV_HOLD_ON, 83u, 60u); post(EV_HOLD_OFF, 76u, 0); post(EV_HOLD_OFF, 83u, 0); }
-            app_say("DING DONG!", SPECIES[next - 1u]);
-        } else {
-            app_say("SEE YOU", "AROUND TOWN");
-        }
+        ui.auto_visit = 0;
+        friend_door(next);
+        if (next) app_say("DING DONG!", SPECIES[next - 1u]);
+        else app_say("SEE YOU", "AROUND TOWN");
         break;
     }
     case B_FX:
@@ -1423,7 +1748,7 @@ void app_ui_init(void)
     art_select(pet.theme);
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.redraw = 1;
-    ui.tick_at = plat_ms() + TICK_MS;
+    ui.tick_at = plat_ms();
     gremlin_check();
 }
 
@@ -1433,10 +1758,9 @@ void app_frame(void)
     uint32_t m;
     input();
     ann_tick(ui.now);
-    if (ui.mode != MODE_HATCH && (int32_t)(ui.now - ui.tick_at) >= 0) {
-        ui.tick_at = ui.now + TICK_MS;
-        life_tick();
-    }
+    clock_step(ui.now - ui.tick_at);
+    ui.tick_at = ui.now;
+    events_step();
     switch (ui.mode) {
     case MODE_BOUNCE: bounce_step(); break;
     case MODE_HURDLE: hurdle_step(); break;
@@ -1517,6 +1841,11 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "pets")) *got = rec.pets;
     else if (!strcmp(what, "page")) *got = ui.page;
     else if (!strcmp(what, "duet")) *got = ui.duet;
+    else if (!strcmp(what, "event")) *got = ui.ev;
+    else if (!strcmp(what, "farewells")) *got = ui.farewells;
+    else if (!strcmp(what, "hour")) *got = (int)hour_now();
+    else if (!strcmp(what, "age")) *got = pet.age_h;
+    else if (!strcmp(what, "meals_today")) *got = pet.meals_today;
     else if (!strcmp(what, "sung")) *got = sung_note;
     else if (!strcmp(what, "theme")) *got = pet.theme;
     else if (!strcmp(what, "bounce_score")) *got = ui.score;

@@ -1,0 +1,75 @@
+# Things that happen: the pet clock (a pet-hour is 30 s; asleep at night it runs 4x), and each kind of event
+# (SEL + PLAY, the prototype control, makes the next one happen now)
+wait 900
+tap PLAY
+wait 2400
+expect hour 8
+expect day 1
+# a friend drops by, and leaves on its own after a few pet-hours
+press SEL
+tap PLAY
+release SEL
+wait 600
+expect visitor >0
+shot event-friend.png
+wait 170000
+expect farewells >0
+# rain
+press SEL
+tap PLAY
+release SEL
+wait 1500
+expect event 2
+shot event-rain.png
+# a bird: it sings three notes and waits for you to echo them
+press SEL
+tap PLAY
+release SEL
+wait 2200
+expect event 3
+shot event-bird.png
+# an owl
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect event 4
+shot event-owl.png
+# a deer
+press SEL
+tap PLAY
+release SEL
+wait 4000
+expect event 5
+shot event-deer.png
+# a postcard: 8 notes in a mode
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect event 6
+shot event-postcard.png
+# the lights flicker
+press SEL
+tap PLAY
+release SEL
+wait 300
+expect event 7
+shot event-flicker.png
+# hiccups: a long low note calms them
+press SEL
+tap PLAY
+release SEL
+wait 2600
+expect event 8
+expect mode 1
+expect happiness >0
+key 2 down
+wait 1000
+key 2 up
+wait 100
+expect event 0
+# the clock: hours pass, then midnight makes a new day
+wait 480000
+expect day >1
+expect age >15
