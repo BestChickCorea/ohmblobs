@@ -40,7 +40,7 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 | `app/pet/pet_voice.*` | The voice: Algor (FM), Bellows (VA), Spline (wavetable), Thump (drums), each with four Preset DNA; a drum kit; drive, tremolo, sidechain, wind, echo |
 | `app/pet/pet_gfx.h` | The 240 × 240 coordinate map and the paper-doll anchors |
 | `app/pet/pet_types.h`, `pet_config.h` | Shared enums and budgets |
-| `app/fm1.toml` | Build settings. **`id_prefix` is a placeholder**: pick your own before a release |
+| `app/fm1.toml` | Build settings; `id_prefix` FM-1_118 is this firmware's own (keep it) |
 | `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`, `markers`, `awards`, `events`; `screens` makes the guide's pictures |
 | `web/emulator.html`, `tools/make_emulator.py` | The emulator page (Subtract 101's) and its one-file maker |
 | `docs/guide.html`, `tools/make_guide.py` | The guide (Subtract 101's layout) and its one-file maker |

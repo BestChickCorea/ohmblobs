@@ -1,7 +1,7 @@
 # Synthagotchi build settings (base/tools/build.py)
 name = "SYNTHAGOTCHI"
-id_prefix = "FM-1_117"         # package identity: dev builds FM-1_11700. PICK YOUR OWN before a release: every
-                               # firmware needs a unique prefix (fm1-dev wiki: Firmware Package Format)
+id_prefix = "FM-1_118"         # package identity (chosen for 0.6.0; keep it): dev builds FM-1_11800, releases
+                               # FM-1_118XXYYZZ. Unique to this firmware (fm1-dev wiki: Firmware Package Format)
 usb_manufacturer = "Synthagotchi"
 usb_product = "Synthagotchi"
 o2 = ["pet/pet_seq.c", "pet/pet_music.c", "pet/pet_voice.c"]   # the sequencer and the voice, compiled at -O2
