@@ -53,6 +53,13 @@ const fb = new Uint16Array(mem.buffer, ex.web_fb(), 57600);
 let lit = 0;
 for (let i = 0; i < 57600; i++) if (fb[i]) lit++;
 check(lit > 50000, `the screen is drawn (${lit} non-black pixels)`);
+const pix = () => { let h = 0; for (let i = 0; i < 57600; i++) h = (h * 31 + fb[i]) >>> 0; return h; };
+ex.web_buttons(1 << 1); render(60); ex.web_enc(0, 1); render(60); ex.web_buttons(0);   // SEL + SELECT: the Sketchbook pack
+render(400);
+const sketched = pix();
+ex.web_buttons(1 << 1); render(60); ex.web_enc(0, -1); render(60); ex.web_buttons(0);  // ... and back to the placeholders
+render(400);
+check(sketched !== pix(), "the theme packs are inside the page (SEL + SELECT changes the picture)");
 if (pngPath) {
   const raw = Buffer.alloc(240 * (240 * 3 + 1));
   for (let y = 0; y < 240; y++) for (let x = 0; x < 240; x++) {

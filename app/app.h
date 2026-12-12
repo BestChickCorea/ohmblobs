@@ -17,6 +17,11 @@
 enum { OBJ_PET, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 
+/* the theme packs' art: fm1-base's resource region (fm1.toml resources; tools/theme_pack.py makes it from themes/),
+ * 64 sectors (256 KB) at the start of the data area, below the panel's sectors */
+#define APP_RES_BASE 0x97000u
+#define APP_RES_SECTORS 64u
+
 /* backup and restore over USB (fm1.toml backup = true): the pet, all or nothing (the installer's "Back up first",
  * tools/fm1_backup.py) */
 #define APP_BACKUP_OBJS {OBJ_PET}

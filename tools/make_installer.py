@@ -158,6 +158,18 @@ def main():
         raise SystemExit(f"{pkg}: no update loader in it")
     name = BRAND["name"]
     pkg_name = f"embedded/{BRAND['slug']}-" + re.sub(r"[^A-Za-z0-9.-]", "-", version.split(" ")[0]) + ".fwsc"
+    # the resource region beside the package (fm1.toml resources: the theme packs' art), checked as the FM-1 checks it,
+    # and written by the installer after the firmware (as tools/make_site.py's install/ page does)
+    res_src = pkg.with_name(pkg.stem + "-res.bin")
+    res_name = pkg_name[:-len(".fwsc")] + "-res.bin" if res_src.exists() else None
+    if res_src.exists():
+        from fm1_resources import ResError, payload_of
+        try:
+            payload_of(res_src.read_bytes())
+        except ResError as e:
+            raise SystemExit(f"{res_src}: {e}")
+    elif conf.get("resources"):
+        print(f"installer: no {res_src.name} beside the package: the page installs the firmware without its resources")
     boot = BASE / "web" / "m-bootloader" / f"fm1-uboot-{ms.MBOOT_VERSION}.fwsc"
     boot_name = f"embedded/m-bootloader-{ms.MBOOT_VERSION}.fwsc"
 
@@ -166,12 +178,12 @@ def main():
     lib = "\n".join(ms.strip_module((BASE / "web" / f).read_text(encoding="utf-8"))
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))
     meta = json.dumps({"version": version, "product": product, "pkg": pkg_name, "backup": bool(conf.get("backup")),
-                       "res": None,
+                       "res": res_name,
                        "boot": {"pkg": boot_name, "version": ms.MBOOT_VERSION,
                                 "sha256": hashlib.sha256(boot.read_bytes()).hexdigest()}})
     repo = conf.get("repo", "")
     credits = conf.get("credits", "")
-    for key, val in (("RES", f"{name}'s data"), ("RES_JA", f"{name} のデータ"), ("NAME", name), ("REPO", repo),
+    for key, val in (("RES", conf.get("resources_what", f"{name}'s data")), ("RES_JA", conf.get("resources_what_ja", f"{name} のデータ")), ("NAME", name), ("REPO", repo),
                      ("REPO_SHORT", re.sub(r"^https?://", "", repo)), ("LICENSE", conf.get("licence", "MPL-2.0")),
                      ("CREDITS", " " + credits if credits else "")):
         html = html.replace("{{" + key + "}}", val)
@@ -196,7 +208,10 @@ def main():
 </style>""")
     html = one(html, "web/installer.html", f"<title>Install · {name}</title>", f"<title>{verb} · {name}</title>")
     html = one(html, "web/installer.html", 'href="../"', f'href="{GUIDE}"')
-    html = one(html, "web/installer.html", "<head>", "<head>\n" + embed_fetch({pkg_name: raw, boot_name: boot.read_bytes()}))
+    embedded = {pkg_name: raw, boot_name: boot.read_bytes()}
+    if res_name:
+        embedded[res_name] = res_src.read_bytes()
+    html = one(html, "web/installer.html", "<head>", "<head>\n" + embed_fetch(embedded))
     if "../fonts/fonts.css" in html:
         html = re.sub(r'<link[^>]*\.\./fonts/fonts\.css[^>]*>', lambda m: fonts_inline(), html)
     left = re.findall(r"\{\{[A-Z_]+\}\}", html)

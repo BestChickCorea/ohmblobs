@@ -34,7 +34,7 @@
 
 /* ------------------------------------------------------------------ the pet's record (OBJ_PET) --- */
 #define PET_MAGIC 0x31544753u            /* "SGT1" (a file tag, kept whatever the firmware is called) */
-#define PET_VERSION 1u
+#define PET_VERSION 2u
 typedef struct {                         /* the design doc's PetSaveData, fixed: a real name buffer, enums as bytes;
                                           * storage.c adds the A/B copies and the CRC */
     uint32_t magic;
@@ -47,12 +47,21 @@ typedef struct {                         /* the design doc's PetSaveData, fixed:
     uint16_t habit[7];                   /* jazz, metal, dj, folk, ambient, chip, velvet points (the evolution) */
     uint16_t props_mask;
     uint8_t friends_met, room, octave_plus2, best_bounce;
+    uint8_t theme;                       /* the theme pack drawn (0: the placeholders): added in version 2 */
+    uint8_t rsv[3];
 } pet_save_t;
+#define PET_SIZE_V1 52u                  /* a version 1 record: everything before theme */
 PET_STATIC_ASSERT(sizeof(pet_save_t) <= 64, pet_record_fits_64_bytes);
 enum { H_JAZZ, H_METAL, H_DJ, H_FOLK, H_AMBIENT, H_CHIP, H_VELVET };   /* habit i -> persona i + 1 (GENRE_*) */
 
 static pet_save_t pet;
 static uint8_t pet_dirty;
+
+/* the theme packs (pet_art.h, included with the drawing below) */
+static uint32_t art_count(void);
+static const char *art_name(uint32_t i);
+static void art_select(uint32_t i);
+static void art_init(void);
 
 /* ------------------------------------------------------------------ names --- */
 static const char *const SPECIES[ENGINE_COUNT] = BRAND_SPECIES;
@@ -320,7 +329,17 @@ static void pet_defaults(void)
 
 static void pet_load(void)
 {
-    if (plat_store_load(OBJ_PET, &pet, sizeof pet) != (int)sizeof pet || pet.magic != PET_MAGIC ||
+    int n;
+    pet_defaults();
+    n = plat_store_load(OBJ_PET, &pet, sizeof pet);
+    if (n == (int)PET_SIZE_V1) {         /* an older record: the theme, the placeholders */
+        pet.theme = 0;
+        pet.version = PET_VERSION;
+    } else if (n != (int)sizeof pet) {
+        pet_defaults();
+        return;
+    }
+    if (pet.magic != PET_MAGIC ||
         pet.engine >= ENGINE_COUNT || pet.preset >= PV_PRESETS || pet.persona >= GENRE_COUNT || pet.room > 7u)
         pet_defaults();
 }
@@ -715,7 +734,9 @@ static void life_tick(void)
 static void hatch(void)
 {
     uint32_t i;
+    uint8_t theme = pet.theme;
     pet_defaults();
+    pet.theme = theme;
     pet.hatched = 1;
     pet.engine = ui.egg;
     pet.preset = ui.egg_preset;
@@ -811,6 +832,12 @@ static void turned(uint32_t enc, int32_t d)
     ui.look_y = -0.3f;
     if (pet.engine == ENGINE_SPLINE_WT) ui.stretch = 0.25f;   /* Spline stretches when startled */
     if (ui.mode == MODE_SLEEP) wake();
+    if (ui.mode == MODE_HATCH && enc == EN_SELECT && (ui.btn >> B_SEL & 1u)) {
+        pet.theme = (uint8_t)((pet.theme + art_count() + (d > 0 ? 1u : art_count() - 1u)) % art_count());
+        art_select(pet.theme);
+        app_say("THEME", art_name(pet.theme));
+        return;
+    }
     if (ui.mode == MODE_HATCH) {
         if (enc == EN_SELECT) {
             ui.egg = (uint8_t)((ui.egg + ENGINE_COUNT + (d > 0 ? 1u : ENGINE_COUNT - 1u)) % ENGINE_COUNT);
@@ -826,7 +853,14 @@ static void turned(uint32_t enc, int32_t d)
     }
     if (ui.mode == MODE_BOUNCE) { bounce_answer(d > 0); return; }
     switch (enc) {
-    case EN_SELECT:                      /* the town: visit its rooms */
+    case EN_SELECT:                      /* the town: visit its rooms; SEL + SELECT: the theme pack */
+        if (ui.btn >> B_SEL & 1u) {
+            pet.theme = (uint8_t)((pet.theme + art_count() + (d > 0 ? 1u : art_count() - 1u)) % art_count());
+            art_select(pet.theme);
+            pet_dirty = 1;
+            app_say("THEME", art_name(pet.theme));
+            break;
+        }
         pet.room = (uint8_t)((pet.room + 8u + (d > 0 ? 1u : 7u)) % 8u);
         pet_dirty = 1;
         app_say("ROOM", ROOM_NAME[pet.room]);
@@ -1036,6 +1070,8 @@ static void lights(void)
 
 void app_ui_init(void)
 {
+    art_init();                          /* the theme packs (the resource region), or none: placeholders */
+    art_select(pet.theme);
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.redraw = 1;
     ui.tick_at = plat_ms() + TICK_MS;
@@ -1083,6 +1119,7 @@ void app_backup_hold(int on) { backup_held = (uint8_t)(on != 0); }
 void app_backup_restored(void)           /* a pet from a backup: it walks in */
 {
     pet_load();
+    art_select(pet.theme);
     ui.mode = pet.hatched ? MODE_HOME : MODE_HATCH;
     post(EV_SPECIES, pet.engine, pet.preset);
     seq_update();
@@ -1109,6 +1146,8 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "persona")) *got = pet.persona;
     else if (!strcmp(what, "souvenirs")) *got = pet.souvenirs;
     else if (!strcmp(what, "bpm")) *got = ui.bpm;
+    else if (!strcmp(what, "themes")) *got = (int)art_count();
+    else if (!strcmp(what, "theme")) *got = pet.theme;
     else if (!strcmp(what, "bounce_score")) *got = ui.score;
     else if (!strcmp(what, "bounce_round")) *got = ui.round;
     else if (!strcmp(what, "hurdle_hits")) *got = ui.hits;

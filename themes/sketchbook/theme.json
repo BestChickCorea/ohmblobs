@@ -1,0 +1,11 @@
+{
+  "name": "Sketchbook",
+  "order": 1,
+  "about": "A stand-in for hand-drawn art (tools/make_sketch_theme.py): it shows the pipeline. Replace any file with a drawing of the same name.",
+  "pivots": {
+    "body": [
+      52,
+      101
+    ]
+  }
+}

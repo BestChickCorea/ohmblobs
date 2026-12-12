@@ -33,13 +33,15 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 | `brand.json`, `tools/brand.py`, `tools/brand_get.py` | Every name, and the script that spreads them; `app/brand.h` is generated |
 | `app/app.c`, `app.h` | The app on fm1-base: the pet's life (stats, hatching, evolution), the activities (Modal Cooking, the Corner Diner Booth, Contour Bounce, Rhythm Hurdles, Tempo Tantrum, Lullaby & Dim, static gremlins), input, lights, saving, backup over USB, and the bridge from the sequencer to the voice in `app_render` |
 | `app/pet_draw.h` | The screen: eight town rooms, the creature (shaggy body, singing-O mouth, googly eyes, persona props, Sickness stages), HUD, bubble, captions. Drawn on fm1-base's canvas in six 240 × 40 strips |
+| `app/pet_art.h` | The theme-pack runtime: finds a sprite by id in the resource region, draws it (RLE, palette, the fur tint) into a strip; `pet_draw.h` asks it first for every part and draws the placeholder when the pack has none |
+| `themes/` | The theme packs: `catalog.json` (every sprite: size, anchor, pivot, tint, frames), `_templates/` (a blank per sprite), `sketchbook/` (the demo), `README.md` (**the guide for whoever draws them**). `tools/theme_pack.py` packs them at build time; `tools/make_sketch_theme.py` makes the demo |
 | `app/pet/pet_seq.*` | The genre-morphing Turing Machine and Euclidean sequencer: integer-only, no allocation, ISR-safe (seqlock control) |
 | `app/pet/pet_music.*` | Scales, modes, the 27-key LED masks |
 | `app/pet/pet_voice.*` | The voice: Algor (FM), Bellows (VA), Spline (wavetable), Thump (drums), each with four Preset DNA; a drum kit; drive, tremolo, sidechain, wind, echo |
 | `app/pet/pet_gfx.h` | The 240 × 240 coordinate map and the paper-doll anchors |
 | `app/pet/pet_types.h`, `pet_config.h` | Shared enums and budgets |
 | `app/fm1.toml` | Build settings. **`id_prefix` is a placeholder**: pick your own before a release |
-| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult); `screens` makes the guide's pictures |
+| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`; `screens` makes the guide's pictures |
 | `web/emulator.html`, `tools/make_emulator.py` | The emulator page (Subtract 101's) and its one-file maker |
 | `docs/guide.html`, `tools/make_guide.py` | The guide (Subtract 101's layout) and its one-file maker |
 | `build.sh`, `tools/make_installer.py` | The firmware package and the installer page with it inside (needs the JieLi toolchain: GitHub builds it) |
@@ -60,6 +62,13 @@ The guide (`docs/guide.html`) has them all. In short: SELECT the egg or the room
 tempo, KNOB 1 mutation, KNOB 2 the filter sweep, KNOB 3 / 4 previews (the Sickness, the adults); PLAY hatches or asks
 for a song, ENV feeds (the diner with a friend over), LFO Contour Bounce, REC Rhythm Hurdles, ARP rings a friend, FX
 the drum frenzy, SEQ duet, GLO Musician Mode, SAVE tucks it in, HOME the Key of the Day, SEL + EDIT a new egg.
+
+## Theme packs (the art)
+
+Every part of the picture asks the theme pack first and falls back to the drawn placeholder, so hand-drawn art can
+arrive one PNG at a time. Packs live in `themes/`, are packed into fm1-base's resource region (256 KB at 0x97000,
+`fm1.toml resources`) at build time, and are installed with the firmware by the installer page. SEL + SELECT switches
+packs; the pet record (version 2) remembers the choice, and version 1 records still load. See `themes/README.md`.
 
 ## GitHub
 
@@ -88,6 +97,6 @@ Actions) for the web site. These are Subtract 101's workflows, reading names fro
 ## Next
 
 The first run on an FM-1 (the frame rate over SPI, the render's load: the screen redraws whole at 25 fps here), the
-paper-doll sprites in place of the drawn props, the Scrapbook (souvenir patches you can play), and the final names.
+hand-drawn theme pack (`themes/README.md`), the Scrapbook (souvenir patches you can play), and the final names.
 
 Licence: MPL-2.0, as fm1-base's.

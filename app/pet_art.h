@@ -1,0 +1,160 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Theme packs at run time: the art in the resource region (fm1-base plat_res; tools/theme_pack.py made it from
+ * themes/), read in place. Included by pet_draw.h (static, the unity build: cv_pset and the strip's `sy` in scope).
+ *
+ *   art_init()                 find the packs (none: everything stays a placeholder)
+ *   art_count(), art_name(i)   pack 0 is the placeholders (no data); packs 1.. are themes/
+ *   art_select(i)              the pack drawn from
+ *   art_has(id)                1: the pack has this sprite
+ *   art_draw(id, ...)          draws it, 1; or 0 when the pack hasn't it, and the caller draws its placeholder
+ *   art_chain(ids, n, ...)     the first of ids the pack has (a species' own, then the shared one)
+ */
+#include "theme_ids.h"
+
+typedef struct { uint32_t magic; uint16_t version, npacks; uint32_t rsv; } thm_head_t;
+typedef struct { char name[20]; uint16_t n, pad; uint32_t off, rsv; } thm_pack_t;
+typedef struct {
+    uint32_t id;
+    uint16_t w, h;
+    uint8_t frames, flags;
+    uint16_t npal;
+    int16_t px, py;
+    uint32_t pal, rows, mask;
+} thm_sprite_t;
+PET_STATIC_ASSERT(sizeof(thm_sprite_t) == 28, thm_sprite_is_28_bytes);
+
+#define ART_TINT 1u
+#define ART_NONE (-1)
+
+static const uint8_t *art_base;
+static uint32_t art_len, art_npacks, art_cur;
+static const thm_sprite_t *art_sp;
+static uint32_t art_nsp;
+
+static void art_init(void)
+{
+    uint32_t len = 0, i;
+    const uint8_t *p = plat_res(&len);
+    const thm_head_t *h = (const thm_head_t *)(const void *)p;
+    art_base = 0;
+    art_npacks = 0;
+    if (!p || len < sizeof *h || h->magic != 0x314D4854u || h->version != 1u) return;   /* "THM1" */
+    if (sizeof *h + (uint32_t)h->npacks * sizeof(thm_pack_t) > len) return;
+    for (i = 0; i < h->npacks; i++) {    /* every table inside the region, or none of it is used */
+        const thm_pack_t *k = (const thm_pack_t *)(const void *)(p + sizeof *h) + i;
+        if (k->off + (uint32_t)k->n * sizeof(thm_sprite_t) > len) return;
+    }
+    art_base = p;
+    art_len = len;
+    art_npacks = h->npacks;
+}
+
+static uint32_t art_count(void) { return art_npacks + 1u; }
+
+static const char *art_name(uint32_t i)
+{
+    static char n[21];
+    const thm_pack_t *k;
+    uint32_t j;
+    if (i == 0 || i > art_npacks) return "PLACEHOLDERS";
+    k = (const thm_pack_t *)(const void *)(art_base + sizeof(thm_head_t)) + (i - 1u);
+    for (j = 0; j < 20u && k->name[j]; j++) n[j] = k->name[j];
+    n[j] = 0;
+    return n;
+}
+
+static void art_select(uint32_t i)
+{
+    const thm_pack_t *k;
+    art_cur = i <= art_npacks ? i : 0u;
+    art_sp = 0;
+    art_nsp = 0;
+    if (!art_cur) return;
+    k = (const thm_pack_t *)(const void *)(art_base + sizeof(thm_head_t)) + (art_cur - 1u);
+    art_sp = (const thm_sprite_t *)(const void *)(art_base + k->off);
+    art_nsp = k->n;
+}
+
+static const thm_sprite_t *art_find(uint32_t id)   /* sorted by id: a binary search */
+{
+    uint32_t lo = 0, hi = art_nsp;
+    while (lo < hi) {
+        uint32_t m = (lo + hi) >> 1;
+        if (art_sp[m].id == id) return &art_sp[m];
+        if (art_sp[m].id < id) lo = m + 1u;
+        else hi = m;
+    }
+    return 0;
+}
+
+static int art_has(uint32_t id) { return art_find(id) != 0; }
+
+static uint16_t art_tint(uint16_t c, uint16_t fur)     /* a grey pixel in the fur's colour, as light or dark as it */
+{
+    uint32_t g = (c >> 5) & 63u, k = g * 4u;            /* the grey's level, 0..252 (green has the most bits) */
+    uint32_t r = ((fur >> 11) * k) / 196u, gg = (((fur >> 5) & 63u) * k) / 196u, b = ((fur & 31u) * k) / 196u;
+    if (r > 31u) r = 31u;
+    if (gg > 63u) gg = 63u;
+    if (b > 31u) b = 31u;
+    return (uint16_t)(r << 11 | gg << 5 | b);
+}
+
+/* draws sprite id's frame with its pivot at (x, y), scaled by sx, sy (Q8: 256 = 1), mirrored, its grey pixels in tint's
+ * colour (ART_NONE: as drawn). 0: the pack hasn't it */
+static int art_draw(uint32_t id, uint32_t frame, int32_t x, int32_t y, uint32_t sx, uint32_t sy_q8, int32_t tint, int mirror)
+{
+    const thm_sprite_t *s = art_find(id);
+    static uint16_t pal[256];
+    static uint8_t idx[256];
+    const uint16_t *ps;
+    const uint8_t *mask;
+    const uint32_t *rows;
+    int32_t dw, dh, left, top, y0, y1, yy;
+    uint32_t i;
+    if (!s) return 0;
+    if (!sx) sx = 256u;
+    if (!sy_q8) sy_q8 = 256u;
+    dw = (int32_t)((s->w * sx + 128u) >> 8);
+    dh = (int32_t)((s->h * sy_q8 + 128u) >> 8);
+    if (dw < 1 || dh < 1) return 1;
+    left = x - (int32_t)(((uint32_t)(mirror ? s->w - 1 - s->px : s->px) * sx) >> 8);
+    top = y - (int32_t)(((uint32_t)s->py * sy_q8) >> 8);
+    y0 = top > sy ? top : sy;
+    y1 = top + dh < sy + STRIP_H ? top + dh : sy + STRIP_H;
+    if (y0 >= y1) return 1;                             /* (not in this strip) */
+    ps = (const uint16_t *)(const void *)(art_base + s->pal);
+    mask = art_base + s->mask;
+    for (i = 0; i < s->npal && i < 256u; i++)
+        pal[i] = (tint >= 0 && (s->flags & ART_TINT) && (mask[i >> 3] >> (i & 7u) & 1u)) ? art_tint(ps[i], (uint16_t)tint) : ps[i];
+    rows = (const uint32_t *)(const void *)(art_base + s->rows) + (frame % s->frames) * s->h;
+    for (yy = y0; yy < y1; yy++) {
+        uint32_t sr = (uint32_t)((yy - top) * s->h / dh), n = 0;
+        const uint8_t *r = art_base + rows[sr];
+        int32_t dx;
+        while (n < s->w) {                              /* the row: runs and literals */
+            uint32_t c = *r++, k;
+            if (c & 0x80u) { uint8_t v = *r++; for (k = 0; k <= (c & 0x7Fu) && n < s->w; k++) idx[n++] = v; }
+            else for (k = 0; k <= c && n < s->w; k++) idx[n++] = *r++;
+        }
+        for (dx = 0; dx < dw; dx++) {
+            uint32_t sc = (uint32_t)(dx * s->w / dw), v = idx[mirror ? s->w - 1u - sc : sc];
+            if (v) cv_pset(left + dx, yy - sy, pal[v]);
+        }
+    }
+    return 1;
+}
+
+static int art_chain(const uint32_t *ids, uint32_t n, uint32_t frame, int32_t x, int32_t y, uint32_t sx, uint32_t sy_q8,
+                     int32_t tint, int mirror)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        if (ids[i] && art_draw(ids[i], frame, x, y, sx, sy_q8, tint, mirror)) return 1;
+    return 0;
+}
+
+static uint32_t art_frames(uint32_t id)
+{
+    const thm_sprite_t *s = art_find(id);
+    return s ? s->frames : 0u;
+}

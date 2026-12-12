@@ -7,6 +7,25 @@
 /* ------------------------------------------------------------------ strip helpers --- */
 static int32_t sy;                                 /* the strip's top row on the screen */
 #define STRIP_H GFX_STRIP_H
+#include "pet_art.h"                               /* theme packs: art where a pack has it, these shapes where not */
+
+static const uint32_t ROOM_WALL[8] = {THM_ROOM0_WALL, THM_ROOM1_WALL, THM_ROOM2_WALL, THM_ROOM3_WALL,
+                                      THM_ROOM4_WALL, THM_ROOM5_WALL, THM_ROOM6_WALL, THM_ROOM7_WALL};
+static const uint32_t ROOM_FLOOR[8] = {THM_ROOM0_FLOOR, THM_ROOM1_FLOOR, THM_ROOM2_FLOOR, THM_ROOM3_FLOOR,
+                                       THM_ROOM4_FLOOR, THM_ROOM5_FLOOR, THM_ROOM6_FLOOR, THM_ROOM7_FLOOR};
+static const uint32_t ROOM_PROP[8] = {THM_ROOM0_PROP, THM_ROOM1_PROP, THM_ROOM2_PROP, THM_ROOM3_PROP,
+                                      THM_ROOM4_PROP, THM_ROOM5_PROP, THM_ROOM6_PROP, THM_ROOM7_PROP};
+static const uint32_t S_EGG[4] = {THM_S0_EGG, THM_S1_EGG, THM_S2_EGG, THM_S3_EGG};
+static const uint32_t S_BODY[4][3] = {{THM_S0_BODY, THM_S0_BODY_TEEN, THM_S0_BODY_ADULT},
+                                      {THM_S1_BODY, THM_S1_BODY_TEEN, THM_S1_BODY_ADULT},
+                                      {THM_S2_BODY, THM_S2_BODY_TEEN, THM_S2_BODY_ADULT},
+                                      {THM_S3_BODY, THM_S3_BODY_TEEN, THM_S3_BODY_ADULT}};
+static const uint32_t METAL_FACE[4] = {0, THM_METAL1_FACE, THM_METAL2_FACE, THM_METAL3_FACE};
+static const uint32_t P_PART[8][5] = {{0, 0, 0, 0, 0},   /* head, eyes, chin, hand, back */
+    {THM_P1_HEAD, THM_P1_EYES, THM_P1_CHIN, THM_P1_HAND, THM_P1_BACK}, {THM_P2_HEAD, THM_P2_EYES, THM_P2_CHIN, THM_P2_HAND, THM_P2_BACK},
+    {THM_P3_HEAD, THM_P3_EYES, THM_P3_CHIN, THM_P3_HAND, THM_P3_BACK}, {THM_P4_HEAD, THM_P4_EYES, THM_P4_CHIN, THM_P4_HAND, THM_P4_BACK},
+    {THM_P5_HEAD, THM_P5_EYES, THM_P5_CHIN, THM_P5_HAND, THM_P5_BACK}, {THM_P6_HEAD, THM_P6_EYES, THM_P6_CHIN, THM_P6_HAND, THM_P6_BACK},
+    {THM_P7_HEAD, THM_P7_EYES, THM_P7_CHIN, THM_P7_HAND, THM_P7_BACK}};
 
 static inline int32_t isqrt32(int32_t v)
 {
@@ -268,6 +287,7 @@ typedef struct {
     uint32_t species, preset, metal, persona;
     float mouth;
     int asleep, egg, angry;
+    uint32_t stage;
 } critter_t;
 
 static void fur_body(const critter_t *c, int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t base)
@@ -367,6 +387,12 @@ static void critter(const critter_t *c)
     int32_t mh = (int32_t)((float)GFX_MOUTH_H_MIN * s + c->mouth * (float)(GFX_MOUTH_H_MAX - GFX_MOUTH_H_MIN) * s * 0.8f);
     int32_t my = cy - (int32_t)(10.0f * c->sy), mw = (int32_t)(15.0f * s * (0.75f + 0.25f * c->mouth));
     int blink = (plat_ms() - ui.blink_at) < 130u;
+    uint32_t q8x = (uint32_t)(c->sx * 256.0f), q8y = (uint32_t)(c->sy * 256.0f);
+    int art_body, art_props = 0;
+    if (c->egg) {
+        uint32_t ids[2] = {S_EGG[c->species % 4u], THM_EGG};
+        if (art_chain(ids, 2, ui.anim / 10u, cx, c->fy, 256u, 256u, base, 0)) return;
+    }
     if (c->egg) {                                                   /* an egg, speckled in the species' colour */
         int32_t w = (int32_t)(4.0f * fm_sinf((float)ui.anim * 0.15f));
         ellipse(cx + w / 2, c->fy - 46, 36, 48, C_INK);
@@ -378,7 +404,11 @@ static void critter(const critter_t *c)
     }
     /* the shadow, then bat wings behind (the Overlord), then the shaggy body */
     ellipse(cx, c->fy + 2, rx, 6, mix(C_INK, RGB(80, 60, 50), 60));
-    if (c->metal >= 3 || c->persona == GENRE_BLACK_METAL) {         /* the bat-wing cape, scalloped */
+    for (int i = 0; i < 5 && c->persona; i++) art_props |= art_has(P_PART[c->persona][i]);   /* any of its props in the pack */
+    if (art_props) art_draw(P_PART[c->persona][4], 0, cx, c->fy - (int32_t)(60.0f * c->sy), q8x, q8y, ART_NONE, 0);
+    if ((c->metal >= 3 || c->persona == GENRE_BLACK_METAL) &&
+        art_draw(THM_METAL3_CAPE, 0, cx, c->fy - (int32_t)(60.0f * c->sy), q8x, q8y, ART_NONE, 0)) {
+    } else if (c->metal >= 3 || c->persona == GENRE_BLACK_METAL) {  /* the bat-wing cape, scalloped */
         int32_t h = ry + 10, w = rx + 14, r;
         for (r = 0; r < h; r++) {
             int32_t e = r < h / 3 ? w * r / (h / 3) : w - w * (r - h / 3) / (h * 2 / 3) / 2;
@@ -387,12 +417,18 @@ static void critter(const critter_t *c)
             span(cx + rx / 2, cx + rx / 2 + e, cy - ry + r, RGB(24, 16, 30));
         }
     }
-    for (int i = -2; i <= 2; i++) {                                 /* the shaggy puppet's tufts, up top */
+    {
+        uint32_t st = c->stage >= STAGE_ADULT ? 2u : c->stage == STAGE_TEEN ? 1u : 0u;
+        uint32_t ids[4] = {st == 2u ? S_BODY[c->species % 4u][2] : 0u, st >= 1u ? S_BODY[c->species % 4u][1] : 0u,
+                           S_BODY[c->species % 4u][0], THM_BODY};
+        art_body = art_chain(ids, 4, ui.anim / 8u, cx, c->fy, q8x, q8y, base, 0);
+    }
+    for (int i = -2; i <= 2 && !art_body; i++) {                    /* the shaggy puppet's tufts, up top */
         int32_t tx = cx + i * rx / 3, th = 12 + (int32_t)(hash((uint32_t)i + 3u) % 6u) + (int32_t)c->metal * 4;
         tri_up(tx, top - th + 6, 12, th, mix(base, C_INK, 190));
         tri_up(tx, top - th + 8, 9, th - 2, base);
     }
-    fur_body(c, cx, cy, rx, ry, base);
+    if (!art_body) fur_body(c, cx, cy, rx, ry, base);
     if (c->species == ENGINE_ALGOR_FM) {                            /* six operator orbs, arranged by algorithm */
         for (int i = 0; i < 6; i++) {
             float a = (float)ui.anim * 0.05f + (float)i * 1.047f, wob = (float)(c->preset + 1u) * 0.5f;
@@ -400,18 +436,34 @@ static void critter(const critter_t *c)
                  i & 1 ? RGB(250, 240, 255) : RGB(200, 180, 255));
         }
     }
-    if (c->metal >= 3 || c->persona == GENRE_BLACK_METAL) {         /* corpse paint */
+    if (c->metal && art_draw(METAL_FACE[c->metal > 3u ? 3u : c->metal], 0, cx, c->fy, q8x, q8y, ART_NONE, 0)) {
+    } else if (c->metal >= 3 || c->persona == GENRE_BLACK_METAL) {  /* corpse paint */
         ellipse(cx, cy - 4, rx - 10, ry / 2, C_CREAM);
         box(cx - 2, cy - 18, 4, 30, C_INK);
     }
-    /* the singing-O: its height follows the voice's envelope */
-    ellipse(cx, my + mh / 2, mw + 1, mh / 2 + 1, C_INK);
-    ellipse(cx, my + mh / 2, mw, mh / 2, RGB(90, 20, 30));
-    if (mh > 12) ellipse(cx, my + mh - mh / 4, mw * 2 / 3, mh / 5, RGB(230, 100, 120));
+    /* the singing-O: its height follows the voice's envelope (a pack's frames: closed .. wide open) */
+    if (art_has(THM_MOUTH)) {
+        uint32_t nf = art_frames(THM_MOUTH), f = (uint32_t)(c->mouth * (float)(nf - 1u) + 0.5f);
+        art_draw(THM_MOUTH, f, cx, my, q8x, q8y, ART_NONE, 0);
+    } else {
+        ellipse(cx, my + mh / 2, mw + 1, mh / 2 + 1, C_INK);
+        ellipse(cx, my + mh / 2, mw, mh / 2, RGB(90, 20, 30));
+        if (mh > 12) ellipse(cx, my + mh - mh / 4, mw * 2 / 3, mh / 5, RGB(230, 100, 120));
+    }
     /* googly eyes, resting on top */
-    eye(cx - ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
-    eye(cx + ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
-    if (c->metal >= 2) {                                            /* spiky wristbands */
+    if (art_has(THM_EYE)) {                                         /* a pack's eyes: the white, the pupil, shut */
+        int shut = blink || c->asleep;
+        for (int side = -1; side <= 1; side += 2) {
+            int32_t x = cx + side * ex;
+            if (shut && art_draw(THM_EYE_SHUT, 0, x, ey, q8x, q8x, ART_NONE, side > 0)) continue;
+            art_draw(THM_EYE, 0, x, ey, q8x, q8x, ART_NONE, side > 0);
+            if (!shut) art_draw(THM_PUPIL, 0, x + (int32_t)(ui.look_x * 5.0f), ey + (int32_t)(ui.look_y * 5.0f), 256u, 256u, ART_NONE, 0);
+        }
+    } else {
+        eye(cx - ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
+        eye(cx + ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
+    }
+    if (c->metal >= 2 && !art_has(METAL_FACE[c->metal > 3u ? 3u : c->metal])) {   /* spiky wristbands */
         box(cx - rx - 4, cy + 10, 8, 10, C_INK);
         box(cx + rx - 4, cy + 10, 8, 10, C_INK);
         tri_up(cx - rx, cy + 4, 6, 6, RGB(200, 200, 210));
@@ -429,7 +481,15 @@ static void critter(const critter_t *c)
             disc(cx + rx + 4 + rise / 3, cy - 20 - rise, 3, mix(C_CREAM, C_FOG, (uint32_t)(rise * 8)));
         }
     }
-    props(c, cx, top, ex, ey, my, my + mh, rx);
+    if (art_props) {                                                /* a pack's props, at the paper-doll anchors */
+        const uint32_t *pp = P_PART[c->persona];
+        art_draw(pp[0], 0, cx, c->fy - (int32_t)(108.0f * c->sy), 256u, 256u, ART_NONE, 0);
+        art_draw(pp[1], 0, cx, ey, 256u, 256u, ART_NONE, 0);
+        art_draw(pp[2], 0, cx, my + mh + 2, 256u, 256u, ART_NONE, 0);
+        art_draw(pp[3], 0, cx - (int32_t)(52.0f * c->sx), c->fy - (int32_t)(40.0f * c->sy), 256u, 256u, ART_NONE, 0);
+    } else {
+        props(c, cx, top, ex, ey, my, my + mh, rx);
+    }
     if (c->asleep) { text(cx + rx, top - 10, &FONT_B, "Z", C_CREAM); text(cx + rx + 12, top - 22, &FONT_XS, "Z", C_CREAM); }
 }
 
@@ -444,7 +504,7 @@ static void stat_bar(int32_t x, const char *label, uint32_t v, uint16_t c)
 static void hud(void)
 {
     char t[16] = "";
-    box(0, 0, 240, GFX_HUD_H, RGB(34, 22, 18));
+    if (!art_draw(THM_UI_HUD, 0, 0, 0, 256u, 256u, ART_NONE, 0)) box(0, 0, 240, GFX_HUD_H, RGB(34, 22, 18));
     if (ui.mode == MODE_HATCH) {
         text_c(120, 2, &FONT_XS, "A NEW DAY IN " BRAND_TOWN, C_AMBER);
         return;
@@ -463,10 +523,12 @@ static void bubble(void)
 {
     char t[16] = "";
     int32_t i;
-    box(GFX_BUBBLE_X + 2, GFX_BUBBLE_Y, GFX_BUBBLE_W - 4, GFX_BUBBLE_H, C_CREAM);
-    box(GFX_BUBBLE_X, GFX_BUBBLE_Y + 2, GFX_BUBBLE_W, GFX_BUBBLE_H - 4, C_CREAM);
-    disc(GFX_BUBBLE_X + 4, GFX_BUBBLE_Y + GFX_BUBBLE_H + 4, 4, C_CREAM);
-    disc(GFX_BUBBLE_X - 4, GFX_BUBBLE_Y + GFX_BUBBLE_H + 12, 2, C_CREAM);
+    if (!art_draw(THM_UI_BUBBLE, 0, GFX_BUBBLE_X, GFX_BUBBLE_Y, 256u, 256u, ART_NONE, 0)) {
+        box(GFX_BUBBLE_X + 2, GFX_BUBBLE_Y, GFX_BUBBLE_W - 4, GFX_BUBBLE_H, C_CREAM);
+        box(GFX_BUBBLE_X, GFX_BUBBLE_Y + 2, GFX_BUBBLE_W, GFX_BUBBLE_H - 4, C_CREAM);
+        disc(GFX_BUBBLE_X + 4, GFX_BUBBLE_Y + GFX_BUBBLE_H + 4, 4, C_CREAM);
+        disc(GFX_BUBBLE_X - 4, GFX_BUBBLE_Y + GFX_BUBBLE_H + 12, 2, C_CREAM);
+    }
     text_cat(t, FOODS[ui.food].taste);
     text_c(GFX_BUBBLE_X + GFX_BUBBLE_W / 2, GFX_BUBBLE_Y + 2, &FONT_XS, t, C_INK);
     text_c(GFX_BUBBLE_X + GFX_BUBBLE_W / 2, GFX_BUBBLE_Y + 13, &FONT_XS, MODE_NAME[FOODS[ui.food].mode], RGB(150, 40, 60));
@@ -476,6 +538,7 @@ static void bubble(void)
 
 static void bulb(int32_t x, int32_t y)
 {
+    if (art_draw(THM_UI_BULB, ui.anim / 6u, x + 8, y + 8, 256u, 256u, ART_NONE, 0)) return;
     disc(x + 8, y + 6, 7, (ui.anim / 6u & 1u) ? RGB(255, 236, 120) : RGB(255, 214, 80));
     box(x + 5, y + 12, 7, 4, RGB(150, 150, 160));
     text(x + 20, y - 2, &FONT_XS, "!", RGB(255, 236, 120));
@@ -486,6 +549,10 @@ static void gremlin(int32_t i)
     int32_t x = GFX_GREMLIN_ZONE_X + 20 + i * 52 + (int32_t)(4.0f * fm_sinf((float)(ui.anim + (uint32_t)i * 9u) * 0.4f));
     int32_t y = GFX_GREMLIN_ZONE_Y + 18 + (int32_t)(hash((uint32_t)(ui.anim / 2u + (uint32_t)i)) % 3u);
     int32_t k;
+    if (art_draw(THM_GREMLIN, ui.anim / 4u + (uint32_t)i, x, y, 256u, 256u, ART_NONE, 0)) {
+        if (!pet.musician) text_c(x, y - 22, &FONT_XS, NOTE_NAME[ui.gremlin_note[i]], RGB(200, 255, 120));
+        return;
+    }
     for (k = 0; k < 10; k++)                                        /* static: a fuzz of noise */
         box(x - 8 + (int32_t)(hash((uint32_t)(k + i * 17) + ui.anim) % 16u), y - 8 + (int32_t)(hash((uint32_t)(k * 3 + i) + ui.anim * 7u) % 16u), 2, 2, RGB(70, 70, 80));
     disc(x, y, 7, RGB(50, 50, 60));
@@ -513,12 +580,20 @@ static void diner_overlay(void)           /* the Corner Diner Booth slides up: c
 {
     int32_t y = GFX_DINER_Y + (int32_t)((1.0f - ui.diner) * (float)GFX_DINER_H), i;
     int32_t dy = y - GFX_DINER_Y;
+    if (art_draw(THM_DINER_COUNTER, 0, 0, y, 256u, 256u, ART_NONE, 0)) {
+        art_draw(THM_DINER_MUG, ui.anim / 8u, GFX_MUG_RES_X + 9, GFX_MUG_Y + 24 + dy, 256u, 256u, ART_NONE, 0);
+        art_draw(THM_DINER_MUG, ui.anim / 8u + 1u, GFX_MUG_VIS_X + 9, GFX_MUG_Y + 24 + dy, 256u, 256u, ART_NONE, 1);
+        art_draw(THM_DINER_PIE, 0, GFX_PIE_X, GFX_PIE_Y + dy + 12, 256u, 256u, ART_NONE, 0);
+        for (i = 0; i < 12; i++) disc(24 + i * 17, 232, 2, i < (int32_t)ui.fed_notes ? C_AMBER : RGB(100, 40, 40));
+        return;
+    }
     box(0, y, 240, GFX_DINER_H, RGB(150, 30, 36));
     box(0, y, 240, GFX_DINER_TOP_H, RGB(214, 220, 228));
     box(0, y + GFX_DINER_TOP_H, 240, 2, RGB(120, 126, 140));
     for (i = 0; i < 240; i += 24) box(i, y + 16, 12, 4, RGB(180, 50, 56));
     for (i = 0; i < 2; i++) {
         int32_t mx = i ? GFX_MUG_VIS_X : GFX_MUG_RES_X, my = GFX_MUG_Y + dy, k;
+        if (art_draw(THM_DINER_MUG, ui.anim / 8u + (uint32_t)i, mx + 9, my + 24, 256u, 256u, ART_NONE, i)) continue;
         box(mx, my + 4, 18, 20, C_CREAM);
         box(mx + 18, my + 9, 5, 9, C_CREAM);
         box(mx + 2, my + 6, 14, 4, RGB(90, 50, 30));
@@ -547,6 +622,7 @@ static void hurdles_ui(void)
     for (i = 0; i < (int32_t)HURDLES; i++) {                             /* each hurdle arrives at the pet on its beat */
         int32_t x = GFX_FOOT_X + (i * p - off) * 60 / p;
         if (x < -10 || x > 250) continue;
+        if (art_draw(THM_HURDLE, 0, x, 193, 256u, 256u, ART_NONE, 0)) continue;
         box(x - 10, 172, 3, 22, C_CREAM);
         box(x + 8, 172, 3, 22, C_CREAM);
         box(x - 10, 172, 21, 4, i < (int32_t)ui.hits + (int32_t)ui.misses && off > i * p ? RGB(110, 230, 140) : RGB(230, 70, 60));
@@ -620,6 +696,7 @@ static void draw(void)
     res.asleep = ui.mode == MODE_SLEEP;
     res.egg = ui.mode == MODE_HATCH;
     res.angry = ui.mode == MODE_TANTRUM;
+    res.stage = pet.stage;
     res.fx = ui.visitor ? GFX_DUO_RES_FOOT_X : GFX_FOOT_X;
     res.fy = GFX_FOOT_Y - (ui.mode == MODE_HURDLE ? (int32_t)(ui.jump * (24 - ui.jump)) / 4 : 0);
     if (ui.mode == MODE_TANTRUM) res.fx += (int32_t)(hash(ui.anim) % 7u) - 3;
@@ -633,6 +710,7 @@ static void draw(void)
     vis.asleep = 0;
     vis.egg = 0;
     vis.angry = 0;
+    vis.stage = STAGE_BABY;
     vis.fx = GFX_DUO_VIS_FOOT_X;
     vis.fy = GFX_DUO_VIS_FOOT_Y;
     vis.sx = 0.7f + (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.2f : 0.0f);
@@ -641,8 +719,12 @@ static void draw(void)
     for (strip = 0; strip < GFX_STRIP_COUNT; strip++) {
         sy = (int32_t)(strip * STRIP_H);
         cv_begin(240, STRIP_H, C_BLACK);
-        if (sy < GFX_HORIZON_Y) wall(room);
-        if (sy + STRIP_H > GFX_HORIZON_Y) { floor_base(room); floor_(room); }
+        if (sy < GFX_HORIZON_Y && !art_draw(ROOM_WALL[room], ui.anim / 24u, 0, 0, 256u, 256u, ART_NONE, 0)) wall(room);
+        if (sy + STRIP_H > GFX_HORIZON_Y && !art_draw(ROOM_FLOOR[room], ui.anim / 24u, 0, GFX_HORIZON_Y, 256u, 256u, ART_NONE, 0)) {
+            floor_base(room);
+            floor_(room);
+        }
+        art_draw(ROOM_PROP[room], 0, GFX_CORNER_L_X, GFX_HORIZON_Y - 1, 256u, 256u, ART_NONE, 0);
         if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);
         if (ui.visitor && ui.mode != MODE_HATCH) critter(&vis);
         critter(&res);
