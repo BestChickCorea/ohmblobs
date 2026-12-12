@@ -84,8 +84,8 @@ packs; the pet record (version 2) remembers the choice, and version 1 records st
 `MAJOR.MINOR.PATCH`, kept in one place: `APP_VERSION` in `app/app.h`. `CHANGELOG.md` says what each version
 changed and whether a saved pet carries over. To release: write the entry in `CHANGELOG.md` under `## [X.Y.Z]`,
 commit, then `tools/release.sh X.Y.Z`. It runs the tests, commits, tags `vX.Y.Z`, and builds the versioned files
-into `build/release/X.Y.Z/`: `Synthagotchi Emulator X.Y.Z.html`, `Synthagotchi Guide X.Y.Z.html`, the source zip,
-and (with the JieLi toolchain) `synthagotchi-X.Y.Z.fwsc` and `Synthagotchi Installer X.Y.Z.html`. On the FM-1 a
+into `build/release/X.Y.Z/`: the emulator, the guide, `synthagotchi-X.Y.Z-source.zip`, and (with the JieLi
+toolchain) `synthagotchi-X.Y.Z.fwsc` and the installer page; each page shows its version. On the FM-1 a
 release's identity is the `id_prefix` plus the version (FM-1_118 + 000600 for 0.6.0); `./build.sh` alone makes a
 development build of the same version (FM-1_11800). `git push origin vX.Y.Z` makes the signed release on GitHub.
 

@@ -6,7 +6,7 @@
 #   2. sets APP_VERSION in app/app.h (the one place the version lives) and the README's status line
 #   3. runs the tests (tests/run_tests.sh)
 #   4. commits "Release X.Y.Z" and tags it vX.Y.Z (annotated)
-#   5. builds the versioned files into build/release/X.Y.Z/: the emulator and guide (anywhere), and with the JieLi
+#   5. builds the release into build/release/X.Y.Z/: the emulator and guide (anywhere), the source zip, and with the JieLi
 #      toolchain the firmware package (SLUG-X.Y.Z.fwsc, identity id_prefix + XXYYZZ) and its installer page
 # Pushing the tag to GitHub (git push origin vX.Y.Z) makes the signed release there too (.github/workflows/release.yml).
 set -e
@@ -37,13 +37,10 @@ echo "release: tagged v$v"
 out="build/release/$v"
 mkdir -p "$out"
 OUT="$out" FW_VERSION="$v" tools/build_web.sh >/dev/null
-for f in "$out"/*.html; do                     # the files carry the version in their names
-    b=$(basename "$f" .html)
-    mv "$f" "$out/$b $v.html"
-done
 if ./build.sh --release "$v" >"$out/build.log" 2>&1; then
     cp "app/build/$slug-$v.fwsc" "$out/"
-    for f in build/site/*Installer.html; do cp "$f" "$out/$name Installer $v.html"; done
+    for f in build/site/*Installer.html; do cp "$f" "$out/"; done   # (the folder carries the version; the pages
+                                                                     # keep their names, which link to each other)
     echo "release: firmware $out/$slug-$v.fwsc and its installer page"
 else
     echo "release: no firmware build here (the JieLi toolchain: base/tools/setup_toolchain.sh); see $out/build.log"
