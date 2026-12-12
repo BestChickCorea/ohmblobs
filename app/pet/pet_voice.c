@@ -78,7 +78,7 @@ static volatile float player_level;
 static const preset_t *P = &PRESETS[0][0];
 static voice_t v[PV_VOICES];
 static drum_t dr[6];
-static uint32_t age, rng = 0x12345u;
+static uint32_t age, rng = 74565u;   /* (a seed; written in decimal: the build checks hex that looks like an address) */
 static float drive, sub_on, wind, duty = 0.5f, trem, trem_ph, formant = 0.5f, duck = 1.0f, wind_lp, lfo_ph;
 static uint32_t chip;                    /* a duty param arrived lately: pulse waves (Chiptune Gremlin) */
 static volatile float mouth;

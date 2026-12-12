@@ -34,7 +34,7 @@
  * ASSUMPTION: pet audio + UI both run on core 0. If the sequencer is ever
  * moved to core 1, replace with a real hardware memory barrier. */
 #if defined(__GNUC__) || defined(__clang__)
-#define PET_BARRIER()          __asm__ __volatile__("" ::: "memory")
+#define PET_BARRIER()          __asm__ volatile("" ::: "memory")
 #else
 #define PET_BARRIER()          do { } while (0)
 #endif
