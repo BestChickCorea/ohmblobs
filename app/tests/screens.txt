@@ -49,11 +49,15 @@ key 0 up
 wait 200
 shot screen-hurdles.png
 wait 9000
+press SEL
 turn K1 30
+release SEL
 wait 21000
 shot screen-tantrum.png
 wait 31000
+press SEL
 turn K1 -30
+release SEL
 turn SELECT 1
 # Sandbox mode (SEL + SAVE: the settings; SELECT turns it on): the previews and SEL + PLAY
 press SEL
@@ -64,15 +68,43 @@ turn SELECT 1
 tap HOME
 wait 100
 expect sandbox 1
-turn K4 1
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn PRESET 4
+turn SELECT 1
+tap HOME
+wait 100
 wait 2500
 shot screen-jazz.png
-turn K4 -1
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn PRESET 4
+turn SELECT -1
+tap HOME
+wait 100
 turn SELECT 1
-turn K3 25
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn PRESET 3
+turn SELECT 15
+tap HOME
+wait 100
 wait 2500
 shot screen-overlord.png
-turn K3 -25
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn PRESET 3
+turn SELECT -15
+tap HOME
+wait 100
 turn SELECT -2
 tap SAVE
 wait 2500

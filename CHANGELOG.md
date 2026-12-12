@@ -16,6 +16,19 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-12
+
+- The knobs: alone, how things look; with SEL, how they sound. KNOB 1 its colour (SEL: mutation), KNOB 2 the sweep
+  (SEL: its talking voice), KNOB 3 the weather outside: clear, fog, rain, snow (SEL: a visiting friend's voice),
+  KNOB 4 a friend's colour (SEL: the echo), ALGORITHM the tempo (SEL: your instrument's tone). Each friend keeps its
+  own voice and colour. Settings made with the knobs are saved 3 s after the last turn.
+- Sandbox mode's previews (the Sickness, the adults) moved into the settings screen.
+- The Sketchbook drawing is the default (pets from before 0.8.0 switch to it once; SEL + SELECT switches back).
+- It breaks into song every 45 s to 2 1/2 minutes, and often right after something good: a tasty meal, an award, a
+  bird's call echoed, a friend arriving, the morning, the rain.
+- The lights flicker gently: a bare bulb on its cord stutters and sparks, the lamp dims; no more flashing stripes.
+- Saved pets and records carry over (record versions: the pet 4, the records gain the friends' voices and colours).
+
 ## [0.7.0] - 2026-12-12
 
 First changes after running on an FM-1.

@@ -131,10 +131,12 @@ static void window_view(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t fx)
     box(x, y + h / 2 - 1, w, 2, RGB(84, 46, 24));
 }
 
-static void lamp(int32_t x, int32_t y)       /* the warm amber table lamp, 32 x 32 corner prop */
+static int lights_dip(void);
+static void lamp(int32_t x, int32_t y)       /* the warm amber table lamp, 32 x 32 corner prop (dims when the lights dip) */
 {
     int32_t i;
-    for (i = 0; i < 14; i++) span(x + 10 - i / 2, x + 22 + i / 2, y + i, mix(C_AMBER, RGB(255, 220, 150), (uint32_t)(i * 12)));
+    for (i = 0; i < 14; i++) span(x + 10 - i / 2, x + 22 + i / 2, y + i,
+                                  lights_dip() ? RGB(110, 80, 50) : mix(C_AMBER, RGB(255, 220, 150), (uint32_t)(i * 12)));
     box(x + 15, y + 14, 2, 12, RGB(60, 40, 30));
     box(x + 8, y + 26, 16, 6, RGB(70, 44, 30));
 }
@@ -286,6 +288,8 @@ static void floor_base(uint32_t room)       /* the light tiles under the dark on
 }
 
 /* ------------------------------------------------------------------ the creature --- */
+static const uint16_t LOOKS[6] = {0, RGB(120, 190, 110), RGB(250, 130, 120), RGB(240, 210, 110), RGB(110, 130, 180),
+                                  RGB(150, 90, 150)};   /* (KNOB 1, KNOB 4): its own, moss, coral, butter, slate, plum */
 static const uint16_t FUR[ENGINE_COUNT][PV_PRESETS] = {
     {RGB(176, 140, 230), RGB(150, 120, 220), RGB(200, 170, 240), RGB(140, 150, 190)},   /* Algor: lilac */
     {RGB(238, 150, 70), RGB(230, 110, 60), RGB(214, 160, 90), RGB(240, 186, 120)},      /* Bellows: amber */
@@ -300,6 +304,7 @@ typedef struct {
     float mouth;
     int asleep, egg, angry;
     uint32_t stage;
+    uint16_t look;                                                  /* its colour (KNOB 1/4), 0: its own */
 } critter_t;
 
 static void fur_body(const critter_t *c, int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t base)
@@ -349,7 +354,7 @@ static void props(const critter_t *c, int32_t cx, int32_t top, int32_t ex, int32
         break;
     case GENRE_CLUB_DJ:                                             /* crooked headphones, neon visor */
         ellipse(cx, top + 6, rx + 4, 18, RGB(30, 30, 36));
-        ellipse(cx, top + 9, rx - 2, 15, mix(FUR[c->species][c->preset], C_INK, 20));
+        ellipse(cx, top + 9, rx - 2, 15, mix(c->look ? c->look : FUR[c->species][c->preset], C_INK, 20));
         box(cx - rx - 8, top + 22, 12, 22, RGB(30, 30, 36));
         box(cx + rx - 4, top + 20, 12, 22, RGB(30, 30, 36));
         box(cx - ex - 12, ey - 6, 2 * ex + 24, 9, RGB(20, 20, 30));
@@ -394,7 +399,7 @@ static void critter(const critter_t *c)
     float s = c->sx;
     int32_t rx = (int32_t)(44.0f * c->sx), ry = (int32_t)(46.0f * c->sy);
     int32_t cx = c->fx, cy = c->fy - ry, top = cy - ry;
-    uint16_t base = FUR[c->species % ENGINE_COUNT][c->preset % PV_PRESETS];
+    uint16_t base = c->look ? c->look : FUR[c->species % ENGINE_COUNT][c->preset % PV_PRESETS];
     int32_t ex = (int32_t)(16.0f * s), ey = top + (int32_t)(4.0f * c->sy), er = (int32_t)(11.0f * s);
     int32_t mh = (int32_t)((float)GFX_MOUTH_H_MIN * s + c->mouth * (float)(GFX_MOUTH_H_MAX - GFX_MOUTH_H_MIN) * s * 0.8f);
     int32_t my = cy - (int32_t)(10.0f * c->sy), mw = (int32_t)(15.0f * s * (0.75f + 0.25f * c->mouth));
@@ -677,6 +682,7 @@ static void bounce_ui(void)
         else disc(14 + i * 14, 30, 4, r == 2u ? RGB(110, 230, 140) : r == 1u ? RGB(220, 70, 60) : RGB(80, 60, 50));
     }
     if (ui.phase == 4u) text_c(204, 60, &FONT_M, "?", C_AMBER);
+    if (ui.phase == 5u) box(172, 58, 64, 20, mix(C_INK, RGB(0, 0, 0), 120));   /* (readable on any wall) */
     if (ui.phase == 5u)
         text_c(204, 60, &FONT_B, ui.result == 3 ? "GOLD!" : ui.result == 2 ? "SILVER!" : ui.result > 0 ? "YES!" : "NOPE",
                ui.result == 3 ? RGB(255, 210, 60) : ui.result == 2 ? RGB(200, 210, 225) : ui.result > 0 ? RGB(110, 230, 140) : RGB(240, 90, 70));
@@ -805,6 +811,48 @@ static void view_rect(int32_t *x, int32_t *y, int32_t *w, int32_t *h)   /* where
     default: *x = 0; *y = 24; *w = 240; *h = GFX_HORIZON_Y - 24; break;   /* outdoors: the sky */
     }
 }
+static void weather_draw(void)            /* outside, by KNOB 3: fog, rain or snow in the window (or the sky) */
+{
+    int32_t x, y, w, h, i;
+    if (!pet.weather || ui.ev == EVT_RAIN) return;
+    view_rect(&x, &y, &w, &h);
+    if (pet.weather == 1u) {                                        /* fog: soft bands drifting */
+        for (i = 0; i < 5; i++) {
+            int32_t yy = y + h / 3 + i * (h / 8) + (int32_t)(3.0f * fm_sinf((float)(ui.anim + (uint32_t)i * 40u) * 0.02f));
+            span(x, x + w, yy, mix(C_FOG, C_CREAM, 80));
+            span(x, x + w, yy + 1, C_FOG);
+        }
+    } else if (pet.weather == 2u) {                                 /* rain */
+        for (i = 0; i < (w > 100 ? 30 : 10); i++)
+            box(x + (int32_t)(hash((uint32_t)i * 31u) % (uint32_t)w), y + (int32_t)((ui.anim * 4u + hash((uint32_t)i)) % (uint32_t)(h - 6)), 1, 6,
+                RGB(160, 180, 210));
+    } else {                                                        /* snow: flakes drifting down, swaying */
+        for (i = 0; i < (w > 100 ? 40 : 14); i++) {
+            int32_t fx = x + (int32_t)(hash((uint32_t)i * 17u) % (uint32_t)w) + (int32_t)(3.0f * fm_sinf((float)(ui.anim + (uint32_t)i * 9u) * 0.05f));
+            int32_t fy = y + (int32_t)((ui.anim + hash((uint32_t)i)) % (uint32_t)(h - 2));
+            if (fx > x && fx < x + w - 2) box(fx, fy, 2, 2, C_CREAM);
+        }
+    }
+}
+static int lights_dip(void)               /* the flicker's three short dips, then steady */
+{
+    uint32_t t = ui.now - ui.ev_t0;
+    return ui.ev == EVT_FLICKER && ((t > 200u && t < 320u) || (t > 700u && t < 760u) || (t > 1300u && t < 1500u));
+}
+static void bulb_flicker(void)            /* the lights flicker: a bare bulb on its cord, stuttering, a spark or two */
+{
+    uint32_t t = ui.now - ui.ev_t0;
+    int on = !lights_dip();
+    int32_t bx = 104, by = 34 + (int32_t)(2.0f * fm_sinf((float)t * 0.01f));
+    box(bx, 0, 1, by - 6, C_INK);                                   /* the cord, swaying a little */
+    box(bx - 3, by - 7, 7, 4, RGB(110, 100, 90));
+    disc(bx, by, 6, on ? RGB(255, 236, 150) : RGB(90, 84, 70));
+    if (on) disc(bx - 2, by - 2, 2, RGB(255, 255, 230));
+    if (!on && (t / 40u) & 1u) {                                    /* a spark */
+        box(bx + 7, by - 3, 3, 1, C_AMBER);
+        box(bx + 9, by - 5, 1, 3, C_AMBER);
+    }
+}
 static void event_draw(void)
 {
     int32_t x, y, w, h, i;
@@ -867,6 +915,7 @@ static void event_draw(void)
     case EVT_HICCUPS:
         if (t % 1700u < 500u && t > 800u) text(GFX_FOOT_X + 30, 100, &FONT_B, "HIC!", C_CREAM);
         break;
+    case EVT_FLICKER: bulb_flicker(); break;
     default: break;
     }
 }
@@ -1004,24 +1053,28 @@ static void trophy_room(void)
 
 static void settings_screen(void)
 {
-    static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME"};
-    static const char *const ABOUT[SET_COUNT] = {"KNOBS 3 + 4: PREVIEW SICKNESS, ADULTS", "HOW LONG A PET-HOUR LASTS",
-                                                 "HOW IT'S DRAWN (THEME PACKS)"};
-    static const char *const ABOUT2[SET_COUNT] = {"SEL + PLAY: EVENTS. AWARDS PAUSED", "TEEN AT 16 HOURS, ADULT AT 40",
-                                                  "ALSO SEL + SELECT, ANY TIME"};
-    uint32_t i;
-    const char *val;
+    static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME", "PREVIEW: SICKNESS",
+                                                 "PREVIEW: ADULT"};
+    static const char *const ABOUT[SET_COUNT] = {"ON: THE PREVIEWS BELOW, AND SEL + PLAY", "HOW LONG A PET-HOUR LASTS",
+                                                 "HOW IT'S DRAWN (THEME PACKS)", "TRY ITS METAL STAGES", "HEAR AN ADULT'S MUSIC"};
+    static const char *const ABOUT2[SET_COUNT] = {"MAKES THINGS HAPPEN. AWARDS WAIT", "TEEN AT 16 HOURS, ADULT AT 40",
+                                                  "ALSO SEL + SELECT, ANY TIME", "(IT STAYS WHERE YOU LEAVE IT)",
+                                                  "(BACK TO ITS OWN WHEN SANDBOX IS OFF)"};
+    uint32_t i, n = set_count();
     char t[28];
     trophy_room_bg();
     text_c(120, 1, &FONT_B, "SETTINGS", C_AMBER);
-    for (i = 0; i < SET_COUNT; i++) {
-        int32_t y = 48 + (int32_t)i * 36;
+    for (i = 0; i < n; i++) {
+        int32_t y = 44 + (int32_t)i * 24;
         int sel = i == ui.cursor % SET_COUNT;
-        val = i == SET_SANDBOX ? (rec.sandbox ? "ON" : "OFF") : i == SET_PACE ? PACE_NAME[rec.pace % 3u] : art_name(pet.theme);
-        if (sel) box(4, y - 4, 232, 32, RGB(60, 40, 30));
+        if (i == SET_SANDBOX) text_set(t, rec.sandbox ? "ON" : "OFF");
+        else if (i == SET_PACE) text_set(t, rec.pace == 0u ? "QUICK" : rec.pace == 1u ? "RELAXED" : "REAL TIME");
+        else if (i == SET_THEME) text_set(t, art_name(pet.theme));
+        else if (i == SET_SICK) { int_text(pet.sickness, t); text_cat(t, "%"); }
+        else text_set(t, pet.stage == STAGE_ADULT ? PERSONA[pet.persona] : PERSONA[ui.persona_preview]);
+        if (sel) box(4, y - 3, 232, 20, RGB(60, 40, 30));
         text(12, y, &FONT_XS, LABEL[i], sel ? C_AMBER : C_CREAM);
-        text_set(t, val);
-        text(12, y + 13, &FONT_XS, t, i == SET_SANDBOX && rec.sandbox ? C_NEON_P : C_NEON_B);
+        text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, i == SET_SANDBOX && rec.sandbox ? C_NEON_P : C_NEON_B);
     }
     box(0, 168, 240, 72, mix(C_INK, RGB(0, 0, 0), 120));
     text_c(120, 172, &FONT_XS, ABOUT[ui.cursor % SET_COUNT], C_CREAM);
@@ -1047,6 +1100,7 @@ static void draw(void)
     res.egg = ui.mode == MODE_HATCH;
     res.angry = ui.mode == MODE_TANTRUM;
     res.stage = pet.stage;
+    res.look = ui.mode == MODE_HATCH ? 0u : LOOKS[pet.fur_look % 6u];
     res.fx = ui.visitor ? GFX_DUO_RES_FOOT_X : GFX_FOOT_X;
     res.fy = GFX_FOOT_Y - (ui.mode == MODE_HURDLE ? (int32_t)(ui.jump * (24 - ui.jump)) / 4 : 0);
     if (ui.mode == MODE_TANTRUM) res.fx += (int32_t)(hash(ui.anim) % 7u) - 3;
@@ -1061,6 +1115,7 @@ static void draw(void)
     vis.egg = 0;
     vis.angry = 0;
     vis.stage = STAGE_BABY;
+    vis.look = ui.visitor ? LOOKS[rec.friend_look[(ui.visitor - 1u) & 3u] % 6u] : 0u;
     vis.fx = GFX_DUO_VIS_FOOT_X;
     vis.fy = GFX_DUO_VIS_FOOT_Y;
     vis.sx = 0.7f + (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.2f : 0.0f);
@@ -1083,6 +1138,7 @@ static void draw(void)
             floor_(room);
         }
         art_draw(ROOM_PROP[room], 0, GFX_CORNER_L_X, GFX_HORIZON_Y - 1, 256u, 256u, ART_NONE, 0);
+        if (ui.mode != MODE_HATCH) weather_draw();
         if (ui.ev && ui.mode == MODE_HOME) event_draw();
         if (ui.visitor && ui.mode != MODE_HATCH) critter(&vis);
         if (ui.mode != MODE_HATCH && ui.diner < 0.5f && rec.inst != PV_SRC_ITS_VOICE) speaker();
@@ -1109,10 +1165,7 @@ static void draw(void)
             box(2, 22, 50, 13, RGB(60, 20, 50));
             text(5, 21, &FONT_XS, "SANDBOX", C_NEON_P);
         }
-        if (ui.flicker && (ui.anim / 2u) % 3u) {    /* the lights flicker: the room goes dim */
-            int32_t yy;
-            for (yy = sy; yy < sy + STRIP_H; yy += 2) span(0, 240, yy, RGB(10, 8, 12));
-        }
+
         cv_blit(0, (uint32_t)sy);
     }
 }

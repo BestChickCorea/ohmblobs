@@ -60,7 +60,7 @@ int main(void)
         for (unsigned who = 0; who < 2; who++) {
             float l[128], r[128], peak = 0, mo = 0, vm = 0;
             int blocks = 0;
-            pv_talk(who, sp, 4, who ? PV_SAY_STATEMENT : PV_SAY_QUESTION);
+            pv_talk(who, sp, 4, who ? PV_SAY_STATEMENT : PV_SAY_QUESTION, who ? -4 : 3);
             while (pv_talking(who) && blocks < 2000) {
                 pv_render(l, r, 128);
                 for (int i = 0; i < 128; i++) if (isnan(l[i]) || fabsf(l[i]) > peak) peak = isnan(l[i]) ? 99 : fabsf(l[i]);

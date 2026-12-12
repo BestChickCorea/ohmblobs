@@ -4,12 +4,28 @@ wait 900
 tap PLAY
 wait 2400
 expect sandbox 0
-# outside Sandbox mode: K3 the echo, K4 your tone; the pet's sickness and age are its own
-turn K3 4
+# the knobs alone: how things look (its colour, the weather, a friend's colour); SEL + a knob: sound
+turn K1 2
+wait 100
+expect look 2
+turn K3 3
+wait 100
+expect weather 3
+shot snow.png
+press SEL
+turn K2 3
+release SEL
+wait 100
+expect voice 3
+press SEL
+turn K4 4
+release SEL
 wait 100
 expect echo >57
 expect sickness 0
-turn K4 -4
+press SEL
+turn ALGO -4
+release SEL
 wait 100
 expect tone <64
 # SEL + PLAY makes nothing happen outside Sandbox mode
@@ -39,15 +55,32 @@ shot settings-sandbox.png
 tap HOME
 wait 100
 expect mode 1
-turn K3 5
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn PRESET 3
+turn SELECT 1
 wait 100
 expect sickness >0
+shot settings-previews.png
+tap HOME
+wait 100
 # a friend over: they talk (and only then sing, now and then)
 tap ARP
-wait 1900
+wait 300
+turn K4 1
+press SEL
+turn K3 -4
+release SEL
+wait 100
+expect friend_look 1
+expect friend_voice -4
+wait 1500
 shot talk.png
 wait 30000
 expect chats >3
+expect songs >0
 # the settings are kept
 reboot
 wait 900

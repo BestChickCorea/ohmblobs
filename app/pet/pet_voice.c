@@ -268,16 +268,17 @@ static void talk_syllable(talker_t *k)   /* the next syllable: its vowel, its le
     k->t = 0.0f;
 }
 
-void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour)
+void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour, int32_t semis)
 {
+    float up = fm_exp2f((float)semis * (1.0f / 12.0f));   /* higher or lower: the pitch, and half as much the vowels */
     talker_t *k = &talk[who & 1u];
     uint32_t i;
     k->species = (uint8_t)(species % ENGINE_COUNT);
     k->nsyl = (uint8_t)(syllables < 1u ? 1u : syllables > 8u ? 8u : syllables);
     k->syl = 0;
     k->contour = (uint8_t)contour;
-    k->f0 = TALK_PITCH[k->species] * (who ? 0.92f : 1.0f);
-    k->shift = TALK_SHIFT[k->species];
+    k->f0 = TALK_PITCH[k->species] * (who ? 0.92f : 1.0f) * up;
+    k->shift = TALK_SHIFT[k->species] * (1.0f + (up - 1.0f) * 0.5f);
     k->seed = rng ^ (0x9E37u * (who + 1u)) ^ (syllables << 8);
     if (!k->seed) k->seed = 1u;
     if (!k->on) for (i = 0; i < 3u; i++) { k->lp[i] = k->bp[i] = 0.0f; k->fc[i] = VOWELS[0][i] * k->shift; }

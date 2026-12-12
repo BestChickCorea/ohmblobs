@@ -33,7 +33,7 @@ void pv_rain(uint32_t level);                        /* 0..127: rain on the roof
 /* talk: a formant voice says a little phrase of nonsense syllables. who: 0 the pet, 1 its friend; species picks the
  * voice (pitch, vowel size, consonants); contour: PV_SAY_* */
 enum { PV_SAY_STATEMENT, PV_SAY_QUESTION, PV_SAY_EXCITED, PV_SAY_GRUMBLE };
-void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour);
+void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour, int32_t semis);   /* semis: its voice, -6..+6 */
 void pv_echo(uint32_t level);                        /* 0..127: the misty echo's amount (K3) */
 void pv_player_tone(uint32_t level);                 /* 0..127: your instrument, darker .. brighter (K4) */
 void pv_render(float *l, float *r, uint32_t n);      /* writes n frames, about -1..1 */

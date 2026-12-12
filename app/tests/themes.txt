@@ -1,12 +1,7 @@
-# Theme packs: the placeholders, then the Sketchbook demo pack (themes/sketchbook), switched with SEL + SELECT
+# Theme packs: the Sketchbook demo pack (themes/sketchbook) by default, then the placeholders (SEL + SELECT)
 #   app/build/host/synthagotchi_host app/tests/themes.txt OUTDIR
 wait 900
 expect themes 2
-expect theme 0
-press SEL
-turn SELECT 1
-release SEL
-wait 600
 expect theme 1
 shot theme-hatch.png
 turn SELECT 1
@@ -30,3 +25,11 @@ tap ENV
 reboot
 wait 900
 expect theme 1
+press SEL
+turn SELECT 1
+release SEL
+wait 3500
+expect theme 0
+reboot
+wait 900
+expect theme 0

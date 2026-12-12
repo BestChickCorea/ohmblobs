@@ -63,7 +63,9 @@ key 18 up
 wait 100
 expect mode 1
 # Tempo Tantrum: mutation at 100 %, then a steady beat grounds it
+press SEL
 turn K1 30
+release SEL
 wait 31000
 expect mode 6
 shot tantrum.png
