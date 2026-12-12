@@ -8,15 +8,55 @@ start with a single eye and grow from there.
 ## The quick version
 
 1. Copy a template from `themes/_templates/`. Each one is the largest size the
-   sprite may be, and the magenta cross marks the pivot: the pixel that sits on
-   the anchor point in the scene.
-2. Draw on the copy. Erase the box and the cross. Save it into your pack folder,
-   for example `themes/mypack/eye.png`.
+   sprite may be, with coloured **marker dots** already in place (see below).
+2. Draw on the copy. Move the dots to where they belong on your drawing, or
+   leave them where they are. Save it into your pack folder, for example
+   `themes/mypack/body.png`. You don't need to erase the dots; the packer
+   removes them.
 3. Run `python3 tools/theme_pack.py --report` to see what the pack covers and
    how much room it takes.
 4. Build (`./build.sh`) and open the emulator. On the hatching screen, or at any
    time, hold **SEL** and turn **SELECT** to switch themes. The pet remembers
    its theme.
+
+## Marker dots: telling the game where things go
+
+You don't type any numbers. You put small dots of special colours on the
+drawing, and the packer finds each one, remembers the spot, and paints over the
+dot with the colours around it. Nothing of the dot is left on screen.
+
+| Dot | Colour | Means |
+|---|---|---|
+| Pivot | magenta `#FF00FF` | the pixel that sits on the spot in the scene; for a body, the middle of the ground under its feet |
+| Eyes | cyan `#00FFFF` | one dot on each eye (or one dot between them to keep the usual spacing) |
+| Mouth | green `#00FF00` | the middle of the top lip |
+| Head | yellow `#FFFF00` | the top of the head, where a hat sits |
+| Chin | blue `#0000FF` | under the bottom lip, where a bow tie or soul patch goes |
+| Hand | orange `#FF8000` | where a held prop (a mic, a handheld) goes |
+| Back | purple `#8000FF` | the middle of the back, where wings, headphones or a cape hang |
+
+The dots on a **body** decide where the eyes, mouth and every persona prop go.
+A tall, lanky body puts its eye dots high and close together, a short round
+one puts them low and wide, and the same pair of glasses lands on each face.
+Each prop has its own pivot dot: on glasses, put it on the bridge of the nose;
+on a hat, put it at the middle of the brim. Where a body dot meets a prop's
+pivot dot, the two are joined.
+
+In an animation strip, give each frame its own dots, so the face rides along
+when the body breathes or sways. A frame without a dot uses the first frame's.
+A drawing with no dots at all is placed where the placeholder pet's parts go.
+
+Tips:
+
+- Draw the dots with a **hard pencil or pixel brush**, about 2–3 px, with no
+  soft edges, as the last layer. Soft edges make in-between colours that
+  aren't read.
+- The swatches are in `themes/_templates/`: `markers.swatches` (Procreate),
+  `markers.aco` (Photoshop), `markers.gpl` (Krita, GIMP, Aseprite), and
+  `markers.png` to pick from by eye.
+- Avoid these exact colours in the art itself. Anything a few shades away is
+  fine.
+- `tools/theme_pack.py --report` lists which dots it found on each drawing.
 
 ## File names
 
@@ -25,7 +65,7 @@ start with a single eye and grow from there.
 | `ID.png` | one frame |
 | `ID@N.png` | N frames side by side, all the same width |
 | `s2.body.adult.png` | species-specific (s0..s3), tried before `body.png` |
-| `theme.json` | optional: `{"name": "My Pack", "order": 2, "draw_scale": 1, "pivots": {"body": [52, 101]}}` |
+| `theme.json` | optional: `{"name": "My Pack", "order": 2, "draw_scale": 1}` (a `"pivots"` entry here overrides a pivot dot, for anyone who would rather type numbers) |
 
 `themes/catalog.json` lists every sprite ID with its largest size, its
 anchor, its pivot, whether it is tinted, what it falls back to, and how many
@@ -37,8 +77,8 @@ firmware. Add a new ID there first, then hook it up in `pet_draw.h` with
 
 Draw at 2×, 3× or 4× the screen size and set `"draw_scale"` in `theme.json`.
 The packer shrinks the art to the screen's pixels, so a scanned pencil drawing
-or a 4× canvas works. Each frame's size must divide evenly by the scale. Pivots
-in `theme.json` are given in screen pixels, after the shrink.
+or a 4× canvas works. Each frame's size must divide evenly by the scale. The
+dots are read before the shrink, so draw them at the big size too.
 
 ## Colour
 
@@ -86,4 +126,7 @@ computed from the sound.
 ## Making the Sketchbook demo again
 
 `python3 tools/make_sketch_theme.py` redraws `themes/sketchbook/` with code.
+It includes a round body and a tall, thin one for the second species, each
+with its own dots, plus the Jazz Cat's shades and beret. Turn KNOB 4 to preview
+the Jazz Cat and watch the props land on either face.
 It exists only to prove that the pipeline works. Your own drawings replace it.

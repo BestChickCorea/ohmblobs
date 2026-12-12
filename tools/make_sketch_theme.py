@@ -34,6 +34,16 @@ def blob(cx, cy, rx, ry, n=64, shag=0.0, seed=0):
     return pts
 
 
+# the marker dots (tools/theme_pack.py MARKERS): drawn last, on top; the packer reads and paints them over
+DOT = {"pivot": (255, 0, 255), "eyes": (0, 255, 255), "mouth": (0, 255, 0), "head": (255, 255, 0),
+       "chin": (0, 0, 255), "hand": (255, 128, 0), "back": (128, 0, 255)}
+
+
+def dots(d, ox, marks):
+    for m, x, y in marks:
+        d.rectangle([ox + x - 1, y - 1, ox + x + 1, y + 1], fill=DOT[m] + (255,))
+
+
 def body_frames():
     """grey shaggy fur, no face: grey takes the pet's colour"""
     w, h, frames = 104, 104, 3
@@ -56,7 +66,49 @@ def body_frames():
             d.line([(x, y), (x + R.uniform(-4, 4), y - R.uniform(5, 10))], fill=(70, 70, 70, 255), width=2)
         wobble_line(d, shape, fill=(60, 60, 60, 255), width=2, jit=0.6)
         d.line([(ox + 30, 101), (ox + 74, 101)], fill=(90, 90, 90, 255), width=2)
+        b = int(round(cy - 56))                               # the face rides the breathing
+        dots(d, ox, [("pivot", 52, 101), ("eyes", 36, 16 + b), ("eyes", 68, 16 + b), ("mouth", 52, 46 + b),
+                     ("head", 52, 8 + b), ("chin", 52, 60 + b), ("hand", 8, 64), ("back", 52, 50)])
     im.save(OUT / f"body@{frames}.png")
+
+
+def lanky_body():
+    """the second species' body, tall and thin: its own dots put its face (and any glasses) higher and narrower"""
+    w, h, frames = 64, 128, 3
+    im = Image.new("RGBA", (w * frames, h), (0, 0, 0, 0))
+    for f in range(frames):
+        d = ImageDraw.Draw(im)
+        ox, sway = f * w, (f - 1) * 1.5
+        cx, cy, rx, ry = ox + 32 + sway, 66 - f % 2, 22, 58
+        shape = blob(cx, cy, rx, ry, 72, 0.07, seed=5)
+        d.polygon(shape, fill=(196, 196, 196, 255))
+        for k in range(90):
+            y = R.uniform(cy - ry * 0.8, cy + ry * 0.9)
+            x = cx + R.uniform(-0.1, 0.8) * rx
+            d.line([(x, y), (x + 1, y + 5)], fill=(140, 140, 140, 255))
+        wobble_line(d, shape, fill=(60, 60, 60, 255), width=2, jit=0.6)
+        d.line([(ox + 18, 125), (ox + 46, 125)], fill=(90, 90, 90, 255), width=2)
+        b, sx = -(f % 2), int(round(sway))
+        dots(d, ox, [("pivot", 32, 125), ("eyes", 23 + sx, 22 + b), ("eyes", 41 + sx, 22 + b), ("mouth", 32 + sx, 46 + b),
+                     ("head", 32 + sx, 12 + b), ("chin", 32 + sx, 58 + b), ("hand", 6, 76), ("back", 32, 62)])
+    im.save(OUT / f"s1.body@{frames}.png")
+
+
+def jazz_props():
+    """the Jazz Cat's shades and beret: one drawing each, worn wherever a body's dots say"""
+    im = Image.new("RGBA", (52, 16), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for x in (12, 39):
+        d.ellipse([x - 10, 2, x + 10, 14], fill=(30, 26, 34, 255), outline=INK)
+        d.line([(x - 5, 5), (x - 1, 4)], fill=(150, 150, 170, 255))
+    d.line([(21, 7), (30, 7)], fill=INK, width=2)
+    im.save(OUT / "p1.eyes.png")
+    im = Image.new("RGBA", (48, 22), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([2, 6, 44, 21], fill=(150, 40, 50, 255))
+    wobble_line(d, blob(23, 13, 21, 7, 40), fill=INK, width=1, jit=0.4)
+    d.line([(23, 6), (24, 1)], fill=INK, width=2)
+    im.save(OUT / "p1.head.png")
 
 
 def eyes():
@@ -190,6 +242,8 @@ def main():
     for f in OUT.glob("*.png"):
         f.unlink()
     body_frames()
+    lanky_body()
+    jazz_props()
     eyes()
     mouth()
     egg()
@@ -200,8 +254,8 @@ def main():
     (OUT / "theme.json").write_text(json.dumps({
         "name": "Sketchbook",
         "order": 1,
-        "about": "A stand-in for hand-drawn art (tools/make_sketch_theme.py): it shows the pipeline. Replace any file with a drawing of the same name.",
-        "pivots": {"body": [52, 101]}}, indent=2) + "\n")
+        "about": "A stand-in for hand-drawn art (tools/make_sketch_theme.py): it shows the pipeline. Replace any file with a drawing of the same name."},
+        indent=2) + "\n")
     print(f"sketchbook: {len(list(OUT.glob('*.png')))} sprites in {OUT}")
 
 

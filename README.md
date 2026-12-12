@@ -34,14 +34,14 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 | `app/app.c`, `app.h` | The app on fm1-base: the pet's life (stats, hatching, evolution), the activities (Modal Cooking, the Corner Diner Booth, Contour Bounce, Rhythm Hurdles, Tempo Tantrum, Lullaby & Dim, static gremlins), input, lights, saving, backup over USB, and the bridge from the sequencer to the voice in `app_render` |
 | `app/pet_draw.h` | The screen: eight town rooms, the creature (shaggy body, singing-O mouth, googly eyes, persona props, Sickness stages), HUD, bubble, captions. Drawn on fm1-base's canvas in six 240 × 40 strips |
 | `app/pet_art.h` | The theme-pack runtime: finds a sprite by id in the resource region, draws it (RLE, palette, the fur tint) into a strip; `pet_draw.h` asks it first for every part and draws the placeholder when the pack has none |
-| `themes/` | The theme packs: `catalog.json` (every sprite: size, anchor, pivot, tint, frames), `_templates/` (a blank per sprite), `sketchbook/` (the demo), `README.md` (**the guide for whoever draws them**). `tools/theme_pack.py` packs them at build time; `tools/make_sketch_theme.py` makes the demo |
+| `themes/` | The theme packs: `catalog.json` (every sprite: size, anchor, pivot, tint, frames), `_templates/` (a blank per sprite with its marker dots, and the dot colours as swatches for drawing apps), `sketchbook/` (the demo), `README.md` (**the guide for whoever draws them**). `tools/theme_pack.py` packs them at build time; `tools/make_sketch_theme.py` makes the demo |
 | `app/pet/pet_seq.*` | The genre-morphing Turing Machine and Euclidean sequencer: integer-only, no allocation, ISR-safe (seqlock control) |
 | `app/pet/pet_music.*` | Scales, modes, the 27-key LED masks |
 | `app/pet/pet_voice.*` | The voice: Algor (FM), Bellows (VA), Spline (wavetable), Thump (drums), each with four Preset DNA; a drum kit; drive, tremolo, sidechain, wind, echo |
 | `app/pet/pet_gfx.h` | The 240 × 240 coordinate map and the paper-doll anchors |
 | `app/pet/pet_types.h`, `pet_config.h` | Shared enums and budgets |
 | `app/fm1.toml` | Build settings. **`id_prefix` is a placeholder**: pick your own before a release |
-| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`; `screens` makes the guide's pictures |
+| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult), `themes`, `markers`; `screens` makes the guide's pictures |
 | `web/emulator.html`, `tools/make_emulator.py` | The emulator page (Subtract 101's) and its one-file maker |
 | `docs/guide.html`, `tools/make_guide.py` | The guide (Subtract 101's layout) and its one-file maker |
 | `build.sh`, `tools/make_installer.py` | The firmware package and the installer page with it inside (needs the JieLi toolchain: GitHub builds it) |

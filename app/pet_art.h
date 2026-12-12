@@ -7,7 +7,10 @@
  *   art_select(i)              the pack drawn from
  *   art_has(id)                1: the pack has this sprite
  *   art_draw(id, ...)          draws it, 1; or 0 when the pack hasn't it, and the caller draws its placeholder
- *   art_chain(ids, n, ...)     the first of ids the pack has (a species' own, then the shared one)
+ *   art_chain(ids, n, ...)     the first of ids the pack has (a species' own, then the shared one): its id, or 0
+ *   art_pick(ids, n)           ... which one that would be, without drawing
+ *   art_point(id, frame, which, ...)   where the drawing's marker dot `which` lands on the screen (ART_P_*: its eyes,
+ *                              mouth, head, chin, hand, back), drawn as art_draw would: 1, or 0 when it has no dot
  */
 #include "theme_ids.h"
 
@@ -19,9 +22,12 @@ typedef struct {
     uint8_t frames, flags;
     uint16_t npal;
     int16_t px, py;
-    uint32_t pal, rows, mask;
+    uint32_t pal, rows, mask, pts;
 } thm_sprite_t;
-PET_STATIC_ASSERT(sizeof(thm_sprite_t) == 28, thm_sprite_is_28_bytes);
+PET_STATIC_ASSERT(sizeof(thm_sprite_t) == 32, thm_sprite_is_32_bytes);
+
+enum { ART_P_EYE_L, ART_P_EYE_R, ART_P_MOUTH, ART_P_HEAD, ART_P_CHIN, ART_P_HAND, ART_P_BACK, ART_NPTS = 8 };
+#define ART_NOPT (-32768)
 
 #define ART_TINT 1u
 #define ART_NONE (-1)
@@ -38,7 +44,7 @@ static void art_init(void)
     const thm_head_t *h = (const thm_head_t *)(const void *)p;
     art_base = 0;
     art_npacks = 0;
-    if (!p || len < sizeof *h || h->magic != 0x314D4854u || h->version != 1u) return;   /* "THM1" */
+    if (!p || len < sizeof *h || h->magic != 0x314D4854u || h->version != 2u) return;   /* "THM1" */
     if (sizeof *h + (uint32_t)h->npacks * sizeof(thm_pack_t) > len) return;
     for (i = 0; i < h->npacks; i++) {    /* every table inside the region, or none of it is used */
         const thm_pack_t *k = (const thm_pack_t *)(const void *)(p + sizeof *h) + i;
@@ -144,13 +150,39 @@ static int art_draw(uint32_t id, uint32_t frame, int32_t x, int32_t y, uint32_t 
     return 1;
 }
 
-static int art_chain(const uint32_t *ids, uint32_t n, uint32_t frame, int32_t x, int32_t y, uint32_t sx, uint32_t sy_q8,
-                     int32_t tint, int mirror)
+static uint32_t art_chain(const uint32_t *ids, uint32_t n, uint32_t frame, int32_t x, int32_t y, uint32_t sx,
+                          uint32_t sy_q8, int32_t tint, int mirror)
 {
     uint32_t i;
     for (i = 0; i < n; i++)
-        if (ids[i] && art_draw(ids[i], frame, x, y, sx, sy_q8, tint, mirror)) return 1;
+        if (ids[i] && art_draw(ids[i], frame, x, y, sx, sy_q8, tint, mirror)) return ids[i];
     return 0;
+}
+
+static uint32_t art_pick(const uint32_t *ids, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        if (ids[i] && art_has(ids[i])) return ids[i];
+    return 0;
+}
+
+/* where marker dot `which` of sprite id's frame lands, the sprite drawn with its pivot at (x, y) scaled sx, sy (Q8) */
+static int art_point(uint32_t id, uint32_t frame, uint32_t which, int32_t x, int32_t y, uint32_t sx, uint32_t sy_q8,
+                     int mirror, int32_t *ox, int32_t *oy)
+{
+    const thm_sprite_t *s = id ? art_find(id) : 0;
+    const int16_t *pt;
+    int32_t dx;
+    if (!s || !s->pts || which >= ART_NPTS) return 0;
+    pt = (const int16_t *)(const void *)(art_base + s->pts) + ((frame % s->frames) * ART_NPTS + which) * 2u;
+    if (pt[0] == ART_NOPT) return 0;
+    if (!sx) sx = 256u;
+    if (!sy_q8) sy_q8 = 256u;
+    dx = mirror ? s->px - pt[0] : pt[0] - s->px;
+    *ox = x + (dx * (int32_t)sx) / 256;
+    *oy = y + ((pt[1] - s->py) * (int32_t)sy_q8) / 256;
+    return 1;
 }
 
 static uint32_t art_frames(uint32_t id)

@@ -1,0 +1,24 @@
+# Marker dots: the Sketchbook pack's round body and its lanky one (the second species) each wear the Jazz Cat's shades
+# and beret on their own faces (K4 previews the persona's props)
+wait 900
+press SEL
+turn SELECT 1
+release SEL
+wait 400
+expect theme 1
+tap PLAY
+wait 2600
+turn K4 1
+wait 1500
+shot markers-round.png
+press SEL
+tap EDIT
+release SEL
+wait 900
+turn SELECT 1
+wait 300
+tap PLAY
+wait 2600
+expect engine 1
+wait 1500
+shot markers-lanky.png

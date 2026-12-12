@@ -388,7 +388,12 @@ static void critter(const critter_t *c)
     int32_t my = cy - (int32_t)(10.0f * c->sy), mw = (int32_t)(15.0f * s * (0.75f + 0.25f * c->mouth));
     int blink = (plat_ms() - ui.blink_at) < 130u;
     uint32_t q8x = (uint32_t)(c->sx * 256.0f), q8y = (uint32_t)(c->sy * 256.0f);
-    int art_body, art_props = 0;
+    uint32_t art_body, bf = ui.anim / 8u;
+    int art_props = 0;
+    /* where the face and the props go: the placeholder's places, or the body drawing's marker dots */
+    int32_t ecx = cx, hx = cx, hy = c->fy - (int32_t)(108.0f * c->sy), chx = cx, chy = my + mh + 2;
+    int32_t hdx = cx - (int32_t)(52.0f * c->sx), hdy = c->fy - (int32_t)(40.0f * c->sy);
+    int32_t bx = cx, by = c->fy - (int32_t)(60.0f * c->sy), mx = cx;
     if (c->egg) {
         uint32_t ids[2] = {S_EGG[c->species % 4u], THM_EGG};
         if (art_chain(ids, 2, ui.anim / 10u, cx, c->fy, 256u, 256u, base, 0)) return;
@@ -404,10 +409,29 @@ static void critter(const critter_t *c)
     }
     /* the shadow, then bat wings behind (the Overlord), then the shaggy body */
     ellipse(cx, c->fy + 2, rx, 6, mix(C_INK, RGB(80, 60, 50), 60));
+    {
+        uint32_t st = c->stage >= STAGE_ADULT ? 2u : c->stage == STAGE_TEEN ? 1u : 0u;
+        uint32_t ids[4] = {st == 2u ? S_BODY[c->species % 4u][2] : 0u, st >= 1u ? S_BODY[c->species % 4u][1] : 0u,
+                           S_BODY[c->species % 4u][0], THM_BODY};
+        int32_t lx, ly, rx2, ry2;
+        art_body = art_pick(ids, 4);
+        if (art_point(art_body, bf, ART_P_EYE_L, cx, c->fy, q8x, q8y, 0, &lx, &ly) &&
+            art_point(art_body, bf, ART_P_EYE_R, cx, c->fy, q8x, q8y, 0, &rx2, &ry2)) {
+            ecx = (lx + rx2) / 2;
+            ey = (ly + ry2) / 2;
+            if (rx2 - lx > 2) ex = (rx2 - lx) / 2;                  /* two dots: their spacing; one: the usual */
+        }
+        if (art_point(art_body, bf, ART_P_MOUTH, cx, c->fy, q8x, q8y, 0, &mx, &my)) chy = my + mh + 2;
+        if (art_point(art_body, bf, ART_P_HEAD, cx, c->fy, q8x, q8y, 0, &hx, &hy))
+            top = hy + (int32_t)(16.0f * c->sy);                    /* (the placeholder props sit from the body's top) */
+        art_point(art_body, bf, ART_P_CHIN, cx, c->fy, q8x, q8y, 0, &chx, &chy);
+        art_point(art_body, bf, ART_P_HAND, cx, c->fy, q8x, q8y, 0, &hdx, &hdy);
+        art_point(art_body, bf, ART_P_BACK, cx, c->fy, q8x, q8y, 0, &bx, &by);
+    }
     for (int i = 0; i < 5 && c->persona; i++) art_props |= art_has(P_PART[c->persona][i]);   /* any of its props in the pack */
-    if (art_props) art_draw(P_PART[c->persona][4], 0, cx, c->fy - (int32_t)(60.0f * c->sy), q8x, q8y, ART_NONE, 0);
+    if (art_props) art_draw(P_PART[c->persona][4], 0, bx, by, q8x, q8y, ART_NONE, 0);
     if ((c->metal >= 3 || c->persona == GENRE_BLACK_METAL) &&
-        art_draw(THM_METAL3_CAPE, 0, cx, c->fy - (int32_t)(60.0f * c->sy), q8x, q8y, ART_NONE, 0)) {
+        art_draw(THM_METAL3_CAPE, 0, bx, by, q8x, q8y, ART_NONE, 0)) {
     } else if (c->metal >= 3 || c->persona == GENRE_BLACK_METAL) {  /* the bat-wing cape, scalloped */
         int32_t h = ry + 10, w = rx + 14, r;
         for (r = 0; r < h; r++) {
@@ -417,12 +441,7 @@ static void critter(const critter_t *c)
             span(cx + rx / 2, cx + rx / 2 + e, cy - ry + r, RGB(24, 16, 30));
         }
     }
-    {
-        uint32_t st = c->stage >= STAGE_ADULT ? 2u : c->stage == STAGE_TEEN ? 1u : 0u;
-        uint32_t ids[4] = {st == 2u ? S_BODY[c->species % 4u][2] : 0u, st >= 1u ? S_BODY[c->species % 4u][1] : 0u,
-                           S_BODY[c->species % 4u][0], THM_BODY};
-        art_body = art_chain(ids, 4, ui.anim / 8u, cx, c->fy, q8x, q8y, base, 0);
-    }
+    if (art_body) art_draw(art_body, bf, cx, c->fy, q8x, q8y, base, 0);
     for (int i = -2; i <= 2 && !art_body; i++) {                    /* the shaggy puppet's tufts, up top */
         int32_t tx = cx + i * rx / 3, th = 12 + (int32_t)(hash((uint32_t)i + 3u) % 6u) + (int32_t)c->metal * 4;
         tri_up(tx, top - th + 6, 12, th, mix(base, C_INK, 190));
@@ -444,24 +463,24 @@ static void critter(const critter_t *c)
     /* the singing-O: its height follows the voice's envelope (a pack's frames: closed .. wide open) */
     if (art_has(THM_MOUTH)) {
         uint32_t nf = art_frames(THM_MOUTH), f = (uint32_t)(c->mouth * (float)(nf - 1u) + 0.5f);
-        art_draw(THM_MOUTH, f, cx, my, q8x, q8y, ART_NONE, 0);
+        art_draw(THM_MOUTH, f, mx, my, q8x, q8y, ART_NONE, 0);
     } else {
-        ellipse(cx, my + mh / 2, mw + 1, mh / 2 + 1, C_INK);
-        ellipse(cx, my + mh / 2, mw, mh / 2, RGB(90, 20, 30));
-        if (mh > 12) ellipse(cx, my + mh - mh / 4, mw * 2 / 3, mh / 5, RGB(230, 100, 120));
+        ellipse(mx, my + mh / 2, mw + 1, mh / 2 + 1, C_INK);
+        ellipse(mx, my + mh / 2, mw, mh / 2, RGB(90, 20, 30));
+        if (mh > 12) ellipse(mx, my + mh - mh / 4, mw * 2 / 3, mh / 5, RGB(230, 100, 120));
     }
     /* googly eyes, resting on top */
     if (art_has(THM_EYE)) {                                         /* a pack's eyes: the white, the pupil, shut */
         int shut = blink || c->asleep;
         for (int side = -1; side <= 1; side += 2) {
-            int32_t x = cx + side * ex;
+            int32_t x = ecx + side * ex;
             if (shut && art_draw(THM_EYE_SHUT, 0, x, ey, q8x, q8x, ART_NONE, side > 0)) continue;
             art_draw(THM_EYE, 0, x, ey, q8x, q8x, ART_NONE, side > 0);
             if (!shut) art_draw(THM_PUPIL, 0, x + (int32_t)(ui.look_x * 5.0f), ey + (int32_t)(ui.look_y * 5.0f), 256u, 256u, ART_NONE, 0);
         }
     } else {
-        eye(cx - ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
-        eye(cx + ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
+        eye(ecx - ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
+        eye(ecx + ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
     }
     if (c->metal >= 2 && !art_has(METAL_FACE[c->metal > 3u ? 3u : c->metal])) {   /* spiky wristbands */
         box(cx - rx - 4, cy + 10, 8, 10, C_INK);
@@ -469,11 +488,11 @@ static void critter(const critter_t *c)
         tri_up(cx - rx, cy + 4, 6, 6, RGB(200, 200, 210));
         tri_up(cx + rx, cy + 4, 6, 6, RGB(200, 200, 210));
     }
-    if (c->metal == 1) box(cx - ex - 12, ey - er - 6, 24, 3, C_INK);   /* a grungy furrowed brow */
+    if (c->metal == 1) box(ecx - ex - 12, ey - er - 6, 24, 3, C_INK);   /* a grungy furrowed brow */
     if (c->angry) {                                                 /* a tantrum: slanted brows, steam from the ears */
         for (int i = 0; i < 12; i++) {
-            box(cx - ex - 10 + i, ey - er - 8 + i / 3, 2, 4, C_INK);
-            box(cx + ex + 9 - i, ey - er - 8 + i / 3, 2, 4, C_INK);
+            box(ecx - ex - 10 + i, ey - er - 8 + i / 3, 2, 4, C_INK);
+            box(ecx + ex + 9 - i, ey - er - 8 + i / 3, 2, 4, C_INK);
         }
         for (int i = 0; i < 4; i++) {
             int32_t rise = (int32_t)((ui.anim * 2u + (uint32_t)i * 7u) % 28u);
@@ -483,12 +502,12 @@ static void critter(const critter_t *c)
     }
     if (art_props) {                                                /* a pack's props, at the paper-doll anchors */
         const uint32_t *pp = P_PART[c->persona];
-        art_draw(pp[0], 0, cx, c->fy - (int32_t)(108.0f * c->sy), 256u, 256u, ART_NONE, 0);
-        art_draw(pp[1], 0, cx, ey, 256u, 256u, ART_NONE, 0);
-        art_draw(pp[2], 0, cx, my + mh + 2, 256u, 256u, ART_NONE, 0);
-        art_draw(pp[3], 0, cx - (int32_t)(52.0f * c->sx), c->fy - (int32_t)(40.0f * c->sy), 256u, 256u, ART_NONE, 0);
+        art_draw(pp[0], 0, hx, hy, 256u, 256u, ART_NONE, 0);
+        art_draw(pp[1], 0, ecx, ey, 256u, 256u, ART_NONE, 0);
+        art_draw(pp[2], 0, chx, chy, 256u, 256u, ART_NONE, 0);
+        art_draw(pp[3], 0, hdx, hdy, 256u, 256u, ART_NONE, 0);
     } else {
-        props(c, cx, top, ex, ey, my, my + mh, rx);
+        props(c, ecx, top, ex, ey, my, my + mh, rx);
     }
     if (c->asleep) { text(cx + rx, top - 10, &FONT_B, "Z", C_CREAM); text(cx + rx + 12, top - 22, &FONT_XS, "Z", C_CREAM); }
 }

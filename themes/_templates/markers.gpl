@@ -1,0 +1,11 @@
+GIMP Palette
+Name: Theme pack markers
+Columns: 7
+#
+255   0 255	marker pivot
+  0 255 255	marker eyes
+  0 255   0	marker mouth
+255 255   0	marker head
+  0   0 255	marker chin
+255 128   0	marker hand
+128   0 255	marker back
