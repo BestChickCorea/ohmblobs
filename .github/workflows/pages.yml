@@ -1,0 +1,112 @@
+# The firmware's web site on GitHub Pages: the front page, the installer, the backup page, the emulator, the guide
+# and the firmware download (tools/make_site.sh), built from a release's own package.
+#
+# It runs by itself when "Build and attest firmware" (release.yml) has published a release from a vX.Y tag, and can
+# be run by hand (Actions > Publish the site > Run workflow) for any published release. It installs only the package
+# the release built, after checking its attestation: the site never offers a package built anywhere else.
+#
+# Once, in the repository: Settings > Pages > Build and deployment > Source: GitHub Actions. (A private repository
+# needs a plan with Pages for private repositories.)
+name: Publish the site
+
+on:
+  workflow_run:
+    workflows: ["Build and attest firmware"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release to publish, e.g. v0.1 (empty: the latest release)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # by hand, or after a release workflow that succeeded for a tag (not one run by hand on a branch)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Which release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ASKED: ${{ inputs.tag }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          tag="${ASKED:-$RUN_TAG}"
+          if [[ -z "$tag" ]]; then tag=$(gh release view --json tagName --jq .tagName); fi
+          [[ "$tag" =~ ^v[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]{1,2})?(-[A-Za-z0-9]+)?$ ]] || { echo "not a release tag: $tag"; exit 1; }
+          [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == false ]] || { echo "$tag is still a draft"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.rel.outputs.tag }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: The release's package, checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.rel.outputs.tag }}
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: |
+          set -euo pipefail
+          pkg=$(python3 tools/brand_get.py slug)
+          gh release download "$TAG" -p "$pkg-$VERSION.fwsc" -D build/rel
+          gh attestation verify "build/rel/$pkg-$VERSION.fwsc" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow zvenson/fm1-build/.github/workflows/build.yml --source-ref "refs/tags/$TAG"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pillow (fm1-base's pin, base/pyproject.toml) and Emscripten (as release.yml)
+        run: |
+          set -euo pipefail
+          python3 -m pip install -q "pillow==13.0.0"
+          git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
+          "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
+          "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
+
+      - name: The site
+        env:
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: |
+          set -euo pipefail
+          set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
+          tools/make_site.sh "$VERSION" "build/rel/$(python3 tools/brand_get.py slug)-$VERSION.fwsc" build/site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

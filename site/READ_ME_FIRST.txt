@@ -1,15 +1,21 @@
-Synthagotchi 0.1-dev - PROTOTYPE (not published)
+Synthagotchi 0.1-dev - PROTOTYPE (test build, not published)
 
-Open "Synthagotchi Emulator.html" in Chrome or Edge and click its screen. It opens from disk with a
-double-click: no internet, nothing to install. It runs the same C that will run on the FM-1.
+Try the emulator: open "Synthagotchi Emulator.html" in Chrome or Edge and click its screen.
+Read "Synthagotchi Guide.html" for everything it does. Both open from disk with a double-click:
+no internet, nothing to install. The emulator runs the same C that runs on the FM-1.
 
-Things to try
-1. Turn SELECT (arrow keys) to pick an egg, PRESETS (up/down) for its Preset DNA, play the keys (A to ').
-   Press PLAY (Space) to hatch it.
-2. Wait a little, or press PLAY: a Strike of Inspiration, and it sings. Play along: its melody holds still.
-3. ENV: it gets hungry for a taste. Play eight notes in the mode on the bubble (the lit keys).
-4. ARP (M) rings a friend; ring until Thump comes for drums. FX switches the Euclidean frenzy.
-5. SELECT walks around town. KNOB 3 (keys 5/6) previews the Sickness; KNOB 4 (7/8) the adult personas.
-6. SAVE (Enter) tucks it in. Reload the page: a new day, a new Key & Mode of the Day, your pet still there.
+This build has run in the host simulator and in the browser, not yet on an FM-1.
+Install on the FM-1 (when this folder has "Synthagotchi Installer.html"): open it in Chrome or Edge,
+connect the FM-1 by USB, straight to the computer, press Connect, allow MIDI, then Install.
+Back up first, on the same page, and once with M-Flasher (the whole FM-1).
 
-Built 12 Dec 2026 from ef2cc16.
+Things to try in the emulator
+1. SELECT (arrow keys) picks an egg, PRESETS (up/down) its voice; play the keys (A to ').
+   PLAY (Space) hatches it.
+2. Wait a little, or press PLAY: it sings. Play along: its melody holds still under yours.
+3. ENV feeds it (play eight notes in the mode on the bubble). LFO: Contour Bounce. REC: Rhythm Hurdles.
+4. ARP (M) rings a friend; with a friend over, ENV is the Corner Diner.
+5. KNOB 1 all the way up (key 2, held): a Tempo Tantrum. Tap a steady beat to ground it.
+6. SAVE (Enter) tucks it in. Reload the page: a new day, your pet still there.
+
+Built 12 Dec 2026 from 2581e04.

@@ -305,6 +305,7 @@ void pet_seq_apply(PetSeq *s, const PetSeqControl *c)
 
 void pet_seq_user_activity(PetSeq *s) { s->user_activity++; }
 void pet_seq_inspire_now(PetSeq *s)   { s->inspire_force++; }
+void pet_seq_hush(PetSeq *s)          { s->hush++; }
 
 void pet_seq_get_status(const PetSeq *s, PetSeqStatus *o)
 {
@@ -747,6 +748,11 @@ uint16_t pet_seq_process(PetSeq *s, uint16_t nframes, PetSeqEmitFn emit, void *c
         s->idle_frames = 0;
         if (s->singing) s->quiet_bars = 0;     /* lock: mutation -> 0 % */
         else if (s->inspire_req == 1) s->inspire_req = 0;
+    }
+    if (s->hush != s->hush_seen) {           /* hushed: a song in progress ends at once */
+        s->hush_seen = s->hush;
+        s->inspire_req = 0;
+        if (s->singing && s->live.ctl.run_mode == PET_RUN_IDLE) end_phrase(s);
     }
     fc = s->inspire_force;
     if (fc != s->force_seen) { s->force_seen = fc; if (!s->singing) s->inspire_req = 2; }

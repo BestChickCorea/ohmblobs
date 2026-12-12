@@ -1,0 +1,107 @@
+# The activities in the host simulator: python3 base/tools/build.py app --host, then
+#   app/build/host/synthagotchi_host app/tests/games.txt build/games
+wait 900
+turn SELECT 1
+tap PLAY
+wait 300
+expect mode 1
+# Contour Bounce: it sings two notes, a knob answers
+tap LFO
+wait 50
+expect mode 4
+wait 2000
+turn K1 1
+wait 1200
+expect bounce_round 1
+tap LFO
+wait 50
+expect mode 1
+# the Corner Diner Booth: a friend over, twelve notes up high
+tap ARP
+wait 300
+expect visitor 1
+tap ENV
+wait 100
+expect mode 3
+shot diner.png
+key 14 down
+wait 40
+key 14 up
+key 16 down
+wait 40
+key 16 up
+key 18 down
+wait 40
+key 18 up
+key 19 down
+wait 40
+key 19 up
+key 21 down
+wait 40
+key 21 up
+key 23 down
+wait 40
+key 23 up
+key 24 down
+wait 40
+key 24 up
+key 26 down
+wait 40
+key 26 up
+key 24 down
+wait 40
+key 24 up
+key 21 down
+wait 40
+key 21 up
+key 19 down
+wait 40
+key 19 up
+key 18 down
+wait 40
+key 18 up
+wait 100
+expect mode 1
+# Tempo Tantrum: mutation at 100 %, then a steady beat grounds it
+turn K1 30
+wait 20500
+expect mode 6
+shot tantrum.png
+tapkey 0
+wait 600
+tapkey 0
+wait 600
+tapkey 0
+wait 600
+tapkey 0
+wait 600
+tapkey 0
+wait 600
+tapkey 0
+wait 200
+expect mode 1
+expect bpm >80
+# the lullaby: four slow, low, legato notes
+key 0 down
+wait 500
+key 2 down
+wait 20
+key 0 up
+wait 500
+key 4 down
+wait 20
+key 2 up
+wait 500
+key 5 down
+wait 20
+key 4 up
+wait 500
+key 5 up
+wait 100
+expect mode 7
+shot sleep.png
+key 20 down
+wait 50
+key 20 up
+wait 50
+expect mode 1

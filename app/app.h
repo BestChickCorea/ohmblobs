@@ -17,6 +17,17 @@
 enum { OBJ_PET, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 
+/* backup and restore over USB (fm1.toml backup = true): the pet, all or nothing (the installer's "Back up first",
+ * tools/fm1_backup.py) */
+#define APP_BACKUP_OBJS {OBJ_PET}
+#define APP_BACKUP_MAGIC 0x31544753u    /* "SGT1", little-endian (a file tag: kept whatever the firmware is called) */
+#define APP_BACKUP_VERSION 1u
+#define APP_BACKUP_WHAT "replaces your pet"
+int app_backup_playing(void);
+void app_backup_flush(void);
+void app_backup_hold(int on);
+void app_backup_restored(void);
+
 /* the contract: the platform calls these */
 void app_init(void);                     /* boot: the voice, then the saved pet (or an egg) */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);   /* audio interrupt */

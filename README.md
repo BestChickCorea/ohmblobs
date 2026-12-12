@@ -1,4 +1,4 @@
-# Synthagotchi
+# Synthagotchi (working name)
 
 A cozy, slightly uncanny musical pet that lives inside the M-VAVE FM-1. Hatch one of four synth creatures and care
 for it by playing music: feed it phrases in the mode it craves, pop static gremlins with the filter, and jam while it
@@ -8,7 +8,19 @@ or endorsed by M-VAVE.
 **Status: prototype (0.1-dev).** It runs in fm1-base's host simulator and in the browser emulator. It has not run on
 an FM-1 yet.
 
-**Try it:** open `site/Synthagotchi Emulator.html` in Chrome or Edge and click the screen (see `site/READ_ME_FIRST.txt`).
+**Try it:** open `site/Synthagotchi Emulator.html` in Chrome or Edge and click the screen; `site/Synthagotchi Guide.html`
+explains everything (see `site/READ_ME_FIRST.txt`).
+
+## Renaming
+
+Every name lives in `brand.json`: the firmware's name and file name, the GitHub repository, the town, the four
+species and their lines, the seven adults and the eight rooms. Change it, then:
+
+    python3 tools/brand.py                   # app/brand.h, app/fm1.toml, app/words.tsv
+    OUT=site tools/build_web.sh              # the pages, named and filled in from brand.json
+
+The workflows and page tools read it themselves. A renamed emulator starts its browser pet afresh (it keys its
+storage by the name); on an FM-1 the saved pet is kept.
 
 Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is: an app on
 [fm1-base](https://github.com/charlesvestal/fm1-base) (MPL-2.0), on felucca-bsp. `base/` is a submodule pinned at
@@ -18,7 +30,8 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 
 | Path | What |
 | --- | --- |
-| `app/app.c`, `app.h` | The app on fm1-base: the pet's life (stats, hatching, feeding, gremlins, visitors), input, lights, saving, and the bridge from the sequencer to the voice in `app_render` |
+| `brand.json`, `tools/brand.py`, `tools/brand_get.py` | Every name, and the script that spreads them; `app/brand.h` is generated |
+| `app/app.c`, `app.h` | The app on fm1-base: the pet's life (stats, hatching, evolution), the activities (Modal Cooking, the Corner Diner Booth, Contour Bounce, Rhythm Hurdles, Tempo Tantrum, Lullaby & Dim, static gremlins), input, lights, saving, backup over USB, and the bridge from the sequencer to the voice in `app_render` |
 | `app/pet_draw.h` | The screen: eight town rooms, the creature (shaggy body, singing-O mouth, googly eyes, persona props, Sickness stages), HUD, bubble, captions. Drawn on fm1-base's canvas in six 240 × 40 strips |
 | `app/pet/pet_seq.*` | The genre-morphing Turing Machine and Euclidean sequencer: integer-only, no allocation, ISR-safe (seqlock control) |
 | `app/pet/pet_music.*` | Scales, modes, the 27-key LED masks |
@@ -26,9 +39,12 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 | `app/pet/pet_gfx.h` | The 240 × 240 coordinate map and the paper-doll anchors |
 | `app/pet/pet_types.h`, `pet_config.h` | Shared enums and budgets |
 | `app/fm1.toml` | Build settings. **`id_prefix` is a placeholder**: pick your own before a release |
-| `app/tests/basic.txt`, `screens.txt` | Host simulator scripts: the whole app driven end to end; the screenshots in `docs/img` |
-| `web/emulator.html`, `tools/make_emulator.py` | The emulator page (Subtract 101's, rebranded) and its one-file maker |
-| `tools/build_web.sh`, `tools/wasi/emcc` | The emulator as one file in `build/site/` (`OUT=site` for the committed folder) |
+| `app/tests/*.txt` | Host simulator scripts: `basic`, `games`, `hurdles`, `backup`, `life` (25 simulated minutes: teen, adult); `screens` makes the guide's pictures |
+| `web/emulator.html`, `tools/make_emulator.py` | The emulator page (Subtract 101's) and its one-file maker |
+| `docs/guide.html`, `tools/make_guide.py` | The guide (Subtract 101's layout) and its one-file maker |
+| `build.sh`, `tools/make_installer.py` | The firmware package and the installer page with it inside (needs the JieLi toolchain: GitHub builds it) |
+| `tools/build_web.sh`, `tools/wasi/emcc` | The emulator and guide as files in `build/site/` (`OUT=site` for the committed folder) |
+| `.github/workflows/` | `test-build.yml` (every push: firmware, tests, `site/` with the installer), `release.yml` (a `vX.Y` tag: a signed release by the shared FM-1 builder), `pages.yml` (the web site); `tools/make_site.sh`, `publish_site.sh` |
 | `tests/test_seq.c`, `tests/web/emu_smoke.mjs`, `tests/run_tests.sh` | Sequencer unit tests; the app.wasm headless; all of it |
 
 ## Build and test
@@ -38,22 +54,19 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
     OUT=site tools/build_web.sh              # site/Synthagotchi Emulator.html (clang + wasi-libc, or Emscripten)
     python3 base/tools/build.py app          # the firmware: app/build/synthagotchi.fwsc (JieLi toolchain)
 
-## The controls (prototype)
+## The controls
 
-| Control | Hatching | Home |
-| --- | --- | --- |
-| Keys | hear the egg's voice | play its voice; it sings along, its melody holds still under yours |
-| SELECT | the egg | walk around town (8 rooms) |
-| PRESETS | Preset DNA | its voice |
-| ALGORITHM | | tempo |
-| KNOB 1 / 2 | | mutation / filter sweep (pops gremlins, Bellows inflates) |
-| KNOB 3 / 4 | | *preview:* the Sickness / the adult personas' music |
-| PLAY | hatch | a Strike of Inspiration |
-| ENV | | feed it (Modal Cooking) |
-| ARP / FX / SEQ | | ring a friend / Thump's frenzy / duet |
-| GLO | | Musician Mode (no key hints) |
-| SAVE / HOME | | tuck in / the Key of the Day |
-| SEL + EDIT | | Fresh Start |
+The guide (`docs/guide.html`) has them all. In short: SELECT the egg or the room, PRESETS its voice, ALGORITHM the
+tempo, KNOB 1 mutation, KNOB 2 the filter sweep, KNOB 3 / 4 previews (the Sickness, the adults); PLAY hatches or asks
+for a song, ENV feeds (the diner with a friend over), LFO Contour Bounce, REC Rhythm Hurdles, ARP rings a friend, FX
+the drum frenzy, SEQ duet, GLO Musician Mode, SAVE tucks it in, HOME the Key of the Day, SEL + EDIT a new egg.
+
+## GitHub
+
+Push this repository to GitHub (the name in `brand.json` `repo`), with Actions allowed to write (Settings > Actions >
+General > Workflow permissions). Every push to `main` then builds the firmware with the pinned JieLi toolchain, runs
+the tests and commits `site/` with the installer in it. Tag `v0.1` for a release; turn on Pages (source: GitHub
+Actions) for the web site. These are Subtract 101's workflows, reading names from `brand.json`.
 
 ## Where the design doc changed, and why
 
@@ -64,13 +77,17 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 - **"Lullaby & Dim" uses `plat_backlight`.** The FM-1's backlight pin also enables the keys, and fm1-base dims it
   without the keys going dark.
 - **The idle gap is 30–90 s** in this prototype; the design says a few minutes (`seq_update` in app.c).
-- **Life runs fast:** stats tick every 20 s awake, and a baby becomes a teen after 20 minutes. KNOB 3 and KNOB 4 are
-  previews, so you can hear every stage and persona now.
+- **Life runs fast:** stats tick every 20 s awake; a teen at 10 minutes awake, an adult at 25 (`TICK_MS`,
+  `TEEN_AT_S`, `ADULT_AT_S` in app.c). KNOB 3 and KNOB 4 are previews.
+- **Evolution** counts habits as you play: chords (Jazz Cat), METAL and Phrygian notes (Black Metal), knob tweaks and
+  hurdles (Club DJ), open fifths and sweet meals (Folk), long holds (Space Cadet), fast runs (Chiptune), playing while
+  it sings (Velvet Crooner). High METAL at adulthood makes the Overlord, as the doc says.
+- **Button map** for the activities: ENV, LFO, REC (the design named the activities, not their buttons).
+- **Backup over USB** is on (`fm1.toml backup = true`): the installer gets a "Back up first" section for the pet.
 
 ## Next
 
-Evolution from habits (counting chords, modes, knob tweaks), the Corner Diner Booth, Contour Bounce, Tempo Tantrum,
-Rhythm Hurdles and the lullaby, the paper-doll sprites, an installer page and guide (Subtract 101's tools), then the
-first run on an FM-1 (frame rate over SPI, the render's load).
+The first run on an FM-1 (the frame rate over SPI, the render's load: the screen redraws whole at 25 fps here), the
+paper-doll sprites in place of the drawn props, the Scrapbook (souvenir patches you can play), and the final names.
 
 Licence: MPL-2.0, as fm1-base's.

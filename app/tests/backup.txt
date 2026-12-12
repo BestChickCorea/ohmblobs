@@ -1,0 +1,28 @@
+# The pet backed up and restored over USB (fm1.toml backup = true), in the host simulator:
+#   app/build/host/synthagotchi_host app/tests/backup.txt OUTDIR
+wait 900
+# a Bellows hatched, and backed up as the installer's "Back up first" would
+turn SELECT 1
+tap PLAY
+wait 300
+expect engine 1
+backup out:pet.pet
+wait 100
+# a fresh start: a Thump instead (the egg picker was on Bellows)
+press SEL
+tap EDIT
+release SEL
+wait 100
+turn SELECT 2
+tap PLAY
+wait 300
+expect engine 3
+# the backup put back: the Bellows walks in, and stays after a power cycle
+restore out:pet.pet
+wait 300
+expect restore_rc 0
+expect engine 1
+expect hatched 1
+reboot
+wait 900
+expect engine 1

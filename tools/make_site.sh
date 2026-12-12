@@ -1,0 +1,48 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# The firmware's web site, as GitHub Pages serves it, from a release package:
+#   tools/make_site.sh VERSION PACKAGE [OUT]      (OUT: build/site)
+#
+#   index.html          the front page (app/site/landing.md)
+#   install/            the web installer: fm1-base's (base/web/installer.html, Web MIDI in Chrome or Edge), which
+#                       checks the package's identity and writes it, resumes a cut-off install, and offers
+#                       m-bootloader after it
+#   backup/             backup and restore of the U patches and settings (fm1.toml backup = true)
+#   firmware/           the package (SLUG-VERSION.fwsc; brand.json), the download and what install/ writes
+#   emu/                the emulator (web/emulator.html, tools/make_emulator.py): one file
+#   manual/             the guide (docs/guide.html, tools/make_guide.py): one file
+#   words/              the screen reader's words files
+#
+# The front page, install/, backup/ and firmware/ are tools/make_site.py's, from fm1-base, as every fm1-base
+# firmware's site; emu/ and manual/ are this firmware's own pages in place of its generic ones.
+# PACKAGE: a release build (identity: fm1.toml id_prefix + XXYYZZ), from the release on GitHub (.github/workflows/release.yml)
+# or base/tools/build.py app --release VERSION with the JieLi toolchain.
+set -e
+cd "$(dirname "$0")/.."
+V="${1:?usage: tools/make_site.sh VERSION PACKAGE [OUT]}"
+PKG="${2:?usage: tools/make_site.sh VERSION PACKAGE [OUT]}"
+OUT="${3:-build/site}"
+[ -f "$PKG" ] || { echo "make_site.sh: no package $PKG"; exit 1; }
+# the emulator at this version (fm1-base's --web build, or tools/wasi/emcc without Emscripten), checked
+if ! command -v emcc >/dev/null 2>&1; then
+    PATH="$PWD/tools/wasi:$PATH"
+    export PATH
+fi
+python3 base/tools/build.py app --web --release "$V"
+node tests/web/emu_smoke.mjs app/build/emu/app.wasm
+# fm1-base's site: the front page, the installer, the backup page, the package
+python3 base/tools/make_site.py app "$PKG" "$V" "$OUT"
+# the firmware's own emulator and guide, each one file, linked to each other and to the installer
+export FW_VERSION="$V" FW_GUIDE_URL="../manual/" FW_EMU_URL="../emu/" FW_INSTALL_URL="../install/"
+rm -rf "$OUT/emu" "$OUT/manual"
+mkdir -p "$OUT/emu" "$OUT/manual" "$OUT/img"
+python3 tools/make_emulator.py app/build/emu/app.wasm "$OUT/emu/index.html"
+python3 tools/make_guide.py docs/guide.html "$OUT/manual/index.html"
+cp docs/img/screen-home.png "$OUT/img/" 2>/dev/null || true
+# the name people see on fm1-base's pages: fm1.toml's name is the build's file-safe one (SLUG in capitals); the pages
+# only show it (the installer matches the package's identity, the backup page the magic)
+for f in "$OUT/index.html" "$OUT/install/index.html" "$OUT/backup/index.html"; do
+    [ -f "$f" ] || continue
+    sed -i.bak "s/$(tools/brand_get.py slug | tr a-z A-Z)/$(tools/brand_get.py name)/g" "$f" && rm -f "$f.bak"
+done
+echo "site: $OUT ($(cd "$OUT" && ls | tr '\n' ' '))"

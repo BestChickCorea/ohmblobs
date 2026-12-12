@@ -1,0 +1,21 @@
+# A life, fast: hatched, grown to a teen (10 min awake), then an adult (25 min) shaped by what it heard
+#   app/build/host/synthagotchi_host app/tests/life.txt build/life
+wait 900
+tap PLAY
+wait 300
+expect stage 1
+key 0 down
+key 4 down
+key 7 down
+wait 2000
+key 0 up
+key 4 up
+key 7 up
+expect habit0 >0
+expect habit4 >0
+wait 601000
+expect stage 2
+wait 900000
+expect stage 3
+expect persona >0
+shot adult.png

@@ -43,7 +43,8 @@ static const preset_t PRESETS[ENGINE_COUNT][PV_PRESETS] = {
 };
 
 typedef struct {
-    uint8_t on, held, lane, note;
+    uint8_t on, held, lane, note, eng;
+    const preset_t *P;                   /* the timbre it started with: the resident's, or a friend's on HARMONY */
     float vel, inc, ph, ph2, fb, env, t, idx;
     uint32_t stage;                      /* 0 attack 1 decay 2 sustain 3 release 4 idle */
     float lp, bp;                        /* SVF state */
@@ -56,7 +57,7 @@ typedef struct {
 } drum_t;
 
 static float sr = 44117.647f, isr = 1.0f / 44117.647f;
-static uint32_t eng, pre;
+static uint32_t eng, pre, vis_eng = 0xFFu;   /* the resident's species, and a visiting friend's (0xFF: none) */
 static const preset_t *P = &PRESETS[0][0];
 static voice_t v[PV_VOICES];
 static drum_t dr[6];
@@ -106,6 +107,8 @@ void pv_species(uint32_t e, uint32_t p)
     P = &PRESETS[eng][pre];
 }
 
+void pv_visitor(uint32_t e) { vis_eng = e < ENGINE_COUNT ? e : 0xFFu; }
+
 const char *pv_preset_name(uint32_t e, uint32_t p)
 {
     return PRESETS[e % ENGINE_COUNT][p % PV_PRESETS].name;
@@ -115,7 +118,8 @@ void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
 {
     uint32_t i, best = 0, best_age = 0xFFFFFFFFu;
     voice_t *o;
-    if (eng == ENGINE_THUMP_DRUM && lane != PV_LANE_PLAYER && lane != PV_LANE_MELODY) {
+    uint32_t e = (lane == PV_LANE_HARMONY && vis_eng != 0xFFu) ? vis_eng : eng;
+    if (e == ENGINE_THUMP_DRUM && lane != PV_LANE_PLAYER && lane != PV_LANE_MELODY) {
         /* Thump has no indoor voice: harmony and bass become drum hits */
         pv_drum(lane == PV_LANE_BASS ? 36u : 37u, vel);
         return;
@@ -127,6 +131,8 @@ void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
     }
     o = &v[best];
     o->on = 1; o->held = 1; o->lane = (uint8_t)lane; o->note = (uint8_t)note;
+    o->eng = (uint8_t)e;
+    o->P = e == eng ? P : &PRESETS[e][0];
     o->vel = (float)vel * (1.0f / 127.0f);
     o->inc = mtof((float)note) * isr;
     o->ph = o->ph2 = o->fb = 0.0f;
@@ -195,18 +201,19 @@ void pv_all_off(void)
 /* one melodic voice's sample, by species */
 static inline float voice_sample(voice_t *o)
 {
-    const float *p = P->p;
+    const float *p = o->P->p;
+    uint32_t veng = o->eng;
     float dt = o->inc, s;
     if (chip) {                          /* the Chiptune Gremlin: a bare pulse whatever the species */
         s = pulse(o->ph, dt, duty) * 0.7f;
-    } else if (eng == ENGINE_ALGOR_FM) {
+    } else if (veng == ENGINE_ALGOR_FM) {
         float idx = p[1] * fm_exp2f(-o->t / (p[2] + 1e-3f)) + 0.3f;
         float m = fm_sinf(TWO_PI * o->ph2 + p[3] * o->fb);
         o->fb = m;
         s = fm_sinf(TWO_PI * o->ph + idx * m);
         o->ph2 += dt * p[0];
         if (o->ph2 >= 1.0f) o->ph2 -= 1.0f;
-    } else if (eng == ENGINE_BELLOWS_VA) {
+    } else if (veng == ENGINE_BELLOWS_VA) {
         float x = (1.0f - p[3]) * saw(o->ph, dt) + p[3] * pulse(o->ph, dt, 0.5f);
         float fc = p[0] * fm_exp2f(p[2] * o->env * o->vel) * (0.6f + 0.8f * formant);
         float f = 2.0f * fm_sinf(3.14159265f * fm_clampf(fc * isr, 0.0f, 0.24f));
@@ -217,7 +224,7 @@ static inline float voice_sample(voice_t *o)
         o->bp = fm_flush(o->bp);
         o->lp = fm_flush(o->lp);
         s = o->lp;
-    } else if (eng == ENGINE_SPLINE_WT) {
+    } else if (veng == ENGINE_SPLINE_WT) {
         /* morph sine -> triangle -> saw -> pulse, scanned by an LFO: Spline's jittery wavetable */
         float pos = fm_clampf(p[0] + p[1] * fm_sinf(TWO_PI * lfo_ph * p[2]) + 0.6f * (formant - 0.5f), 0.0f, 2.99f);
         float a = fm_sinf(TWO_PI * o->ph), b = 4.0f * fm_fabsf(o->ph - 0.5f) - 1.0f, c = saw(o->ph, dt),
@@ -248,6 +255,7 @@ static inline float voice_sample(voice_t *o)
 
 static inline float env_step(voice_t *o, const adsr_t *e)
 {
+    uint32_t veng = o->eng;
     switch (o->stage) {
     case 0:
         o->env += isr / (e->a + 1e-4f);
@@ -256,7 +264,7 @@ static inline float env_step(voice_t *o, const adsr_t *e)
     case 1:
         o->env += (e->s - o->env) * (isr * 5.0f / (e->d + 1e-3f));
         if (o->env - e->s < 0.001f) o->stage = 2;
-        if (eng == ENGINE_THUMP_DRUM && o->env < 0.002f) o->stage = 4;
+        if (veng == ENGINE_THUMP_DRUM && o->env < 0.002f) o->stage = 4;
         break;
     case 2:
         if (e->s < 0.001f) o->stage = 3;
@@ -315,7 +323,7 @@ void pv_render(float *l, float *r, uint32_t n)
         for (k = 0; k < PV_VOICES; k++) {
             voice_t *o = &v[k];
             if (o->stage == 4) continue;
-            e = env_step(o, &P->env);
+            e = env_step(o, &o->P->env);
             s += voice_sample(o) * e * o->vel * (o->lane == PV_LANE_HARMONY ? 0.55f : 0.8f);
             o->t += isr;
             if (o->lane != PV_LANE_HARMONY && e * o->vel > peak) peak = e * o->vel;

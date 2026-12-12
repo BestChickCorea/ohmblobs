@@ -13,6 +13,7 @@ enum { PV_LANE_MELODY, PV_LANE_HARMONY, PV_LANE_BASS, PV_LANE_DRUM, PV_LANE_PLAY
 
 void pv_init(float sample_rate);
 void pv_species(uint32_t engine, uint32_t preset);   /* SynthEngineType, 0..PV_PRESETS-1 */
+void pv_visitor(uint32_t engine);                    /* a friend's timbre on HARMONY; ENGINE_COUNT: none */
 const char *pv_preset_name(uint32_t engine, uint32_t preset);
 void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel);
 void pv_note_off(uint32_t lane, uint32_t note);

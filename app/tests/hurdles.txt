@@ -1,0 +1,63 @@
+# Synthagotchi's games in the host simulator (python3 base/tools/build.py app --host):
+#   app/build/host/synthagotchi_host app/tests/games.txt build/games
+wait 900
+turn SELECT 1
+tap PLAY
+wait 300
+expect mode 1
+# Rhythm Hurdles: 12 crisp taps on the beat (92 bpm: 652 ms), the count-in first
+press REC
+wait 30
+release REC
+wait 2570
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+key 0 down
+wait 50
+key 0 up
+wait 602
+wait 1500
+expect mode 1
+expect hurdle_hits >9

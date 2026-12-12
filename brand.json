@@ -1,0 +1,51 @@
+{
+  "_comment": "Every name the firmware, the pages and the build use. Edit here, then run: python3 tools/brand.py (it writes app/brand.h and updates app/fm1.toml and app/words.tsv). Working names: all of these may change.",
+  "name": "Synthagotchi",
+  "slug": "synthagotchi",
+  "repo": "BestChickCorea/synthagotchi",
+  "tagline": "a cozy musical pet that lives in your FM-1",
+  "description": "A musical virtual pet for the M-VAVE FM-1. Hatch one of four synth creatures, feed it by playing in the mode it craves, pop static gremlins with the filter, and jam while it sings its own Turing-machine melodies. Neglect it and it slowly turns into a black metal overlord.",
+  "town": "Timber Hollow",
+  "species": [
+    {
+      "name": "Algor",
+      "kind": "FM",
+      "line": "A theatrical perfectionist"
+    },
+    {
+      "name": "Bellows",
+      "kind": "Analog",
+      "line": "A warm-hearted daydreamer"
+    },
+    {
+      "name": "Spline",
+      "kind": "Wavetable",
+      "line": "A jittery little tinkerer"
+    },
+    {
+      "name": "Thump",
+      "kind": "Drums",
+      "line": "No indoor voice at all"
+    }
+  ],
+  "personas": [
+    "Baby",
+    "Jazz Cat",
+    "Black Metal",
+    "Club DJ",
+    "Junkyard Folk",
+    "Space Cadet",
+    "Chiptune",
+    "Velvet Crooner"
+  ],
+  "rooms": [
+    "Cedar Cabin",
+    "Late-Night Diner",
+    "Midnight Pines",
+    "Rec Room",
+    "Street Corner",
+    "Ridge Overlook",
+    "Corner Bodega",
+    "Velvet Stage"
+  ]
+}

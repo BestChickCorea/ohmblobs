@@ -220,7 +220,8 @@ typedef struct {
     /* main -> ISR, single writer each */
     volatile uint32_t user_activity;   /* main increments               */
     volatile uint32_t inspire_force;   /* main increments               */
-    uint32_t          user_seen, force_seen;
+    volatile uint32_t hush;            /* main increments               */
+    uint32_t          user_seen, force_seen, hush_seen;
 
     /* ISR -> main status, single writer each */
     volatile uint32_t st_inspirations; /* phrases started (lightbulb)   */
@@ -248,6 +249,7 @@ void     pet_seq_init(PetSeq *s, uint32_t seed);
 void     pet_seq_apply(PetSeq *s, const PetSeqControl *c);     /* main  */
 void     pet_seq_user_activity(PetSeq *s);   /* any key-bed note-on     */
 void     pet_seq_inspire_now(PetSeq *s);     /* debug / care triggers   */
+void     pet_seq_hush(PetSeq *s);            /* end a song now (idle)   */
 void     pet_seq_get_status(const PetSeq *s, PetSeqStatus *out);
 uint16_t pet_seq_process(PetSeq *s, uint16_t nframes,
                          PetSeqEmitFn emit, void *ctx);         /* ISR   */

@@ -267,7 +267,7 @@ typedef struct {
     float sx, sy;                        /* squash & stretch (and size) */
     uint32_t species, preset, metal, persona;
     float mouth;
-    int asleep, egg;
+    int asleep, egg, angry;
 } critter_t;
 
 static void fur_body(const critter_t *c, int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t base)
@@ -418,6 +418,17 @@ static void critter(const critter_t *c)
         tri_up(cx + rx, cy + 4, 6, 6, RGB(200, 200, 210));
     }
     if (c->metal == 1) box(cx - ex - 12, ey - er - 6, 24, 3, C_INK);   /* a grungy furrowed brow */
+    if (c->angry) {                                                 /* a tantrum: slanted brows, steam from the ears */
+        for (int i = 0; i < 12; i++) {
+            box(cx - ex - 10 + i, ey - er - 8 + i / 3, 2, 4, C_INK);
+            box(cx + ex + 9 - i, ey - er - 8 + i / 3, 2, 4, C_INK);
+        }
+        for (int i = 0; i < 4; i++) {
+            int32_t rise = (int32_t)((ui.anim * 2u + (uint32_t)i * 7u) % 28u);
+            disc(cx - rx - 4 - rise / 3, cy - 20 - rise, 3, mix(C_CREAM, C_FOG, (uint32_t)(rise * 8)));
+            disc(cx + rx + 4 + rise / 3, cy - 20 - rise, 3, mix(C_CREAM, C_FOG, (uint32_t)(rise * 8)));
+        }
+    }
     props(c, cx, top, ex, ey, my, my + mh, rx);
     if (c->asleep) { text(cx + rx, top - 10, &FONT_B, "Z", C_CREAM); text(cx + rx + 12, top - 22, &FONT_XS, "Z", C_CREAM); }
 }
@@ -435,7 +446,7 @@ static void hud(void)
     char t[16] = "";
     box(0, 0, 240, GFX_HUD_H, RGB(34, 22, 18));
     if (ui.mode == MODE_HATCH) {
-        text_c(120, 2, &FONT_XS, "A NEW DAY IN TIMBER HOLLOW", C_AMBER);
+        text_c(120, 2, &FONT_XS, "A NEW DAY IN " BRAND_TOWN, C_AMBER);
         return;
     }
     stat_bar(4, "FOOD", pet.hunger, RGB(240, 170, 80));
@@ -490,6 +501,77 @@ static void caption(void)
     text_c(120, 224, &FONT_XS, ui.msg[1], C_CREAM);
 }
 
+static void hint_band(void)               /* the activity's standing instruction */
+{
+    box(0, 212, 240, 28, mix(C_INK, RGB(0, 0, 0), 120));
+    text_c(120, 213, &FONT_XS, ui.hint[0], C_AMBER);
+    text_c(120, 226, &FONT_XS, ui.hint[1], C_CREAM);
+}
+
+/* ------------------------------------------------------------------ the activities --- */
+static void diner_overlay(void)           /* the Corner Diner Booth slides up: counter, steaming mugs, modal pie */
+{
+    int32_t y = GFX_DINER_Y + (int32_t)((1.0f - ui.diner) * (float)GFX_DINER_H), i;
+    int32_t dy = y - GFX_DINER_Y;
+    box(0, y, 240, GFX_DINER_H, RGB(150, 30, 36));
+    box(0, y, 240, GFX_DINER_TOP_H, RGB(214, 220, 228));
+    box(0, y + GFX_DINER_TOP_H, 240, 2, RGB(120, 126, 140));
+    for (i = 0; i < 240; i += 24) box(i, y + 16, 12, 4, RGB(180, 50, 56));
+    for (i = 0; i < 2; i++) {
+        int32_t mx = i ? GFX_MUG_VIS_X : GFX_MUG_RES_X, my = GFX_MUG_Y + dy, k;
+        box(mx, my + 4, 18, 20, C_CREAM);
+        box(mx + 18, my + 9, 5, 9, C_CREAM);
+        box(mx + 2, my + 6, 14, 4, RGB(90, 50, 30));
+        for (k = 0; k < 3; k++)                                         /* steam */
+            disc(mx + 9 + (int32_t)(4.0f * fm_sinf((float)(ui.anim + (uint32_t)k * 9u) * 0.2f)), my - 6 - k * 9 - (int32_t)(ui.anim % 9u), 3 - k / 2,
+                 mix(C_CREAM, RGB(150, 30, 36), (uint32_t)(80 + k * 50)));
+    }
+    tri_up(GFX_PIE_X, GFX_PIE_Y + dy + 4, 26, 18, RGB(226, 170, 90));     /* a slice of modal pie */
+    box(GFX_PIE_X - 13, GFX_PIE_Y + dy + 22, 26, 3, RGB(170, 90, 50));
+    for (i = 0; i < 12; i++)
+        disc(24 + i * 17, 232 + 0 * dy, 2, i < (int32_t)ui.fed_notes ? C_AMBER : RGB(100, 40, 40));
+}
+
+static void bounce_ui(void)
+{
+    int32_t i;
+    for (i = 0; i < (int32_t)BOUNCE_ROUNDS; i++)
+        disc(14 + i * 12, 30, 4, i < (int32_t)ui.round ? (i < (int32_t)ui.score ? RGB(110, 230, 140) : RGB(220, 70, 60)) : RGB(80, 60, 50));
+    if (ui.phase == 4u) text_c(204, 60, &FONT_M, "?", C_AMBER);
+    if (ui.phase == 5u) text_c(204, 60, &FONT_B, ui.result > 0 ? "YES!" : "NOPE", ui.result > 0 ? RGB(110, 230, 140) : RGB(240, 90, 70));
+}
+
+static void hurdles_ui(void)
+{
+    int32_t i, off = (int32_t)(ui.now - ui.beat0), p = (int32_t)ui.period;
+    for (i = 0; i < (int32_t)HURDLES; i++) {                             /* each hurdle arrives at the pet on its beat */
+        int32_t x = GFX_FOOT_X + (i * p - off) * 60 / p;
+        if (x < -10 || x > 250) continue;
+        box(x - 10, 172, 3, 22, C_CREAM);
+        box(x + 8, 172, 3, 22, C_CREAM);
+        box(x - 10, 172, 21, 4, i < (int32_t)ui.hits + (int32_t)ui.misses && off > i * p ? RGB(110, 230, 140) : RGB(230, 70, 60));
+    }
+    if (off < 0) {                                                       /* the count-in */
+        char t[2] = {(char)('1' + (4 + off / p) % 4), 0};
+        text_c(206, 56, &FONT_M, t, C_AMBER);
+    } else {
+        char t[12] = "";
+        int_text(ui.hits, t);
+        text(196, 52, &FONT_B, t, RGB(110, 230, 140));
+    }
+}
+
+static void tantrum_ui(void)
+{
+    char t[16] = "";
+    int32_t i;
+    for (i = 0; i < 6; i++)                                              /* the taps so far */
+        disc(14 + i * 12, 30, 4, i < (int32_t)ui.ntaps ? C_AMBER : RGB(80, 60, 50));
+    int_text(ui.bpm, t);
+    text_cat(t, " BPM");
+    text(90, 24, &FONT_XS, t, RGB(240, 90, 70));
+}
+
 static void hatch_panel(void)
 {
     char t[40] = "DNA: ";
@@ -518,6 +600,7 @@ static void body_step(uint32_t now)
     ui.look_x *= 0.97f;
     ui.look_y *= 0.97f;
     ui.door *= 0.95f;
+    ui.diner += ((ui.mode == MODE_DINER ? 1.0f : 0.0f) - ui.diner) * 0.15f;
     if (now - ui.blink_at > 2500u + (hash(ui.blink_at) % 3000u)) ui.blink_at = now;
 }
 
@@ -534,10 +617,12 @@ static void draw(void)
     res.metal = ui.mode == MODE_HATCH ? 0u : pet_metal_stage(pet.sickness);
     res.persona = persona;
     res.mouth = pv_mouth() * 1.6f > 1.0f ? 1.0f : pv_mouth() * 1.6f;
-    res.asleep = ui.sleep_until != 0;
+    res.asleep = ui.mode == MODE_SLEEP;
     res.egg = ui.mode == MODE_HATCH;
+    res.angry = ui.mode == MODE_TANTRUM;
     res.fx = ui.visitor ? GFX_DUO_RES_FOOT_X : GFX_FOOT_X;
-    res.fy = GFX_FOOT_Y;
+    res.fy = GFX_FOOT_Y - (ui.mode == MODE_HURDLE ? (int32_t)(ui.jump * (24 - ui.jump)) / 4 : 0);
+    if (ui.mode == MODE_TANTRUM) res.fx += (int32_t)(hash(ui.anim) % 7u) - 3;
     res.sx = 1.0f + ui.inflate + sq * 0.25f;
     res.sy = 1.0f + ui.inflate * 0.6f - sq * 0.3f + ui.stretch * 0.4f + 0.02f * fm_sinf((float)ui.anim * 0.08f);   /* breathing */
     vis = res;
@@ -547,6 +632,7 @@ static void draw(void)
     vis.persona = GENRE_NONE;
     vis.asleep = 0;
     vis.egg = 0;
+    vis.angry = 0;
     vis.fx = GFX_DUO_VIS_FOOT_X;
     vis.fy = GFX_DUO_VIS_FOOT_Y;
     vis.sx = 0.7f + (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.2f : 0.0f);
@@ -560,10 +646,15 @@ static void draw(void)
         if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);
         if (ui.visitor && ui.mode != MODE_HATCH) critter(&vis);
         critter(&res);
+        if (ui.diner > 0.02f) diner_overlay();
         if (ui.mode == MODE_FEED) bubble();
+        if (ui.mode == MODE_BOUNCE) bounce_ui();
+        if (ui.mode == MODE_HURDLE) hurdles_ui();
+        if (ui.mode == MODE_TANTRUM) tantrum_ui();
         if (seq.st_singing && ui.mode == MODE_HOME) bulb(ui.visitor ? 112 : GFX_BULB_X, GFX_BULB_Y - 30);
         if (ui.mode == MODE_HATCH) hatch_panel();
         else if (ui.msg_until) caption();
+        else if (ui.hint[0][0]) hint_band();
         hud();
         cv_blit(0, (uint32_t)sy);
     }

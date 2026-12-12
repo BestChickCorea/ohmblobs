@@ -1,0 +1,78 @@
+# The test build: on every push to main, the firmware is built from source here (the JieLi toolchain and
+# SDK files fetched and checked as fm1-base's own CI does: base/tools/setup_toolchain.sh against its toolchain.lock),
+# the tests run against it, and the files to try it with are committed to the repository's site/ folder:
+#   site/NAME Installer.html   install, this build's firmware inside (Chrome or Edge, from disk)
+#   site/NAME Emulator.html    this build in the browser
+#   site/NAME Guide.html       the manual            (NAME: brand.json)
+#   site/READ_ME_FIRST.txt             what to try
+# So site/ always matches the code beside it. Local builds go to build/site/ (ignored), so a git pull never clashes.
+# A development build (identity: fm1.toml id_prefix + 00, "0.1-dev"); releases are release.yml's, from a vX.Y tag.
+name: Test build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["site/**"]          # (its own commit, and anything only in site/, builds nothing)
+  workflow_dispatch:
+
+permissions:
+  contents: write                      # the commit of site/
+
+concurrency:
+  group: test-build
+  cancel-in-progress: true             # a newer push replaces a run still going
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1 (as fm1-base's CI)
+        with:
+          submodules: recursive        # fm1-base, felucca-bsp
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0 (as fm1-base's CI)
+
+      - name: Python (fm1-base's uv.lock, hash-checked)
+        working-directory: base
+        run: uv sync --frozen
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0 (as fm1-base's CI)
+        with:
+          path: base/.toolchain/downloads
+          key: tools-${{ runner.os }}-${{ hashFiles('base/tools/toolchain.lock') }}
+
+      - name: The pinned JieLi toolchain, SDK files and Node
+        run: base/tools/setup_toolchain.sh --only jieli,ac79-sdk,node
+
+      - name: Emscripten (as release.yml, for the emulator)
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" checkout -q a2b92777574c2feda07994cd4f1079a3dfc151f8   # emsdk 6.0.10
+          "$RUNNER_TEMP/emsdk/emsdk" install 6.0.10
+          "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.10
+
+      - name: Firmware, tests, emulator, guide, installer
+        run: |
+          set -euo pipefail
+          export PATH="$GITHUB_WORKSPACE/base/.venv/bin:$GITHUB_WORKSPACE/base/.toolchain/node/bin:$PATH"
+          set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u
+          ./build.sh                                  # the package (and an installer in build/site)
+          OUT=site tools/build_web.sh                 # emulator, guide, installer, READ_ME_FIRST into site/
+          tests/run_tests.sh
+
+      - name: Commit site/
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git add site
+          if git diff --cached --quiet; then echo "site/ unchanged"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "site/: test build from ${SHA::7}"
+          for i in 1 2 3; do                          # (a push may have landed meanwhile: take it and retry)
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
