@@ -1,4 +1,4 @@
-Synthagotchi 0.7.0 - PROTOTYPE (test build, not published)
+Synthagotchi 0.8.0 - PROTOTYPE (test build, not published)
 
 Try the emulator: open "Synthagotchi Emulator.html" in Chrome or Edge and click its screen.
 Read "Synthagotchi Guide.html" for everything it does. Both open from disk with a double-click:
@@ -18,4 +18,4 @@ Things to try in the emulator
 5. KNOB 1 all the way up (key 2, held): a Tempo Tantrum. Tap a steady beat to ground it.
 6. SAVE (Enter) tucks it in. Reload the page: a new day, your pet still there.
 
-Built 12 Dec 2026 from f179137.
+Built 12 Dec 2026 from 830cb26.
