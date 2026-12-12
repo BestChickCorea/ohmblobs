@@ -5,8 +5,8 @@ for it by playing music: feed it phrases in the mode it craves, pop static greml
 sings its own Turing-machine melodies. Neglect it and it slowly becomes a black metal overlord. Unofficial: not made
 or endorsed by M-VAVE.
 
-**Status: prototype (0.1-dev).** It runs in fm1-base's host simulator and in the browser emulator. It has not run on
-an FM-1 yet.
+**Status: prototype (0.6.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
+FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.md`.
 
 **Try it:** open `site/Synthagotchi Emulator.html` in Chrome or Edge and click the screen; `site/Synthagotchi Guide.html`
 explains everything (see `site/READ_ME_FIRST.txt`).
@@ -78,6 +78,16 @@ Every part of the picture asks the theme pack first and falls back to the drawn 
 arrive one PNG at a time. Packs live in `themes/`, are packed into fm1-base's resource region (256 KB at 0x97000,
 `fm1.toml resources`) at build time, and are installed with the firmware by the installer page. SEL + SELECT switches
 packs; the pet record (version 2) remembers the choice, and version 1 records still load. See `themes/README.md`.
+
+## Versions
+
+`MAJOR.MINOR.PATCH`, kept in one place: `APP_VERSION` in `app/app.h`. `CHANGELOG.md` says what each version
+changed and whether a saved pet carries over. To release: write the entry in `CHANGELOG.md` under `## [X.Y.Z]`,
+commit, then `tools/release.sh X.Y.Z`. It runs the tests, commits, tags `vX.Y.Z`, and builds the versioned files
+into `build/release/X.Y.Z/`: `Synthagotchi Emulator X.Y.Z.html`, `Synthagotchi Guide X.Y.Z.html`, the source zip,
+and (with the JieLi toolchain) `synthagotchi-X.Y.Z.fwsc` and `Synthagotchi Installer X.Y.Z.html`. On the FM-1 a
+release's identity is the `id_prefix` plus the version (FM-1_118 + 000600 for 0.6.0); `./build.sh` alone makes a
+development build of the same version (FM-1_11800). `git push origin vX.Y.Z` makes the signed release on GitHub.
 
 ## GitHub
 

@@ -1,0 +1,71 @@
+# Changelog
+
+Versions are `MAJOR.MINOR.PATCH` ([Semantic Versioning](https://semver.org/)). The project is still in `0.x`, so
+any version can change what the pet saves or how it plays:
+
+- **MINOR** (0.6.0 → 0.7.0): new features.
+- **PATCH** (0.6.0 → 0.6.1): fixes only.
+- **1.0.0**: the first version you'd hand to someone else for their FM-1.
+
+The version lives in one place, `app/app.h` (`APP_VERSION`). `tools/release.sh X.Y.Z` makes a release: it checks
+this file has an entry for it, runs the tests, commits, tags `vX.Y.Z`, and builds the versioned files. On the
+FM-1, a release build's identity is the `id_prefix` plus the version (`FM-1_118` + `000600` for 0.6.0); a plain
+`./build.sh` is a development build of the same version (`FM-1_11800`).
+
+Each entry also says whether the saved pet carries over (its record has its own version, in `app.c`).
+
+## [Unreleased]
+
+## [0.6.0] - 2026-12-12
+
+First version built for the FM-1 itself.
+
+- Contour Bounce: the two notes can be anywhere from C2 to C#6, and the keys jump to the octave that holds them
+  (the OCT button that way glows); they come back afterwards. Right direction: a point. The same interval: a silver
+  star. The very notes: a gold star.
+- Two awards: Silver Star, Golden Ear (30 in all).
+- The FM-1 build: fm1-base's board support (felucca-bsp) fetched; the sequencer without `<string.h>`; the plain
+  compiler barrier and a decimal seed, for fm1-base's device checks.
+- Proper versioning: this file, `tools/release.sh`, version tags.
+- Saved pets carry over.
+
+## [0.5.0] - 2026-12-12
+
+- The pet clock: a pet-hour is 30 s awake (prototype), four times faster asleep at night until 7. Needs move per
+  pet-hour; up to three meals a day; a game played twice in an hour brings less joy. Midnight brings a new day and
+  key (a power-on no longer does). The HUD shows the sun or moon and the hour; windows show dawn, day, dusk, night.
+- Things happen on their own, by the time of day: a friend drops by (and leaves), rain, a bird or owl to echo, a
+  deer, a postcard asking for a tune, the lights flicker, hiccups. Between them it wanders and looks around.
+  SEL + PLAY (prototype) makes the next one happen.
+- Two awards: Birdsong, Pen Pal.
+- Saved pets carry over (record version 3: the clock and its age are added).
+
+## [0.4.0] - 2026-12-12
+
+- Your keys play your own instrument from a speaker in the corner, a little to the left; it listens and nods. Seven
+  instruments, two to start, five unlocked by awards. SEL + PRESETS chooses; "its voice" plays the pet itself.
+- The duet (SEQ) harmonises: a third, fifth, sixth or octave above each note you play (SEL + SEQ picks).
+- 26 awards, personal bests and the hall of fame, kept in their own store object through a Fresh Start and in
+  backups. The trophy room: SEL + HOME.
+- Saved pets carry over. Backups made before 0.4.0 are a different format (version 1).
+
+## [0.3.0] - 2026-12-12
+
+- Theme packs: every part of the picture can be a drawn sprite, kept in the resource region; anything a pack leaves
+  out stays a placeholder. SEL + SELECT switches. The Sketchbook demo pack, templates, and an artist's guide.
+- Marker dots: coloured dots on a drawing say where its eyes, mouth, head, chin, hand and back are, so props sit on
+  each body's own face. Swatches for Procreate, Photoshop, Krita, GIMP, Aseprite.
+- The installer page carries the art.
+- Saved pets carry over (record version 2: the theme).
+
+## [0.2.0] - 2026-12-12
+
+- Every name in one file (`brand.json`): the firmware, the species, the personas, the town, the rooms.
+- Evolution into seven adults, the Corner Diner with friends, Contour Bounce, Rhythm Hurdles, Tempo Tantrum, the
+  lullaby, static gremlins.
+- The guide, the installer tooling, GitHub workflows (from Subtract 101's).
+
+## [0.1.0] - 2026-12-12
+
+- The first playable prototype on fm1-base: four species, the Turing-machine sequencer, the screen, the browser
+  emulator.

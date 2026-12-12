@@ -6,7 +6,7 @@
 #   site/NAME Guide.html       the manual            (NAME: brand.json)
 #   site/READ_ME_FIRST.txt             what to try
 # So site/ always matches the code beside it. Local builds go to build/site/ (ignored), so a git pull never clashes.
-# A development build (identity: fm1.toml id_prefix + 00, "0.1-dev"); releases are release.yml's, from a vX.Y tag.
+# A development build (identity: fm1.toml id_prefix + 00, app.h's APP_VERSION); releases are release.yml's, from a vX.Y.Z tag.
 name: Test build
 
 on:
