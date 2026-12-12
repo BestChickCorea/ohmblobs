@@ -1,8 +1,8 @@
 {
-  "_comment": "Every name the firmware, the pages and the build use. Edit here, then run: python3 tools/brand.py (it writes app/brand.h and updates app/fm1.toml and app/words.tsv). Working names: all of these may change.",
-  "name": "Synthagotchi",
-  "slug": "synthagotchi",
-  "repo": "BestChickCorea/synthagotchi",
+  "_comment": "Every name the firmware, the pages and the build use. Edit here, then run: python3 tools/brand.py (it writes app/brand.h and updates app/fm1.toml and app/words.tsv). formerly: earlier slugs, so a pet kept in the browser under an old name moves over.",
+  "name": "Ohmblobs",
+  "slug": "ohmblobs",
+  "repo": "BestChickCorea/ohmblobs",
   "tagline": "a cozy musical pet that lives in your FM-1",
   "description": "A musical virtual pet for the M-VAVE FM-1. Hatch one of four synth creatures, feed it by playing in the mode it craves, pop static gremlins with the filter, and jam while it sings its own Turing-machine melodies. Neglect it and it slowly turns into a black metal overlord.",
   "town": "Timber Hollow",
@@ -47,5 +47,8 @@
     "Ridge Overlook",
     "Corner Bodega",
     "Velvet Stage"
+  ],
+  "formerly": [
+    "synthagotchi"
   ]
 }

@@ -1,5 +1,5 @@
-# Synthagotchi in the host simulator: python3 base/tools/build.py app --host, then
-#   app/build/host/synthagotchi_host app/tests/basic.txt app/build/host
+# Ohmblobs in the host simulator: python3 base/tools/build.py app --host, then
+#   app/build/host/ohmblobs_host app/tests/basic.txt app/build/host
 wait 900
 expect hatched 0
 expect mode 0

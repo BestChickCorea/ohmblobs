@@ -1,5 +1,5 @@
-# Synthagotchi's games in the host simulator (python3 base/tools/build.py app --host):
-#   app/build/host/synthagotchi_host app/tests/games.txt build/games
+# Ohmblobs's games in the host simulator (python3 base/tools/build.py app --host):
+#   app/build/host/ohmblobs_host app/tests/games.txt build/games
 wait 900
 turn SELECT 1
 tap PLAY

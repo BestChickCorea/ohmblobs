@@ -1,5 +1,5 @@
 /*
- * pet_types.h - Shared enums for Synthagotchi (M-VAVE FM-1 virtual pet).
+ * pet_types.h - Shared enums for Ohmblobs (M-VAVE FM-1 virtual pet).
  * Pure C99, no platform dependencies. Safe to include from ISR code.
  */
 #ifndef PET_TYPES_H

@@ -166,7 +166,7 @@ static const food_t FOODS[4] = {{PET_MODE_LYDIAN, "SWEET", "LYDIAN PIE"},
 
 /* ------------------------------------------------------------------ main -> render: the key ring --- */
 enum { EV_ON, EV_OFF, EV_DRUM, EV_SPECIES, EV_ALL_OFF, EV_PET_ON, EV_PET_OFF, EV_HOLD_ON, EV_HOLD_OFF, EV_VISITOR,
-       EV_PLAYER, EV_BIRD_ON, EV_BIRD_OFF, EV_RAIN, EV_TALK, EV_ECHO, EV_TONE };
+       EV_PLAYER, EV_BIRD_ON, EV_BIRD_OFF, EV_RAIN, EV_TALK, EV_ECHO, EV_TONE, EV_LANE_OFF };
 #define RING 64u
 static volatile uint32_t kring[RING];
 static volatile uint32_t kring_w, kring_r;
@@ -247,6 +247,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         case EV_TALK: pv_talk(a & 1u, a >> 1, b & 15u, (b >> 4) & 3u, (int32_t)(b >> 6 & 15u) - 8); break;
         case EV_ECHO: pv_echo(a); break;
         case EV_TONE: pv_player_tone(a); break;
+        case EV_LANE_OFF: pv_lane_off(a); break;
         default: pv_all_off(); break;
         }
     }
@@ -310,6 +311,7 @@ static struct {
     /* the lullaby */
     uint8_t lull;
     uint32_t key_at[NKEYS], last_off_at, last_note_dur;
+    uint8_t key_sounding[NKEYS];                   /* the note each held key started (the octave may change before it's let go) */
     int32_t last_note;
     uint32_t last_on_at, last_key;
     /* the creature's body */
@@ -725,7 +727,11 @@ void app_init(void)
 
 static void go_home(void)
 {
-    if (ui.mode == MODE_BOUNCE) ui.octave = ui.oct_before;   /* a game left early: the keys come back too */
+    if (ui.mode == MODE_BOUNCE) {        /* a game left early: its two notes end, the keys come back */
+        ui.octave = ui.oct_before;
+        if (ui.phase == 1u) post(EV_PET_OFF, ui.taps[0], 0);
+        if (ui.phase == 3u) post(EV_PET_OFF, ui.taps[1], 0);
+    }
     if (ui.holding[0]) { post(EV_HOLD_OFF, ui.holding[0], 0); post(EV_HOLD_OFF, ui.holding[1], 0); ui.holding[0] = 0; }
     ui.mode = MODE_HOME;
     hint(0, 0);
@@ -1308,6 +1314,7 @@ static uint32_t event_weight(uint32_t e)   /* how likely each is, now: the time 
 
 static void event_end(const char *a, const char *b)
 {
+    if (ui.ev == EVT_BIRD || ui.ev == EVT_OWL) post(EV_LANE_OFF, PV_LANE_BIRD, 0);   /* its call ends with it */
     if (ui.ev_at && (int32_t)(ui.ev_at - (ui.now + PET_HOUR_MS)) < 0) ui.ev_at = ui.now + PET_HOUR_MS;   /* a breather */
     if (ui.ev == EVT_RAIN) post(EV_RAIN, pet.weather == 2u ? 45u : 0u, 0);
     ui.ev = EV_NONE;
@@ -1455,7 +1462,13 @@ static void events_step(void)            /* every frame */
         app_say("SEE YOU!", t);
     }
     if (!ui.ev && ui.ev_until && (int32_t)(ui.now - ui.ev_until) >= 0) { ui.ev_until = 0; hint(0, 0); }   /* the knock's hint */
-    if (ui.mode != MODE_HOME) return;
+    if (ui.mode != MODE_HOME) {          /* away from home mid-call: the bird stops, and sings it again later */
+        if ((ui.ev == EVT_BIRD || ui.ev == EVT_OWL) && (ui.call_phase & 1u)) {
+            post(EV_LANE_OFF, PV_LANE_BIRD, 0);
+            ui.call_phase = 0;
+        }
+        return;
+    }
     idle_step();
     chat_step();
     if (ui.song_at && (int32_t)(ui.now - ui.song_at) >= 0) {   /* it breaks into song */
@@ -1582,6 +1595,7 @@ static void key_down(uint32_t k, uint32_t held_now)
         if (note >= 60) wake();
     }
     post(EV_ON, (uint32_t)note, 100u);
+    ui.key_sounding[k] = (uint8_t)note;
     if (ui.duet && ui.mode == MODE_HOME) {   /* the duet: it sings a harmony to each note you play */
         ui.harm[k] = harmony_note((uint32_t)note);
         post(EV_PET_ON, ui.harm[k], 84u);
@@ -1646,9 +1660,10 @@ static void key_down(uint32_t k, uint32_t held_now)
 static void key_up(uint32_t k)
 {
     uint32_t held = ui.now - ui.key_at[k];
-    post(EV_OFF, (uint32_t)key_note(k), 0);
+    uint32_t note = ui.key_sounding[k];  /* the note it started, whatever the octave is now */
+    post(EV_OFF, note, 0);
     if (ui.harm[k]) { post(EV_PET_OFF, ui.harm[k], 0); ui.harm[k] = 0; }
-    events_key((uint32_t)key_note(k), held, 0);
+    events_key(note, held, 0);
     if (held >= 1500u) habit(H_AMBIENT, 2);  /* long pads */
     ui.last_off_at = ui.now;
     ui.last_note_dur = held;
@@ -2145,6 +2160,9 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "sandbox")) *got = rec.sandbox;
     else if (!strcmp(what, "chats")) *got = ui.chats;
     else if (!strcmp(what, "songs")) *got = ui.songs;
+    else if (!strcmp(what, "held_you")) *got = (int)pv_held(PV_LANE_PLAYER);
+    else if (!strcmp(what, "held_it")) *got = (int)pv_held(PV_LANE_MELODY);
+    else if (!strcmp(what, "held_bird")) *got = (int)pv_held(PV_LANE_BIRD);
     else if (!strcmp(what, "voice")) *got = pet.voice;
     else if (!strcmp(what, "look")) *got = pet.fur_look;
     else if (!strcmp(what, "weather")) *got = pet.weather;

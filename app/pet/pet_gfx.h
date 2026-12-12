@@ -1,5 +1,5 @@
 /*
- * pet_gfx.h - 240x240 screen map + strip renderer API for Synthagotchi.
+ * pet_gfx.h - 240x240 screen map + strip renderer API for Ohmblobs.
  *
  * Coordinate system: origin top-left, x right, y down, pixels, inclusive
  * top-left / exclusive bottom-right (x .. x+w-1).

@@ -1,5 +1,5 @@
 # Your instrument, its voice, the duet's harmony, awards, the trophy room, the hall of fame (kept through a Fresh Start)
-#   app/build/host/synthagotchi_host app/tests/awards.txt OUTDIR
+#   app/build/host/ohmblobs_host app/tests/awards.txt OUTDIR
 wait 900
 tap PLAY
 wait 2400

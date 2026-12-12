@@ -1,5 +1,5 @@
 # A life, fast: hatched, grown to a teen (10 min awake), then an adult (25 min) shaped by what it heard
-#   app/build/host/synthagotchi_host app/tests/life.txt build/life
+#   app/build/host/ohmblobs_host app/tests/life.txt build/life
 wait 900
 tap PLAY
 wait 300

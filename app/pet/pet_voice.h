@@ -29,6 +29,8 @@ void pv_note_off(uint32_t lane, uint32_t note);
 void pv_drum(uint32_t note, uint32_t vel);           /* GM numbers: 36 kick, 38 snare, 42 hat ... */
 void pv_param(uint32_t id, int32_t value);           /* PetSeqParam */
 void pv_all_off(void);
+void pv_lane_off(uint32_t lane);
+uint32_t pv_held(uint32_t lane);                   /* how many notes are held on a lane (the tests) */                     /* every note held on one lane: let go */
 void pv_rain(uint32_t level);                        /* 0..127: rain on the roof (a random event) */
 /* talk: a formant voice says a little phrase of nonsense syllables. who: 0 the pet, 1 its friend; species picks the
  * voice (pitch, vowel size, consonants); contour: PV_SAY_* */

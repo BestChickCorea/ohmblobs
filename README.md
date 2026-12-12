@@ -1,4 +1,4 @@
-# Synthagotchi (working name)
+# Ohmblobs
 
 A cozy, slightly uncanny musical pet that lives inside the M-VAVE FM-1. Hatch one of four synth creatures and care
 for it by playing music: feed it phrases in the mode it craves, pop static gremlins with the filter, and jam while it
@@ -8,7 +8,7 @@ or endorsed by M-VAVE.
 **Status: prototype (0.8.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
 FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.md`.
 
-**Try it:** open `site/Synthagotchi Emulator.html` in Chrome or Edge and click the screen; `site/Synthagotchi Guide.html`
+**Try it:** open `site/Ohmblobs Emulator.html` in Chrome or Edge and click the screen; `site/Ohmblobs Guide.html`
 explains everything (see `site/READ_ME_FIRST.txt`).
 
 ## Renaming
@@ -53,8 +53,8 @@ Built the way [Subtract 101](https://github.com/BestChickCorea/subtract-101) is:
 
     git clone --recursive <this repository>
     tests/run_tests.sh                       # sequencer tests + the host simulator (any Linux or macOS with cc)
-    OUT=site tools/build_web.sh              # site/Synthagotchi Emulator.html (clang + wasi-libc, or Emscripten)
-    python3 base/tools/build.py app          # the firmware: app/build/synthagotchi.fwsc (JieLi toolchain)
+    OUT=site tools/build_web.sh              # site/Ohmblobs Emulator.html (clang + wasi-libc, or Emscripten)
+    python3 base/tools/build.py app          # the firmware: app/build/ohmblobs.fwsc (JieLi toolchain)
 
 ## The controls
 
@@ -84,8 +84,8 @@ packs; the pet record (version 2) remembers the choice, and version 1 records st
 `MAJOR.MINOR.PATCH`, kept in one place: `APP_VERSION` in `app/app.h`. `CHANGELOG.md` says what each version
 changed and whether a saved pet carries over. To release: write the entry in `CHANGELOG.md` under `## [X.Y.Z]`,
 commit, then `tools/release.sh X.Y.Z`. It runs the tests, commits, tags `vX.Y.Z`, and builds the versioned files
-into `build/release/X.Y.Z/`: the emulator, the guide, `synthagotchi-X.Y.Z-source.zip`, and (with the JieLi
-toolchain) `synthagotchi-X.Y.Z.fwsc` and the installer page; each page shows its version. On the FM-1 a
+into `build/release/X.Y.Z/`: the emulator, the guide, `ohmblobs-X.Y.Z-source.zip`, and (with the JieLi
+toolchain) `ohmblobs-X.Y.Z.fwsc` and the installer page; each page shows its version. On the FM-1 a
 release's identity is the `id_prefix` plus the version (FM-1_118 + 000600 for 0.6.0); `./build.sh` alone makes a
 development build of the same version (FM-1_11800). `git push origin vX.Y.Z` makes the signed release on GitHub.
 

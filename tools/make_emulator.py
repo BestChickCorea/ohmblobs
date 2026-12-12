@@ -25,6 +25,7 @@ build = f"Firmware {version} ({commit}{'+' if dirty else ''}), built {day}."
 page = (root / "web/emulator.html").read_text()
 page = page.replace('href="{{NAME}} Guide.html"', 'href="' + os.environ.get("FW_GUIDE_URL", brand["name"] + " Guide.html") + '"')
 fill = {"NAME": brand["name"], "NAME_UPPER": brand["name"].upper(), "SLUG": brand["slug"], "TOWN": brand["town"]}
+fill["FORMERLY"] = json.dumps([f + ".emu." for f in brand.get("formerly", [])])
 fill.update({f"S{i}": s["name"] for i, s in enumerate(brand["species"])})
 for k, v in fill.items():
     page = page.replace("{{" + k + "}}", v)

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* Synthagotchi's screen: included by app.c (static, in the unity build), drawn on fm1-base's canvas (gfx.c cv_*)
+/* Ohmblobs's screen: included by app.c (static, in the unity build), drawn on fm1-base's canvas (gfx.c cv_*)
  * in six 240 x 40 strips. Everything is shapes, not bitmaps: spans, discs, ellipses and text, so the rooms and the
  * creature cost no flash for art yet (the paper-doll sprites come later, at the same anchors: pet_gfx.h).
  * Coordinates below are the screen's; each helper clips to the strip being drawn. */

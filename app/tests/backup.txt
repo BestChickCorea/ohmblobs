@@ -1,5 +1,5 @@
 # The pet backed up and restored over USB (fm1.toml backup = true), in the host simulator:
-#   app/build/host/synthagotchi_host app/tests/backup.txt OUTDIR
+#   app/build/host/ohmblobs_host app/tests/backup.txt OUTDIR
 wait 900
 # a Bellows hatched, and backed up as the installer's "Back up first" would
 turn SELECT 1

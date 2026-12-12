@@ -16,6 +16,19 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+- The name: **Ohmblobs** (it was Synthagotchi through 0.8.0). The firmware's ID stays FM-1_118, so it installs over
+  Synthagotchi as an update, and your pet, awards and settings carry over. A pet kept in the browser emulator under
+  the old name moves over the first time the Ohmblobs emulator opens.
+- No more stuck notes:
+  - a key let go after the octave changed (OCT buttons, or Contour Bounce jumping the keys) now ends the note it
+    started (it used to end the note in the new octave, leaving yours sounding);
+  - Contour Bounce left in the middle of one of its notes ends it;
+  - a bird's or owl's call cut short (its event ending, or you going off to feed it) ends its note;
+  - a safety net in the voice: none of the pets' own notes is held longer than 20 seconds.
+- Saved pets and records carry over unchanged.
+
 ## [0.8.0] - 2026-12-12
 
 - The knobs: alone, how things look; with SEL, how they sound. KNOB 1 its colour (SEL: mutation), KNOB 2 the sweep

@@ -1,5 +1,5 @@
 # The settings (SEL + SAVE), Sandbox mode, the knobs' musical jobs, and talk
-#   app/build/host/synthagotchi_host app/tests/settings.txt OUTDIR
+#   app/build/host/ohmblobs_host app/tests/settings.txt OUTDIR
 wait 900
 tap PLAY
 wait 2400

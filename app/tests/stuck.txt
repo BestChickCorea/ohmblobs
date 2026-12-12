@@ -1,0 +1,54 @@
+# No stuck notes: a key let go after the octave changed; Contour Bounce left mid-note; a bird's call cut short;
+# the duet's harmony
+wait 900
+tap PLAY
+wait 2400
+# you: hold a key, change the octave, let go
+key 10 down
+wait 100
+tap OCT+
+wait 100
+key 10 up
+wait 300
+expect held_you 0
+tap OCT-
+# Contour Bounce, left while its first note sounds
+tap LFO
+wait 650
+tap HOME
+wait 300
+expect held_it 0
+# the duet: hold, change octave, let go
+tap SEQ
+wait 100
+key 5 down
+wait 100
+tap OCT+
+key 5 up
+wait 200
+expect held_you 0
+expect held_it 0
+tap OCT-
+tap SEQ
+# a bird, then off to feed in the middle of its call
+press SEL
+tap SAVE
+release SEL
+wait 100
+turn SELECT 1
+tap HOME
+wait 100
+press SEL
+tap PLAY
+release SEL
+press SEL
+tap PLAY
+release SEL
+press SEL
+tap PLAY
+release SEL
+wait 330
+expect event 3
+tap ENV
+wait 300
+expect held_bird 0

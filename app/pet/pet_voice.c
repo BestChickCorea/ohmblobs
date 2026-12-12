@@ -324,6 +324,20 @@ static inline float talk_sample(talker_t *k)
     return s;
 }
 
+uint32_t pv_held(uint32_t lane)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < PV_VOICES; i++) n += v[i].held && v[i].lane == lane && v[i].stage < 3;
+    return n;
+}
+
+void pv_lane_off(uint32_t lane)
+{
+    uint32_t i;
+    for (i = 0; i < PV_VOICES; i++)
+        if (v[i].held && v[i].lane == lane) { v[i].held = 0; if (v[i].stage < 3) v[i].stage = 3; }
+}
+
 void pv_all_off(void)
 {
     uint32_t i;
@@ -460,6 +474,8 @@ void pv_render(float *l, float *r, uint32_t n)
             voice_t *o = &v[k];
             float x;
             if (o->stage == 4) continue;
+            if (o->held && o->t > 20.0f && o->lane != PV_LANE_PLAYER && o->lane != PV_LANE_HARMONY && o->stage < 3)
+                o->stage = 3;            /* a safety net: none of its own notes is held past 20 s */
             e = env_step(o, &o->P->env);
             x = voice_sample(o) * e * o->vel;
             o->t += isr;

@@ -1,9 +1,9 @@
-# Synthagotchi build settings (base/tools/build.py)
-name = "SYNTHAGOTCHI"
+# Ohmblobs build settings (base/tools/build.py)
+name = "OHMBLOBS"
 id_prefix = "FM-1_118"         # package identity (chosen for 0.6.0; keep it): dev builds FM-1_11800, releases
                                # FM-1_118XXYYZZ. Unique to this firmware (fm1-dev wiki: Firmware Package Format)
-usb_manufacturer = "Synthagotchi"
-usb_product = "Synthagotchi"
+usb_manufacturer = "Ohmblobs"
+usb_product = "Ohmblobs"
 o2 = ["pet/pet_seq.c", "pet/pet_music.c", "pet/pet_voice.c"]   # the sequencer and the voice, compiled at -O2
 include = ["pet"]
 gen = ["../tools/theme_pack.py --out {gen}"]   # the theme packs (themes/): the art and its ids
@@ -14,12 +14,12 @@ backup = true                  # the pet backed up and restored over USB (the in
 backup_ext = "pet"
 backup_holds = "your pet"
 tagline = "a cozy musical pet that lives in your FM-1"
-repo = "https://github.com/BestChickCorea/synthagotchi"
+repo = "https://github.com/BestChickCorea/ohmblobs"
 licence = "MPL-2.0"
 credits = ""
 author = "BestChickCorea"
 description = "A musical virtual pet for the M-VAVE FM-1. Hatch one of four synth creatures, feed it by playing in the mode it craves, pop static gremlins with the filter, and jam while it sings its own Turing-machine melodies. Neglect it and it slowly turns into a black metal overlord."
 tags = ["synth", "generative"]
-install = "https://bestchickcorea.github.io/synthagotchi/install/"
-site = "https://bestchickcorea.github.io/synthagotchi/"
+install = "https://bestchickcorea.github.io/ohmblobs/install/"
+site = "https://bestchickcorea.github.io/ohmblobs/"
 screenshot = "docs/img/screen-home.png"

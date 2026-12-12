@@ -151,6 +151,16 @@ const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const toB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 const KEYPFX = '{{SLUG}}.emu.';
+(function moveOver() {                    /* a pet kept under an earlier name (brand.json formerly) moves to this one */
+  try {
+    const old = {{FORMERLY}};
+    const mine = Object.keys(localStorage).some(k => k.startsWith(KEYPFX));
+    if (mine) return;
+    for (const p of old)
+      for (const k of Object.keys(localStorage))
+        if (k.startsWith(p)) localStorage.setItem(KEYPFX + k.slice(p.length), localStorage.getItem(k));
+  } catch (e) {}
+})();
 
 /* ---- the panel. Indices are the firmware's (fm1-base plat.h): buttons B_FX .. B_OCTUP, encoders EN_SELECT .. EN_K4 ---- */
 const BTN = ['FX', 'SEL', 'ENV', 'LFO', 'EDIT', 'GLO', 'HOME', 'SAVE', 'ARP', 'SEQ', 'PLAY/STOP', 'REC', 'OCT−', 'OCT+'];

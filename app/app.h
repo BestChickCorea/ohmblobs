@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* Synthagotchi: the app's half of the contract with fm1-base (base/include/plat.h, device/unity.c,
+/* Ohmblobs: the app's half of the contract with fm1-base (base/include/plat.h, device/unity.c,
  * host/plat_host.c). A musical virtual pet that lives in the FM-1. */
 #pragma once
 #include <stdint.h>
 #include "plat.h"
 
-#define APP_NAME "SYNTHAGOTCHI"
+#define APP_NAME "OHMBLOBS"
 #ifndef APP_VERSION                      /* a release build passes its own (base/tools/build.py --release X.Y) */
 #define APP_VERSION "0.8.0"
 #endif

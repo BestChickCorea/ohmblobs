@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
-# Synthagotchi's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
-# url: https://bestchickcorea.github.io/synthagotchi/words/
-SYNTHAGOTCHI	synthagotchi
+# Ohmblobs's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
+# url: https://bestchickcorea.github.io/ohmblobs/words/
+OHMBLOBS	ohmblobs
 ALGOR	algor
 BELLOWS	bellows
 SPLINE	spline

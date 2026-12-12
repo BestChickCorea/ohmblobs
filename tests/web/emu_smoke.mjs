@@ -1,4 +1,4 @@
-// Synthagotchi's app.wasm, driven headless the way the emulator page drives it (same imports, same calls):
+// Ohmblobs's app.wasm, driven headless the way the emulator page drives it (same imports, same calls):
 // boot, hatch an egg, a key, the screen. Exit 0 = it starts, hatches, sounds and draws.
 //   node tests/web/emu_smoke.mjs app/build/emu/app.wasm [screen.png]
 import fs from "node:fs";

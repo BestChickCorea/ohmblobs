@@ -1,5 +1,5 @@
 # Theme packs: the Sketchbook demo pack (themes/sketchbook) by default, then the placeholders (SEL + SELECT)
-#   app/build/host/synthagotchi_host app/tests/themes.txt OUTDIR
+#   app/build/host/ohmblobs_host app/tests/themes.txt OUTDIR
 wait 900
 expect themes 2
 expect theme 1

@@ -1,5 +1,5 @@
 # The guide's screenshots (docs/img): python3 base/tools/build.py app --host, then
-#   app/build/host/synthagotchi_host app/tests/screens.txt docs/img
+#   app/build/host/ohmblobs_host app/tests/screens.txt docs/img
 wait 900
 turn SELECT 1
 wait 600
