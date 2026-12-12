@@ -648,13 +648,38 @@ static void diner_overlay(void)           /* the Corner Diner Booth slides up: c
         disc(24 + i * 17, 232 + 0 * dy, 2, i < (int32_t)ui.fed_notes ? C_AMBER : RGB(100, 40, 40));
 }
 
+static void star(int32_t cx, int32_t cy, int32_t r, uint16_t c)   /* a five-pointed star: each pixel tested */
+{
+    float px[10], py[10];
+    int32_t x, y, i, j;
+    for (i = 0; i < 10; i++) {           /* the outer points and the inner corners, from the top */
+        float a = -1.5707963f + (float)i * 0.6283185f, rr = (i & 1) ? (float)r * 0.42f : (float)r;
+        px[i] = rr * fm_cosf(a);
+        py[i] = rr * fm_sinf(a);
+    }
+    for (y = -r; y <= r; y++)
+        for (x = -r; x <= r; x++) {
+            int in = 0;
+            for (i = 0, j = 9; i < 10; j = i++)   /* even-odd: inside the outline */
+                if (((py[i] > (float)y) != (py[j] > (float)y)) &&
+                    ((float)x < (px[j] - px[i]) * ((float)y - py[i]) / (py[j] - py[i]) + px[i]))
+                    in = !in;
+            if (in) span(cx + x, cx + x + 1, cy + y, c);
+        }
+}
+
 static void bounce_ui(void)
 {
     int32_t i;
-    for (i = 0; i < (int32_t)BOUNCE_ROUNDS; i++)
-        disc(14 + i * 12, 30, 4, i < (int32_t)ui.round ? (i < (int32_t)ui.score ? RGB(110, 230, 140) : RGB(220, 70, 60)) : RGB(80, 60, 50));
+    for (i = 0; i < (int32_t)BOUNCE_ROUNDS; i++) {                /* each round: missed, right, a silver or gold star */
+        uint32_t r = ui.bstar[i];
+        if (r >= 3u) star(14 + i * 14, 31, 6, r == 4u ? RGB(255, 210, 60) : RGB(200, 210, 225));
+        else disc(14 + i * 14, 30, 4, r == 2u ? RGB(110, 230, 140) : r == 1u ? RGB(220, 70, 60) : RGB(80, 60, 50));
+    }
     if (ui.phase == 4u) text_c(204, 60, &FONT_M, "?", C_AMBER);
-    if (ui.phase == 5u) text_c(204, 60, &FONT_B, ui.result > 0 ? "YES!" : "NOPE", ui.result > 0 ? RGB(110, 230, 140) : RGB(240, 90, 70));
+    if (ui.phase == 5u)
+        text_c(204, 60, &FONT_B, ui.result == 3 ? "GOLD!" : ui.result == 2 ? "SILVER!" : ui.result > 0 ? "YES!" : "NOPE",
+               ui.result == 3 ? RGB(255, 210, 60) : ui.result == 2 ? RGB(200, 210, 225) : ui.result > 0 ? RGB(110, 230, 140) : RGB(240, 90, 70));
 }
 
 static void hurdles_ui(void)
@@ -888,7 +913,7 @@ static void trophy_room(void)
     if (ui.page == 0) {                            /* the awards */
         uint32_t got = popcount(rec.awards);
         for (i = 0; i < A_COUNT; i++)
-            badge(24 + (int32_t)(i % 7u) * 32, 54 + (int32_t)(i / 7u) * 34, i, has_award(i), i == ui.cursor);
+            badge(24 + (int32_t)(i % 7u) * 32, 50 + (int32_t)(i / 7u) * 28, i, has_award(i), i == ui.cursor);
         box(0, 190, 240, 50, mix(C_INK, RGB(0, 0, 0), 120));
         text_c(120, 192, &FONT_XS, AWARDS[ui.cursor % A_COUNT].name, has_award(ui.cursor % A_COUNT) ? C_AMBER : C_FOG);
         text_c(120, 205, &FONT_XS, AWARDS[ui.cursor % A_COUNT].how, C_CREAM);

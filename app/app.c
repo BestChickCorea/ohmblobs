@@ -84,7 +84,7 @@ typedef struct {
     uint32_t notes;                      /* notes you've played, all time */
     uint16_t meals, diners, gremlins, bounces, hurdles, pets, duet_s, lullabies;
     uint8_t best_bounce, best_hurdles, best_meal, dishes;   /* dishes: Modal Cooking's four, a bit each */
-    uint8_t rooms, species_adult, personas, rsv;           /* masks: rooms visited, species and personas raised */
+    uint8_t rooms, species_adult, personas, best_gold;     /* masks: rooms, species and personas raised; gold stars in a game */
     uint16_t best_days, best_score;
     hof_t hof[HOF_N];
 } rec_t;
@@ -94,7 +94,7 @@ static uint8_t rec_dirty;
 
 enum { A_HATCH, A_MEAL, A_GOURMET, A_CHEF, A_BY_HEART, A_EARS, A_PITCH, A_HOPPER, A_SWEEP, A_GROUNDED, A_EAR_POP,
        A_GHOST, A_LULLABY, A_NEIGHBOUR, A_REGULAR, A_SOUVENIR, A_DUET, A_NOTES1K, A_NOTES10K, A_EXPLORER, A_TEEN,
-       A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_BIRDSONG, A_PEN_PAL, A_COUNT };
+       A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_BIRDSONG, A_PEN_PAL, A_SILVER, A_GOLD, A_COUNT };
 typedef struct { const char *name, *how; uint8_t unlock; } award_t;   /* unlock: an instrument, 0xFF none */
 static const award_t AWARDS[A_COUNT] = {
     {"HATCHLING", "HATCH AN EGG", 0xFF},
@@ -125,6 +125,8 @@ static const award_t AWARDS[A_COUNT] = {
     {"SEVEN DAYS", "A PET'S 7TH DAY", 0xFF},
     {"BIRDSONG", "ECHO A BIRD'S (OR OWL'S) CALL", 0xFF},
     {"PEN PAL", "ANSWER A POSTCARD IN ITS MODE", 0xFF},
+    {"SILVER STAR", "BOUNCE: PLAY THE EXACT INTERVAL", 0xFF},
+    {"GOLDEN EAR", "BOUNCE: PLAY BOTH NOTES EXACTLY", 0xFF},
 };
 #define INST_FREE 0x03u                  /* the upright piano and the kalimba: yours from the start */
 
@@ -278,6 +280,8 @@ static struct {
     uint32_t tick_at, quiet_master_at;
     /* Contour Bounce */
     uint8_t round, score, interval, answer_up, answered, first_key_set;
+    uint8_t bstar[8], silver, gold;                /* each round: 1 missed, 2 right, 3 silver (the interval), 4 gold (the notes) */
+    int8_t oct_before;                             /* the keys' octave before the game jumped it */
     int32_t first_key;
     uint32_t phase_at;                             /* when the current step of a game began */
     uint8_t phase;
@@ -614,6 +618,7 @@ void app_init(void)
 
 static void go_home(void)
 {
+    if (ui.mode == MODE_BOUNCE) ui.octave = ui.oct_before;   /* a game left early: the keys come back too */
     if (ui.holding[0]) { post(EV_HOLD_OFF, ui.holding[0], 0); post(EV_HOLD_OFF, ui.holding[1], 0); ui.holding[0] = 0; }
     ui.mode = MODE_HOME;
     hint(0, 0);
@@ -775,12 +780,25 @@ static void pop_gremlin(const char *how)
 #define BOUNCE_ROUNDS 6u
 static void bounce_round(void)           /* it sings two notes: the interval shrinks as you get them right */
 {
-    int32_t a = 60 + (int32_t)(rnd() % 7u), b;
+    int32_t a = 36 + (int32_t)(rnd() % 50u), b, lo, hi, o, best = 0, bd = 999;   /* anywhere from C2 to C#6 */
     ui.answer_up = (uint8_t)(rnd() & 1u);
     b = a + (ui.answer_up ? 1 : -1) * (int32_t)ui.interval;
-    ui.first_key = clamp(a, 48, 84);
+    lo = a < b ? a : b;
+    hi = a < b ? b : a;
+    for (o = -2; o <= 2; o++) {          /* the keys jump to the octave the two notes sit in (the nearest that holds both) */
+        int32_t bed = PET_KEY_LOWEST_NOTE + 12 * o, d = (lo + hi) / 2 - (bed + 13);
+        if (lo >= bed && hi <= bed + NKEYS - 1 && (d < 0 ? -d : d) < bd) { bd = d < 0 ? -d : d; best = o; }
+    }
+    if (bd == 999) { a = 60 + (int32_t)(rnd() % 7u); b = a + (ui.answer_up ? 1 : -1) * (int32_t)ui.interval; best = 0; }
+    {                                    /* the hint says where the keys are now */
+        char t[28] = "UP OR DOWN? KEYS AT OCT ";
+        ui.octave = (int8_t)best;
+        text_cat(t, best > 1 ? "+2" : best > 0 ? "+1" : best == 0 ? "0" : best < -1 ? "-2" : "-1");
+        hint(t, "PLAY THE TWO: SILVER OR GOLD");
+    }
+    ui.first_key = a;
     ui.taps[0] = (uint32_t)a;            /* (the two notes, for the cue) */
-    ui.taps[1] = (uint32_t)clamp(b, 40, 90);
+    ui.taps[1] = (uint32_t)b;
     ui.phase = 0;
     ui.phase_at = ui.now;
     ui.answered = 0;
@@ -789,27 +807,44 @@ static void bounce_round(void)           /* it sings two notes: the interval shr
 }
 static void start_bounce(void)
 {
+    uint32_t i;
     ui.mode = MODE_BOUNCE;
     ui.round = 0;
-    ui.score = 0;
+    ui.score = ui.silver = ui.gold = 0;
+    for (i = 0; i < 8u; i++) ui.bstar[i] = 0;
     ui.interval = 7;
-    hint("UP OR DOWN?", "TURN A KNOB, OR PLAY TWO KEYS");
+    ui.oct_before = ui.octave;
+    hint("UP OR DOWN? PLAY THE TWO NOTES", "FOR A SILVER OR GOLD STAR");
     seq_update();
     app_say("CONTOUR BOUNCE", "LISTEN: UP OR DOWN?");
     bounce_round();
     ui.phase_at = ui.now + 600u;         /* a breath first */
 }
-static void bounce_answer(int up)
+static void bounce_answer(int up, int32_t k1, int32_t k2)   /* k1, k2: the two keys' notes (-1: a knob) */
 {
     if (ui.phase < 4u || ui.answered) return;
     ui.answered = 1;
     if ((up != 0) == (ui.answer_up != 0)) {
+        int32_t iv = k2 - k1;
         ui.score++;
         ui.result = 1;
+        ui.bstar[ui.round % 8u] = 2;
+        if (k1 >= 0 && k1 == (int32_t)ui.taps[0] && k2 == (int32_t)ui.taps[1]) {   /* gold: the very notes */
+            ui.bstar[ui.round % 8u] = 4;
+            ui.gold++;
+            ui.result = 3;
+            post(EV_DRUM, 51u, 90u);
+        } else if (k1 >= 0 && (iv < 0 ? -iv : iv) == (int32_t)ui.interval) {   /* silver: the interval, anywhere */
+            ui.bstar[ui.round % 8u] = 3;
+            ui.silver++;
+            ui.result = 2;
+            post(EV_DRUM, 42u, 90u);
+        }
         if (ui.interval > 1u) ui.interval--;   /* stealth: the next interval is smaller */
         post(EV_DRUM, 37u, 80u);
     } else {
         ui.result = -1;
+        ui.bstar[ui.round % 8u] = 1;
         if (ui.interval < 7u) ui.interval++;
         post(EV_DRUM, 36u, 60u);
     }
@@ -825,14 +860,18 @@ static void bounce_step(void)
     case 1: if (t >= 380u) { post(EV_PET_OFF, ui.taps[0], 0); ui.phase = 2; ui.phase_at = ui.now; } break;
     case 2: if (t >= 60u) { post(EV_PET_ON, ui.taps[1], 90u); ui.phase = 3; ui.phase_at = ui.now; } break;
     case 3: if (t >= 380u) { post(EV_PET_OFF, ui.taps[1], 0); ui.phase = 4; ui.phase_at = ui.now; } break;
-    case 4: if (t >= 5000u) bounce_answer(!ui.answer_up); break;   /* too slow: a miss */
+    case 4: if (t >= 6000u) bounce_answer(!ui.answer_up, -1, -1); break;   /* too slow: a miss */
     case 5:
         if (t >= 900u) {
             if (++ui.round >= BOUNCE_ROUNDS) {
-                char s[28] = "";
+                char s[28] = "", n[6];
                 int_text(ui.score, s);
-                text_cat(s, " OF 6 RIGHT");
+                text_cat(s, " OF 6");
+                if (ui.silver) { int_text(ui.silver, n); text_cat(s, ", "); text_cat(s, n); text_cat(s, " SILVER"); }
+                if (ui.gold) { int_text(ui.gold, n); text_cat(s, ", "); text_cat(s, n); text_cat(s, " GOLD"); }
+                ui.octave = ui.oct_before;   /* the keys come back to where you had them */
                 pet.happiness = stat_add(pet.happiness, (pet.games_hour & 1u) ? ui.score : ui.score * 2);   /* again, this hour: less */
+                pet.happiness = stat_add(pet.happiness, ui.silver * 2 + ui.gold * 4);
                 pet.games_hour |= 1u;
                 if (ui.score > pet.best_bounce) pet.best_bounce = ui.score;
                 pet_dirty = 1;
@@ -841,8 +880,11 @@ static void bounce_step(void)
                 rec.bounces++;
                 if (ui.score > rec.best_bounce) rec.best_bounce = ui.score;
                 rec_dirty = 1;
+                if (ui.gold > rec.best_gold) rec.best_gold = ui.gold;
                 if (ui.score >= 5u) award(A_EARS);
                 if (ui.score >= BOUNCE_ROUNDS) award(A_PITCH);
+                if (ui.silver || ui.gold) award(A_SILVER);
+                if (ui.gold) award(A_GOLD);
             } else {
                 bounce_round();
             }
@@ -1413,8 +1455,9 @@ static void key_down(uint32_t k, uint32_t held_now)
     case MODE_HURDLE: hurdle_key(1); break;
     case MODE_TANTRUM: tantrum_tap(); break;
     case MODE_BOUNCE:
+        if (ui.phase < 4u) break;       /* (still listening) */
         if (!ui.first_key_set) { ui.first_key_set = 1; ui.first_key = note; }
-        else if (note != ui.first_key) bounce_answer(note > ui.first_key);
+        else if (note != ui.first_key) bounce_answer(note > ui.first_key, ui.first_key, note);
         break;
     case MODE_HOME: {
         uint32_t g;
@@ -1475,7 +1518,7 @@ static void turned(uint32_t enc, int32_t d)
         }
         return;
     }
-    if (ui.mode == MODE_BOUNCE) { bounce_answer(d > 0); return; }
+    if (ui.mode == MODE_BOUNCE) { bounce_answer(d > 0, -1, -1); return; }
     if (ui.mode == MODE_TROPHY) {        /* SELECT: the page; PRESETS: the award or instrument */
         if (enc == EN_SELECT) { ui.page = (uint8_t)((ui.page + 4u + (d > 0 ? 1u : 3u)) % 4u); ui.cursor = 0; }
         else if (enc == EN_PRESET) ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, ui.page == 0 ? A_COUNT - 1 : 31);
@@ -1731,7 +1774,10 @@ static void lights(void)
     } else {
         dimb = 1u << B_PLAY | 1u << B_ENV | 1u << B_LFO | 1u << B_REC | 1u << B_ARP | 1u << B_SEQ | 1u << B_FX |
                1u << B_GLO | 1u << B_SAVE | 1u << B_HOME;
-        b = (ui.duet ? 1u << B_SEQ : 0u) | (ui.visitor ? 1u << B_ARP : 0u) | (ui.frenzy ? 1u << B_FX : 0u) |
+        if (ui.mode == MODE_BOUNCE && ui.octave)   /* the keys jumped: the octave button that way glows */
+            dimb |= 1u << (ui.octave > 0 ? B_OCTUP : B_OCTDN);
+        b = (ui.mode == MODE_BOUNCE && ui.octave ? 1u << (ui.octave > 0 ? B_OCTUP : B_OCTDN) : 0u) |
+            (ui.duet ? 1u << B_SEQ : 0u) | (ui.visitor ? 1u << B_ARP : 0u) | (ui.frenzy ? 1u << B_FX : 0u) |
             (ui.mode == MODE_FEED || ui.mode == MODE_DINER ? 1u << B_ENV : 0u) | (ui.mode == MODE_BOUNCE ? 1u << B_LFO : 0u) |
             (ui.mode == MODE_HURDLE ? 1u << B_REC : 0u) | (seq.st_singing ? LED_PLAY_GREEN : 0u) |
             (pet_dirty ? 1u << B_SAVE : 0u) | (pet.musician ? 1u << B_GLO : 0u);
@@ -1843,6 +1889,11 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "duet")) *got = ui.duet;
     else if (!strcmp(what, "event")) *got = ui.ev;
     else if (!strcmp(what, "farewells")) *got = ui.farewells;
+    else if (!strcmp(what, "octave")) *got = ui.octave;
+    else if (!strcmp(what, "silver")) *got = ui.silver;
+    else if (!strcmp(what, "gold")) *got = ui.gold;
+    else if (!strcmp(what, "bounce_a")) *got = (int)ui.taps[0];
+    else if (!strcmp(what, "bounce_b")) *got = (int)ui.taps[1];
     else if (!strcmp(what, "hour")) *got = (int)hour_now();
     else if (!strcmp(what, "age")) *got = pet.age_h;
     else if (!strcmp(what, "meals_today")) *got = pet.meals_today;

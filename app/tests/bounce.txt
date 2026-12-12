@@ -1,0 +1,47 @@
+# Contour Bounce: the keys jump to the octave the two notes sit in; right direction a point, the exact interval a
+# silver star, the very notes a gold one; the keys come back afterwards. (The notes are the simulator's: its random
+# numbers start the same each run.)
+wait 900
+tap PLAY
+wait 2400
+expect octave 0
+tap LFO
+wait 2400
+expect bounce_a 42
+expect bounce_b 35
+expect octave -2
+# gold: the two notes themselves (F3 - 2 octaves = key 0 is note 29)
+key 13 down
+wait 80
+key 13 up
+key 6 down
+wait 80
+key 6 up
+wait 100
+expect gold 1
+wait 2000
+expect bounce_a 49
+expect bounce_b 43
+# silver: the same interval (six down), somewhere else
+key 22 down
+wait 80
+key 22 up
+key 16 down
+wait 80
+key 16 up
+wait 300
+expect silver 1
+shot bounce-stars.png
+wait 1700
+turn PRESET 1
+wait 3200
+turn PRESET 1
+wait 3200
+turn PRESET 1
+wait 3200
+turn PRESET 1
+wait 3200
+expect mode 1
+expect octave 0
+expect award28 1
+expect award29 1
