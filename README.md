@@ -5,7 +5,7 @@ for it by playing music: feed it phrases in the mode it craves, pop static greml
 sings its own Turing-machine melodies. Neglect it and it slowly becomes a black metal overlord. Unofficial: not made
 or endorsed by M-VAVE.
 
-**Status: prototype (0.7.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
+**Status: prototype (0.8.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
 FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.md`.
 
 **Try it:** open `site/Synthagotchi Emulator.html` in Chrome or Edge and click the screen; `site/Synthagotchi Guide.html`
