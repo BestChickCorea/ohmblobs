@@ -10,6 +10,7 @@
   "install": "https://bestchickcorea.github.io/synthagotchi/install/",
   "site": "https://bestchickcorea.github.io/synthagotchi/",
   "source": "https://github.com/BestChickCorea/synthagotchi",
+  "screenshot": "docs/img/screen-home.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],

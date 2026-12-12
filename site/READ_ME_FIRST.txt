@@ -12,4 +12,4 @@ Things to try
 5. SELECT walks around town. KNOB 3 (keys 5/6) previews the Sickness; KNOB 4 (7/8) the adult personas.
 6. SAVE (Enter) tucks it in. Reload the page: a new day, a new Key & Mode of the Day, your pet still there.
 
-Built 12 Dec 2026 from local.
+Built 12 Dec 2026 from ef2cc16.
