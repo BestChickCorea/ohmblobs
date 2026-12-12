@@ -1,11 +1,11 @@
-Synthagotchi 0.8.0 - PROTOTYPE (test build, not published)
+Ohmblobs 0.9.0 - PROTOTYPE (test build, not published)
 
-Try the emulator: open "Synthagotchi Emulator.html" in Chrome or Edge and click its screen.
-Read "Synthagotchi Guide.html" for everything it does. Both open from disk with a double-click:
+Try the emulator: open "Ohmblobs Emulator.html" in Chrome or Edge and click its screen.
+Read "Ohmblobs Guide.html" for everything it does. Both open from disk with a double-click:
 no internet, nothing to install. The emulator runs the same C that runs on the FM-1.
 
 This build has run in the host simulator and in the browser, not yet on an FM-1.
-Install on the FM-1 (when this folder has "Synthagotchi Installer.html"): open it in Chrome or Edge,
+Install on the FM-1 (when this folder has "Ohmblobs Installer.html"): open it in Chrome or Edge,
 connect the FM-1 by USB, straight to the computer, press Connect, allow MIDI, then Install.
 Back up first, on the same page, and once with M-Flasher (the whole FM-1).
 
@@ -18,4 +18,4 @@ Things to try in the emulator
 5. KNOB 1 all the way up (key 2, held): a Tempo Tantrum. Tap a steady beat to ground it.
 6. SAVE (Enter) tucks it in. Reload the page: a new day, your pet still there.
 
-Built 12 Dec 2026 from 830cb26.
+Built 12 Dec 2026 from 8ae0772.
