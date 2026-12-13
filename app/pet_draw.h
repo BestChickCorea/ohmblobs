@@ -1054,31 +1054,36 @@ static void trophy_room(void)
 static void settings_screen(void)
 {
     static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME", "PREVIEW: SICKNESS",
-                                                 "PREVIEW: ADULT"};
+                                                 "PREVIEW: ADULT", "ERASE EVERYTHING"};
     static const char *const ABOUT[SET_COUNT] = {"ON: THE PREVIEWS BELOW, AND SEL + PLAY", "HOW LONG A PET-HOUR LASTS",
-                                                 "HOW IT'S DRAWN (THEME PACKS)", "TRY ITS METAL STAGES", "HEAR AN ADULT'S MUSIC"};
+                                                 "HOW IT'S DRAWN (THEME PACKS)", "TRY ITS METAL STAGES", "HEAR AN ADULT'S MUSIC",
+                                                 "THE PET, AWARDS, BESTS, HALL OF FAME"};
     static const char *const ABOUT2[SET_COUNT] = {"MAKES THINGS HAPPEN. AWARDS WAIT", "TEEN AT 16 HOURS, ADULT AT 40",
                                                   "ALSO SEL + SELECT, ANY TIME", "(IT STAYS WHERE YOU LEAVE IT)",
-                                                  "(BACK TO ITS OWN WHEN SANDBOX IS OFF)"};
-    uint32_t i, n = set_count();
+                                                  "(BACK TO ITS OWN WHEN SANDBOX IS OFF)",
+                                                  "AND SETTINGS. TURN SELECT, THEN EDIT"};
+    uint32_t i, n = set_count(), cur = set_row(ui.cursor);
+    int armed = ui.erase_armed && (int32_t)(ui.now - ui.erase_armed) < 0;
     char t[28];
     trophy_room_bg();
     text_c(120, 1, &FONT_B, "SETTINGS", C_AMBER);
     for (i = 0; i < n; i++) {
-        int32_t y = 44 + (int32_t)i * 24;
-        int sel = i == ui.cursor % SET_COUNT;
-        if (i == SET_SANDBOX) text_set(t, rec.sandbox ? "ON" : "OFF");
-        else if (i == SET_PACE) text_set(t, rec.pace == 0u ? "QUICK" : rec.pace == 1u ? "RELAXED" : "REAL TIME");
-        else if (i == SET_THEME) text_set(t, art_name(pet.theme));
-        else if (i == SET_SICK) { int_text(pet.sickness, t); text_cat(t, "%"); }
-        else text_set(t, pet.stage == STAGE_ADULT ? PERSONA[pet.persona] : PERSONA[ui.persona_preview]);
-        if (sel) box(4, y - 3, 232, 20, RGB(60, 40, 30));
-        text(12, y, &FONT_XS, LABEL[i], sel ? C_AMBER : C_CREAM);
-        text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, i == SET_SANDBOX && rec.sandbox ? C_NEON_P : C_NEON_B);
+        uint32_t id = set_row(i);
+        int32_t y = 42 + (int32_t)i * 20;
+        int sel = id == cur;
+        if (id == SET_SANDBOX) text_set(t, rec.sandbox ? "ON" : "OFF");
+        else if (id == SET_PACE) text_set(t, rec.pace == 0u ? "QUICK" : rec.pace == 1u ? "RELAXED" : "REAL TIME");
+        else if (id == SET_THEME) text_set(t, art_name(pet.theme));
+        else if (id == SET_SICK) { int_text(pet.sickness, t); text_cat(t, "%"); }
+        else if (id == SET_ADULT) text_set(t, pet.stage == STAGE_ADULT ? PERSONA[pet.persona] : PERSONA[ui.persona_preview]);
+        else text_set(t, armed ? "PRESS EDIT" : "");
+        if (sel) box(4, y - 2, 232, 18, id == SET_ERASE && armed ? RGB(110, 20, 30) : RGB(60, 40, 30));
+        text(12, y, &FONT_XS, LABEL[id], id == SET_ERASE ? RGB(240, 110, 100) : sel ? C_AMBER : C_CREAM);
+        text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, (id == SET_SANDBOX && rec.sandbox) || id == SET_ERASE ? C_NEON_P : C_NEON_B);
     }
     box(0, 168, 240, 72, mix(C_INK, RGB(0, 0, 0), 120));
-    text_c(120, 172, &FONT_XS, ABOUT[ui.cursor % SET_COUNT], C_CREAM);
-    text_c(120, 186, &FONT_XS, ABOUT2[ui.cursor % SET_COUNT], C_CREAM);
+    text_c(120, 172, &FONT_XS, cur == SET_ERASE && armed ? "SURE? EDIT ERASES IT ALL, NOW" : ABOUT[cur], C_CREAM);
+    text_c(120, 186, &FONT_XS, cur == SET_ERASE && armed ? "(ANY OTHER KNOB: KEEP IT ALL)" : ABOUT2[cur], C_CREAM);
     text_c(120, 210, &FONT_XS, "PRESETS: WHICH  SELECT: CHANGE", C_FOG);
     text_c(120, 224, &FONT_XS, "HOME: BACK", C_FOG);
 }

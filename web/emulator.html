@@ -91,7 +91,7 @@ footer { margin-top: 28px; color: var(--dim); font-size: 12px; border-top: 1px s
       <button type="button" id="speakBtn" aria-pressed="false" title="Read the screen aloud with the browser's voice">Speak the screen</button>
       <button type="button" id="saveBtn">Back up</button>
       <button type="button" id="loadBtn">Restore</button>
-      <button type="button" id="resetBtn">New egg</button>
+      <button type="button" id="resetBtn">Erase everything</button>
       <input type="file" id="loadFile" accept=".sgt" hidden>
     </div>
   </header>
@@ -525,9 +525,9 @@ $('loadFile').addEventListener('change', async () => {
   msg('Restored. Reloading…'); setTimeout(() => location.reload(), 400);
 });
 $('resetBtn').addEventListener('click', () => {
-  if ($('resetBtn').dataset.sure !== '1') { $('resetBtn').dataset.sure = '1'; $('resetBtn').textContent = 'Click again to reset'; setTimeout(() => { $('resetBtn').dataset.sure = ''; $('resetBtn').textContent = 'New egg'; }, 3000); return; }
+  if ($('resetBtn').dataset.sure !== '1') { $('resetBtn').dataset.sure = '1'; $('resetBtn').textContent = 'Click again: erase it all'; setTimeout(() => { $('resetBtn').dataset.sure = ''; $('resetBtn').textContent = 'Erase everything'; }, 3000); return; }
   for (let o = 0; o < 8; o++) store.del(KEYPFX + 'obj' + o);
-  msg('Your pet is gone: a new egg waits. Reloading…'); setTimeout(() => location.reload(), 400);
+  msg('Erased: the pet, awards, records and settings. A new egg waits. Reloading…'); setTimeout(() => location.reload(), 400);
 });
 $('build').textContent = BUILD;
 sctx.fillStyle = '#050607'; sctx.fillRect(0, 0, 240, 240);

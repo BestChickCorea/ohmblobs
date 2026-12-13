@@ -16,6 +16,13 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-12
+
+- Erase everything: the last line of the settings (SEL + SAVE). Turn SELECT to arm it, then EDIT within 5 s: the
+  pet, every award, your bests, the hall of fame and the settings, all back to new. Any other knob disarms it.
+  (SEL + EDIT is still a new egg that keeps your awards.)
+- The emulator's "New egg" button says what it does: "Erase everything".
+
 ## [0.9.0] - 2026-12-12
 
 - The name: **Ohmblobs** (it was Synthagotchi through 0.8.0). The firmware's ID stays FM-1_118, so it installs over

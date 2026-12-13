@@ -339,6 +339,7 @@ static struct {
     uint32_t chat_at, mutter_at, said_until[2];
     /* the trophy room */
     uint8_t page, cursor, back_mode;
+    uint32_t erase_armed;                          /* settings: Erase everything, armed until then (0: not) */
     uint32_t award_at;                             /* a new award: its badge shines a moment */
     uint8_t award_new;
 } ui;
@@ -626,12 +627,17 @@ static void trophy_say(void)             /* the trophy room, read aloud (and cap
 }
 
 /* ------------------------------------------------------------------ settings (SEL + SAVE) --- */
-enum { SET_SANDBOX, SET_PACE, SET_THEME, SET_SICK, SET_ADULT, SET_COUNT };   /* the last two: Sandbox mode only */
-static uint32_t set_count(void) { return rec.sandbox ? SET_COUNT : SET_SICK; }
+enum { SET_SANDBOX, SET_PACE, SET_THEME, SET_SICK, SET_ADULT, SET_ERASE, SET_COUNT };   /* SICK, ADULT: Sandbox mode only */
+static uint32_t set_count(void) { return rec.sandbox ? SET_COUNT : SET_COUNT - 2u; }
+static uint32_t set_row(uint32_t i)      /* the setting on line i (the previews only in Sandbox mode; Erase last) */
+{
+    if (i >= set_count()) i = set_count() - 1u;
+    return !rec.sandbox && i >= SET_SICK ? SET_ERASE : i;
+}
 static const char *const PACE_NAME[3] = {"QUICK: 30 S AN HOUR", "RELAXED: 5 MIN AN HOUR", "REAL TIME"};
 static void setting_say(void)
 {
-    switch (ui.cursor % SET_COUNT) {
+    switch (set_row(ui.cursor)) {
     case SET_SANDBOX:
         app_say(rec.sandbox ? "SANDBOX: ON" : "SANDBOX: OFF",
                 rec.sandbox ? "PREVIEWS BELOW; NO AWARDS" : "THE PET GROWS ON ITS OWN");
@@ -645,12 +651,16 @@ static void setting_say(void)
         break;
     }
     case SET_ADULT: app_say("PREVIEW: ADULT", pet.stage == STAGE_ADULT ? "ALL GROWN UP" : PERSONA[ui.persona_preview]); break;
+    case SET_ERASE:
+        if (ui.erase_armed) app_say("ARE YOU SURE?", "PRESS EDIT TO ERASE IT ALL");
+        else app_say("ERASE EVERYTHING", "PET, AWARDS, RECORDS: TURN SELECT");
+        break;
     default: app_say("THEME", art_name(pet.theme)); break;
     }
 }
 static void setting_change(int32_t d)
 {
-    switch (ui.cursor % SET_COUNT) {
+    switch (set_row(ui.cursor)) {
     case SET_SANDBOX:
         rec.sandbox = (uint8_t)!rec.sandbox;
         if (!rec.sandbox) ui.persona_preview = 0;   /* (back to what it really is) */
@@ -662,6 +672,11 @@ static void setting_change(int32_t d)
             ui.persona_preview = (uint8_t)((ui.persona_preview + GENRE_COUNT + (d > 0 ? 1u : GENRE_COUNT - 1u)) % GENRE_COUNT);
         seq_update();
         break;
+    case SET_ERASE:                      /* arms (5 s); EDIT then erases */
+        ui.erase_armed = d > 0 ? ui.now + 5000u : 0u;
+        if (!ui.erase_armed && d > 0) ui.erase_armed = 1u;
+        setting_say();
+        return;
     default:
         pet.theme = (uint8_t)((pet.theme + art_count() + (d > 0 ? 1u : art_count() - 1u)) % art_count());
         art_select(pet.theme);
@@ -1707,7 +1722,11 @@ static void turned(uint32_t enc, int32_t d)
     }
     if (ui.mode == MODE_BOUNCE) { bounce_answer(d > 0, -1, -1); return; }
     if (ui.mode == MODE_SETTINGS) {      /* PRESETS: which setting; SELECT: change it */
-        if (enc == EN_PRESET) { ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, (int32_t)set_count() - 1); setting_say(); }
+        if (enc == EN_PRESET) {
+            ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, (int32_t)set_count() - 1);
+            ui.erase_armed = 0;
+            setting_say();
+        }
         else if (enc == EN_SELECT) setting_change(d);
         return;
     }
@@ -1844,6 +1863,35 @@ static void pressed(uint32_t b)
     }
     if (ui.mode == MODE_HATCH) {
         if (b == B_PLAY || b == B_SAVE) hatch();
+        return;
+    }
+    if (ui.mode == MODE_SETTINGS && b == B_EDIT && set_row(ui.cursor) == SET_ERASE && ui.erase_armed &&
+        (int32_t)(ui.now - ui.erase_armed) < 0) {   /* Erase everything: the pet, the awards, the records, the settings */
+        post(EV_ALL_OFF, 0, 0);
+        rec_defaults();
+        rec_save();
+        pet_defaults();
+        pet_save();
+        pv_player(rec.inst);
+        post(EV_PLAYER, rec.inst, 0);
+        post(EV_ECHO, rec.echo, 0);
+        post(EV_TONE, rec.tone, 0);
+        post(EV_RAIN, 0, 0);
+        art_select(pet.theme);
+        ui.visitor = ui.duet = ui.frenzy = ui.auto_visit = 0;
+        post(EV_VISITOR, ENGINE_COUNT, 0);
+        ui.ev = EV_NONE;
+        ui.ev_at = ui.song_at = 0;
+        ui.chaos = 64;
+        ui.persona_preview = 0;
+        ui.gremlins = 0;
+        ui.erase_armed = 0;
+        ui.back_mode = 0;
+        ui.mode = MODE_HATCH;
+        hint(0, 0);
+        new_day();
+        seq_update();
+        app_say("ALL ERASED", "A NEW EGG WAITS");
         return;
     }
     if (ui.mode == MODE_SETTINGS) {      /* HOME or SAVE: back, the settings kept */
@@ -2169,6 +2217,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "friend_voice")) *got = ui.visitor ? rec.friend_voice[ui.visitor - 1u] : 99;
     else if (!strcmp(what, "friend_look")) *got = ui.visitor ? rec.friend_look[ui.visitor - 1u] : 99;
     else if (!strcmp(what, "pace")) *got = rec.pace;
+    else if (!strcmp(what, "armed")) *got = ui.erase_armed != 0u;
     else if (!strcmp(what, "echo")) *got = rec.echo;
     else if (!strcmp(what, "tone")) *got = rec.tone;
     else if (!strcmp(what, "octave")) *got = ui.octave;
