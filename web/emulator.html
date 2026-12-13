@@ -91,6 +91,8 @@ footer { margin-top: 28px; color: var(--dim); font-size: 12px; border-top: 1px s
       <button type="button" id="speakBtn" aria-pressed="false" title="Read the screen aloud with the browser's voice">Speak the screen</button>
       <button type="button" id="saveBtn">Back up</button>
       <button type="button" id="loadBtn">Restore</button>
+      <button type="button" id="themeBtn">Load theme</button>
+      <input type="file" id="themeFile" accept=".thm" hidden>
       <button type="button" id="resetBtn">Erase everything</button>
       <input type="file" id="loadFile" accept=".sgt" hidden>
     </div>
@@ -116,6 +118,7 @@ footer { margin-top: 28px; color: var(--dim); font-size: 12px; border-top: 1px s
         <li><b>Static gremlins</b>: sweep <b>KNOB 2</b> up, or play a gremlin's note. A <b>Tempo Tantrum</b>: tap a steady beat.</li>
         <li><b>ARP</b> rings a friend; <b>FX</b> {{S3}}'s frenzy; <b>SEQ</b> duet: it harmonises with you (<b>SEL + SEQ</b>: the interval). <b>SAVE</b> tucks it in; a slow low lullaby works too.</li>
         <li><b>Things happen</b> on their own: friends drop by, rain, a bird to echo, a postcard asking for a tune. Between songs they talk; with a friend over, side conversations.</li>
+        <li><b>Load theme</b> (above): a <code>mytheme.thm</code> from the Theme Studio, drawn here as on the FM-1.</li>
         <li><b>SEL + HOME</b>: the trophy room: 30 awards, your bests, the hall of fame, the instruments they unlock.</li>
       </ul>
     </section>
@@ -142,6 +145,9 @@ footer { margin-top: 28px; color: var(--dim); font-size: 12px; border-top: 1px s
     {{NAME}} is an unofficial firmware, not made or endorsed by M-VAVE. The emulator is the firmware's app on fm1-base's host platform (MPL-2.0, Charles Vestal) and felucca-bsp (MPL-2.0); the page is Subtract 101's; screen fonts Barlow (SIL Open Font License). <span id="hash"></span>
   </footer>
 </main>
+<script>
+/*{{COMPANION_JS}}*/
+</script>
 <script>
 'use strict';
 const WASM_B64 = "{{WASM_B64}}";
@@ -289,6 +295,7 @@ window.addEventListener('resize', fit); fit();
 
 /* ---- the firmware, on the audio thread: fm1-base's emulator protocol (web/emu/worklet.js), kept small ---- */
 const ENGINE = `
+const SLOT_LO = 0xB7000, SLOT_LEN = 0x20000;   /* the theme slot: two copies of 64 KB (app.c USER_THEME) */
 class Fm1Engine {
   constructor(post) { this.ex = null; this.post = post; this.sentBlits = -1; this.sentWrites = -1; }
   boot(m) {
@@ -311,6 +318,10 @@ class Fm1Engine {
       ex.web_store_set_len(+obj, b.length);
     }
     this.sentWrites = ex.web_store_writes();
+    if (m.slot && ex.web_data) {         /* the theme slot (app.c USER_THEME), as this page kept it */
+      const at = SLOT_LO - ex.web_data_base(), b = new Uint8Array(m.slot);
+      if (at >= 0 && at + b.length <= ex.web_data_len()) new Uint8Array(mem.buffer, ex.web_data() + at, b.length).set(b);
+    }
     ex.web_master(m.master);
     ex.web_buttons(0);
     ex.web_boot();
@@ -325,6 +336,17 @@ class Fm1Engine {
       case 'master': ex.web_master(m.value | 0); break;
       case 'midi': ex.web_midi_in(0, ((m.st >> 4) | (m.st << 8) | (m.d1 << 16) | (m.d2 << 24)) >>> 0); break;
       case 'dump': this.post({ type: 'dump', store: this.objects() }); break;
+      case 'sx': {                       /* a frame from the companion client (the page's Load theme) */
+        const b = new Uint8Array(m.bytes);
+        new Uint8Array(this.mem.buffer, ex.web_sx_in_buf(), b.length).set(b);
+        ex.web_sx_in(b.length);
+        break;
+      }
+      case 'slot': {                     /* the theme slot, for the page to keep */
+        const at = SLOT_LO - ex.web_data_base();
+        this.post({ type: 'slot', bytes: new Uint8Array(this.mem.buffer, ex.web_data() + at, SLOT_LEN).slice() });
+        break;
+      }
     }
   }
   objects() {
@@ -344,6 +366,10 @@ class Fm1Engine {
     if (said) { msg.said = new Uint8Array(this.mem.buffer, ex.web_said_buf(), said).slice(); ex.web_said_clear(); transfer.push(msg.said.buffer); }
     const blits = ex.web_blits();
     if (blits !== this.sentBlits) { this.sentBlits = blits; msg.fb = new Uint16Array(this.mem.buffer, ex.web_fb(), 57600).slice(); transfer.push(msg.fb.buffer); }
+    if (ex.web_sx_out_len && ex.web_sx_out_len()) {   /* the companion's answers */
+      msg.sx = new Uint8Array(this.mem.buffer, ex.web_sx_out_buf(), ex.web_sx_out_len()).slice();
+      ex.web_sx_out_clear();
+    }
     const writes = ex.web_store_writes();
     if (writes !== this.sentWrites) { this.sentWrites = writes; msg.store = this.objects(); }
     this.post(msg, transfer);
@@ -379,10 +405,12 @@ function onEngine(d) {
   if (d.type === 'error') { msg('The firmware did not start: ' + d.error, true); return; }
   if (d.type === 'ready') { offEl.remove(); while (queue.length) post(queue.shift()); post({ type: 'master', value: masterV }); return; }
   if (d.type === 'dump') { dumpDone(d.store); return; }
+  if (d.type === 'slot') { store.set(KEYPFX + 'slot', toB64(d.bytes)); return; }
   if (d.type === 'frame') {
     if (d.fb) blit(d.fb);
     lights(d);
     if (d.said) heard(d.said);
+    if (d.sx) port.heard(d.sx);
     if (d.store) for (const [o, bytes] of Object.entries(d.store)) store.set(KEYPFX + 'obj' + o, toB64(bytes));
   }
 }
@@ -416,7 +444,8 @@ function heard(bytes) {
 function bootMessage() {
   const m = store.get(KEYPFX + 'master');
   if (m !== null && +m >= 0 && +m <= 4096) { masterV = +m; master.firstChild.style.transform = `rotate(${-135 + 270 * masterV / 4096}deg)`; }
-  return { type: 'boot', wasm: b64(WASM_B64), store: savedStore(), master: masterV };
+  const slot = store.get(KEYPFX + 'slot');
+  return { type: 'boot', wasm: b64(WASM_B64), store: savedStore(), master: masterV, slot: slot ? b64(slot) : null };
 }
 async function power() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
@@ -454,6 +483,45 @@ async function power() {
     ctx = null; booting = false; offEl.innerHTML = '<div><strong>Turn on</strong>Click to try again</div>';
   }
 }
+/* ---- a theme of your own (the Theme Studio's mytheme.thm): sent to the firmware as a computer sends it to an FM-1,
+   over the companion services (fm1-base's client, inside this page), then the theme slot kept here ---- */
+const port = {
+  listeners: [],
+  addEventListener(t, f) { this.listeners.push(f); },
+  removeEventListener(t, f) { this.listeners = this.listeners.filter((g) => g !== f); },
+  send(bytes) { send({ type: 'sx', bytes: Uint8Array.from(bytes) }); },
+  heard(bytes) {                         /* F0 .. F7 frames, one after another */
+    for (let i = 0; i < bytes.length; i++) {
+      if (bytes[i] !== 0xF0) continue;
+      let j = i + 1; while (j < bytes.length && bytes[j] !== 0xF7) j++;
+      const f = bytes.slice(i, j + 1);
+      for (const l of this.listeners) l({ data: f });
+      i = j;
+    }
+  },
+};
+$('themeBtn').addEventListener('click', () => {
+  if (!post) { msg('Turn it on first (click the screen), then load the theme.', true); return; }
+  $('themeFile').click();
+});
+$('themeFile').addEventListener('change', async () => {
+  const f = $('themeFile').files[0];
+  $('themeFile').value = '';
+  if (!f) return;
+  const data = new Uint8Array(await f.arrayBuffer());
+  const c = new FM1Companion.Companion(port, port, { timeout: 1500 });
+  try {
+    msg('Sending the theme…');
+    const slot = (await c.files()).find((x) => x.name === 'mytheme.thm');
+    if (!slot) throw new Error('this firmware has no theme slot');
+    await c.write(slot.index, data, (at, n) => msg(`Sending the theme… ${Math.round(100 * at / n)}%`));
+    send({ type: 'slot' });
+    msg('Theme loaded: it shows now. SEL + SELECT switches looks.');
+  } catch (e) {
+    msg(e.code === 'busy' ? 'It is in the middle of a game: leave it (HOME), then load the theme again.' : 'The theme did not load: ' + (e.message || e), true);
+  } finally { c.close(); }
+});
+
 /* the template itself (web/emulator.html), opened before tools/make_emulator.py put the firmware in */
 if (WASM_B64.charAt(0) === '{') {
   msg('This is the template of the emulator page, with no firmware inside. Open "{{NAME}} Emulator.html" instead (tools/build_web.sh makes it).', true);
@@ -527,6 +595,7 @@ $('loadFile').addEventListener('change', async () => {
 $('resetBtn').addEventListener('click', () => {
   if ($('resetBtn').dataset.sure !== '1') { $('resetBtn').dataset.sure = '1'; $('resetBtn').textContent = 'Click again: erase it all'; setTimeout(() => { $('resetBtn').dataset.sure = ''; $('resetBtn').textContent = 'Erase everything'; }, 3000); return; }
   for (let o = 0; o < 8; o++) store.del(KEYPFX + 'obj' + o);
+  store.del(KEYPFX + 'slot');
   msg('Erased: the pet, awards, records and settings. A new egg waits. Reloading…'); setTimeout(() => location.reload(), 400);
 });
 $('build').textContent = BUILD;

@@ -2,7 +2,7 @@
 /* Theme packs at run time: the art in the resource region (fm1-base plat_res; tools/theme_pack.py made it from
  * themes/), read in place. Included by pet_draw.h (static, the unity build: cv_pset and the strip's `sy` in scope).
  *
- *   art_init()                 find the packs (none: everything stays a placeholder)
+ *   art_init()                 find the packs: the region's, then the theme slot's (none: everything stays a placeholder)
  *   art_count(), art_name(i)   pack 0 is the placeholders (no data); packs 1.. are themes/
  *   art_select(i)              the pack drawn from
  *   art_has(id)                1: the pack has this sprite
@@ -31,28 +31,64 @@ enum { ART_P_EYE_L, ART_P_EYE_R, ART_P_MOUTH, ART_P_HEAD, ART_P_CHIN, ART_P_HAND
 
 #define ART_TINT 1u
 #define ART_NONE (-1)
+#define ART_MAX_PACKS 8u                 /* the built-in packs and the one you sent (the theme slot) */
 
-static const uint8_t *art_base;
-static uint32_t art_len, art_npacks, art_cur;
+typedef struct {                          /* a pack: where its blob is (the region, or the theme slot) and its table */
+    const uint8_t *base;
+    uint32_t len;
+    const thm_pack_t *k;
+} art_pack_t;
+static art_pack_t art_packs[ART_MAX_PACKS];
+static uint32_t art_npacks, art_cur, art_user;   /* art_user: the theme slot's pack's number, 0 none */
+static const uint8_t *art_base;          /* the selected pack's blob, and its end: every read stays inside */
+static uint32_t art_len;
 static const thm_sprite_t *art_sp;
 static uint32_t art_nsp;
 
-static void art_init(void)
+static int art_in(uint32_t off, uint32_t n, uint32_t len) { return off <= len && n <= len - off; }
+
+/* a blob's packs into art_packs. deep: a file sent from a computer, so every sprite's every table is checked to lie
+ * inside it (the region is the firmware's own build, checked by fm1-base) */
+static void art_add(const uint8_t *p, uint32_t len, int deep)
 {
-    uint32_t len = 0, i;
-    const uint8_t *p = plat_res(&len);
     const thm_head_t *h = (const thm_head_t *)(const void *)p;
-    art_base = 0;
-    art_npacks = 0;
+    uint32_t i, j, f;
     if (!p || len < sizeof *h || h->magic != 0x314D4854u || h->version != 2u) return;   /* "THM1" */
-    if (sizeof *h + (uint32_t)h->npacks * sizeof(thm_pack_t) > len) return;
-    for (i = 0; i < h->npacks; i++) {    /* every table inside the region, or none of it is used */
+    if (!art_in(sizeof *h, (uint32_t)h->npacks * sizeof(thm_pack_t), len)) return;
+    for (i = 0; i < h->npacks && art_npacks < ART_MAX_PACKS; i++) {
         const thm_pack_t *k = (const thm_pack_t *)(const void *)(p + sizeof *h) + i;
-        if (k->off + (uint32_t)k->n * sizeof(thm_sprite_t) > len) return;
+        int ok = (k->off & 3u) == 0u && art_in(k->off, (uint32_t)k->n * sizeof(thm_sprite_t), len);
+        for (j = 0; ok && deep && j < k->n; j++) {
+            const thm_sprite_t *sp = (const thm_sprite_t *)(const void *)(p + k->off) + j;
+            uint32_t nrows = (uint32_t)sp->frames * sp->h;
+            ok = sp->w >= 1u && sp->w <= 240u && sp->h >= 1u && sp->h <= 240u && sp->frames >= 1u && sp->frames <= 32u &&
+                 sp->npal >= 1u && sp->npal <= 256u && !(sp->pal & 1u) && !(sp->rows & 3u) && !(sp->pts & 3u) &&
+                 art_in(sp->pal, 2u * sp->npal, len) && art_in(sp->mask, (sp->npal + 7u) / 8u, len) &&
+                 art_in(sp->rows, 4u * nrows, len) && (!sp->pts || art_in(sp->pts, sp->frames * 32u, len));
+            for (f = 0; ok && f < nrows; f++)   /* each row starts inside (the decoder stops at the end) */
+                ok = ((const uint32_t *)(const void *)(p + sp->rows))[f] < len;
+        }
+        if (!ok) continue;
+        art_packs[art_npacks].base = p;
+        art_packs[art_npacks].len = len;
+        art_packs[art_npacks].k = k;
+        art_npacks++;
     }
-    art_base = p;
-    art_len = len;
-    art_npacks = h->npacks;
+}
+
+static void art_init(void)               /* the built-in packs (the region), then the theme slot's (app_user_theme) */
+{
+    uint32_t len = 0;
+    const uint8_t *p = plat_res(&len);
+    art_npacks = 0;
+    art_user = 0;
+    art_add(p, len, 0);
+    p = app_user_theme(&len);
+    if (p) {
+        uint32_t before = art_npacks;
+        art_add(p, len, 1);
+        if (art_npacks > before) art_user = art_npacks;   /* (its number: packs count from 1) */
+    }
 }
 
 static uint32_t art_count(void) { return art_npacks + 1u; }
@@ -60,25 +96,30 @@ static uint32_t art_count(void) { return art_npacks + 1u; }
 static const char *art_name(uint32_t i)
 {
     static char n[21];
-    const thm_pack_t *k;
     uint32_t j;
     if (i == 0 || i > art_npacks) return "PLACEHOLDERS";
-    k = (const thm_pack_t *)(const void *)(art_base + sizeof(thm_head_t)) + (i - 1u);
-    for (j = 0; j < 20u && k->name[j]; j++) n[j] = k->name[j];
+    for (j = 0; j < 20u && art_packs[i - 1u].k->name[j]; j++) {
+        char c = art_packs[i - 1u].k->name[j];
+        n[j] = c >= 'a' && c <= 'z' ? (char)(c - 32) : c < 32 || c > 126 ? '?' : c;   /* (a name from a file: printable) */
+    }
     n[j] = 0;
     return n;
 }
 
 static void art_select(uint32_t i)
 {
-    const thm_pack_t *k;
+    const art_pack_t *a;
     art_cur = i <= art_npacks ? i : 0u;
     art_sp = 0;
     art_nsp = 0;
+    art_base = 0;
+    art_len = 0;
     if (!art_cur) return;
-    k = (const thm_pack_t *)(const void *)(art_base + sizeof(thm_head_t)) + (art_cur - 1u);
-    art_sp = (const thm_sprite_t *)(const void *)(art_base + k->off);
-    art_nsp = k->n;
+    a = &art_packs[art_cur - 1u];
+    art_base = a->base;
+    art_len = a->len;
+    art_sp = (const thm_sprite_t *)(const void *)(a->base + a->k->off);
+    art_nsp = a->k->n;
 }
 
 static const thm_sprite_t *art_find(uint32_t id)   /* sorted by id: a binary search */
@@ -135,16 +176,17 @@ static int art_draw(uint32_t id, uint32_t frame, int32_t x, int32_t y, uint32_t 
     rows = (const uint32_t *)(const void *)(art_base + s->rows) + (frame % s->frames) * s->h;
     for (yy = y0; yy < y1; yy++) {
         uint32_t sr = (uint32_t)((yy - top) * s->h / dh), n = 0;
-        const uint8_t *r = art_base + rows[sr];
+        const uint8_t *r = art_base + rows[sr], *end = art_base + art_len;
         int32_t dx;
-        while (n < s->w) {                              /* the row: runs and literals */
+        while (n < s->w && r < end) {                   /* the row: runs and literals (never past the blob's end) */
             uint32_t c = *r++, k;
-            if (c & 0x80u) { uint8_t v = *r++; for (k = 0; k <= (c & 0x7Fu) && n < s->w; k++) idx[n++] = v; }
-            else for (k = 0; k <= c && n < s->w; k++) idx[n++] = *r++;
+            if (c & 0x80u) { uint8_t v = r < end ? *r++ : 0u; for (k = 0; k <= (c & 0x7Fu) && n < s->w; k++) idx[n++] = v; }
+            else for (k = 0; k <= c && n < s->w && r < end; k++) idx[n++] = *r++;
         }
+        while (n < s->w) idx[n++] = 0;
         for (dx = 0; dx < dw; dx++) {
             uint32_t sc = (uint32_t)(dx * s->w / dw), v = idx[mirror ? s->w - 1u - sc : sc];
-            if (v) cv_pset(left + dx, yy - sy, pal[v]);
+            if (v && v < s->npal) cv_pset(left + dx, yy - sy, pal[v]);
         }
     }
     return 1;

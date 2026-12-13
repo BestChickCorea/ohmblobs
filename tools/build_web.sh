@@ -4,6 +4,7 @@
 # (default build/site; the Test build workflow gives site/, the folder kept in the repository):
 #   OUT/NAME Emulator.html    the firmware's app in WebAssembly, the panel around it
 #   OUT/NAME Guide.html       the guide, its screenshots inside
+#   OUT/NAME Theme Studio.html  your drawings into a theme, sent to the FM-1 (or kept as mytheme.thm)
 #   OUT/NAME Installer.html   back up and install, the firmware inside (./build.sh makes the package)
 #   OUT/READ_ME_FIRST.txt     what to try                                   (NAME: brand.json)
 # With Emscripten installed, fm1-base's own build is used; without it, tools/wasi/emcc (clang + a WASI C library:
@@ -27,6 +28,7 @@ mkdir -p build/shots docs/img
 "app/build/host/${SLUG}_host" app/tests/screens.txt build/shots >/dev/null
 cp build/shots/screen-*.png docs/img/
 python3 tools/make_guide.py docs/guide.html "$OUT/$NAME Guide.html"
+python3 tools/make_studio.py "$OUT/$NAME Theme Studio.html"
 if [ -f "app/build/$SLUG.fwsc" ]; then
     python3 tools/make_installer.py "app/build/$SLUG.fwsc" "$OUT"
 fi

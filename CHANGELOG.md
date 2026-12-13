@@ -16,6 +16,20 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
+- A theme of your own, sent to the FM-1 over USB, no rebuilding: **Ohmblobs Theme Studio.html** packs your PNGs
+  (names, sizes, frames and marker dots checked, each drawing previewed as the FM-1 will draw it) and sends the
+  theme with fm1-base's companion services (Chrome or Edge). It appears at once beside the built-in themes and
+  stays; sending another replaces it; the Studio can remove it. It can also save `mytheme.thm`.
+- The FM-1 keeps it in a theme slot of 64 KB (two copies: a power cut while sending leaves the old one). A file
+  sent from a computer is checked through before anything is drawn from it.
+- The emulator's **Load theme** button takes a `mytheme.thm`, and keeps it between visits.
+- `tools/theme_pack.py --thm FOLDER FILE` makes the same file; the Studio's packer (web/theme_pack.js) gives the
+  same bytes as the Python one (tested).
+- The built-in themes now share 128 KB (the Sketchbook uses 42 %); the other 128 KB is the theme slot.
+- Saved pets, awards and settings carry over. Erase everything keeps your theme.
+
 ## [0.10.1] - 2026-12-12
 
 - Hats and hair sit on top of the head in the Sketchbook drawing (the Velvet Crooner's quiff, the fedora): they

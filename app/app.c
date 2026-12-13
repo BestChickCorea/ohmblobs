@@ -139,6 +139,16 @@ static const award_t AWARDS[A_COUNT] = {
 };
 #define INST_FREE 0x03u                  /* the upright piano and the kalimba: yours from the start */
 
+/* a theme of your own: one file, sent from a computer (the companion's files: app.h APP_FILES), two copies of 16
+ * sectors each in the data area just above the built-in art (APP_RES_BASE + 32 sectors) */
+static const plat_file_t USER_THEME = {0xB7000u, 0xC7000u, 16u * 0x1000u};
+static const uint8_t *app_user_theme(uint32_t *len)   /* (pet_art.h art_init) */
+{
+    int n = plat_file_size(&USER_THEME);
+    *len = n > 0 ? (uint32_t)n : 0u;
+    return n > 0 ? plat_file_data(&USER_THEME) : 0;
+}
+
 /* the theme packs (pet_art.h, included with the drawing below) */
 static uint32_t art_count(void);
 static const char *art_name(uint32_t i);
@@ -2157,6 +2167,56 @@ void app_frame(void)
     }
 }
 
+/* ------------------------------------------------------------------ a theme of your own (the companion's files) --- */
+static void user_theme_changed(int arrived)   /* a new one is current, or it's gone: the packs found again */
+{
+    uint32_t before = pet.theme;
+    art_init();
+    if (arrived && art_user) {           /* it arrives: it's drawn at once */
+        pet.theme = (uint8_t)art_user;
+        app_say("A NEW THEME!", art_name(art_user));
+    } else if (!arrived && before >= art_count()) {
+        pet.theme = 1;                   /* (it was drawn in the one that's gone: the Sketchbook) */
+        app_say("THEME REMOVED", art_name(pet.theme < art_count() ? 1u : 0u));
+    }
+    if (pet.theme >= art_count()) pet.theme = art_count() > 1u ? 1u : 0u;
+    art_select(pet.theme);
+    pet_dirty = 1;
+    ui.save_at = ui.now + 3000u;
+    ui.redraw = 1;
+}
+int app_file(uint32_t i, plat_file_info_t *f)
+{
+    int n;
+    if (i > 0u) return -1;
+    n = plat_file_size(&USER_THEME);
+    f->name = "mytheme.thm";
+    f->kind = PLAT_FK_OTHER;
+    f->flags = PLAT_FF_READ | PLAT_FF_WRITE | PLAT_FF_DELETE;
+    f->size = n < 0 ? 0u : (uint32_t)n;
+    f->room = USER_THEME.n - PLAT_FILE_HEAD;
+    return 0;
+}
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n) { return i ? -1 : plat_file_read(&USER_THEME, off, dst, n); }
+int app_file_begin(uint32_t i, uint32_t size) { return i ? -1 : plat_file_begin(&USER_THEME, size); }
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n)
+{
+    return i ? -1 : plat_file_write(&USER_THEME, off, src, n);
+}
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc)
+{
+    int rc = i ? -1 : plat_file_commit(&USER_THEME, size, crc);
+    if (rc == 0) user_theme_changed(1);
+    return rc;
+}
+int app_file_delete(uint32_t i)
+{
+    int rc = i ? -1 : plat_file_delete(&USER_THEME);
+    if (rc == 0) user_theme_changed(0);
+    return rc;
+}
+int app_file_busy(void) { return ui.mode >= MODE_FEED && ui.mode <= MODE_TANTRUM; }   /* (not mid-game) */
+
 /* ------------------------------------------------------------------ backup over USB --- */
 int app_backup_playing(void) { return 0; }
 void app_backup_flush(void) { if (pet.hatched) pet_save(); rec_save(); }   /* a backup starts: as it is now */
@@ -2194,6 +2254,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "souvenirs")) *got = pet.souvenirs;
     else if (!strcmp(what, "bpm")) *got = ui.bpm;
     else if (!strcmp(what, "themes")) *got = (int)art_count();
+    else if (!strcmp(what, "user_theme")) *got = (int)art_user;
     else if (!strcmp(what, "awards")) *got = (int)popcount(rec.awards);
     else if (!strncmp(what, "award", 5)) *got = has_award((uint32_t)atoi(what + 5));
     else if (!strcmp(what, "inst")) *got = rec.inst;

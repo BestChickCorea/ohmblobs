@@ -5,6 +5,22 @@ part of the picture can be replaced by a drawn sprite. A theme pack is a folder
 of PNGs. Leave a PNG out and that part stays as its placeholder, so a pack can
 start with a single eye and grow from there.
 
+## Two ways to get your drawings onto the FM-1
+
+- **Send them (no rebuilding).** Open **Ohmblobs Theme Studio.html** (in the
+  site folder), drop in your PNGs, check the list, and press **Send to my
+  FM-1**. Your theme appears on the FM-1 straight away, next to the built-in
+  ones. The FM-1 keeps one theme of your own, up to 64 KB; sending another one
+  replaces it. The Studio can also save it as `mytheme.thm`, which the
+  emulator's **Load theme** button opens, and which
+  `python3 base/tools/fm1_companion.py put mytheme.thm` sends from a terminal.
+  `python3 tools/theme_pack.py --thm FOLDER mytheme.thm` makes the same file.
+- **Build them in.** Put the folder in `themes/` (on GitHub: Add file > Upload
+  files) and the next build carries it as a built-in theme, installed with the
+  firmware. Built-in themes share 128 KB.
+
+Either way, the drawings follow the same rules (below).
+
 ## The quick version
 
 1. Copy a template from `themes/_templates/`. Each one is the largest size the
@@ -15,9 +31,9 @@ start with a single eye and grow from there.
    removes them.
 3. Run `python3 tools/theme_pack.py --report` to see what the pack covers and
    how much room it takes.
-4. Build (`./build.sh`) and open the emulator. On the hatching screen, or at any
-   time, hold **SEL** and turn **SELECT** to switch themes. The pet remembers
-   its theme.
+4. Send it with the Theme Studio (or build it in). On the hatching screen, or
+   at any time, hold **SEL** and turn **SELECT** to switch themes. The pet
+   remembers its theme.
 
 ## Marker dots: telling the game where things go
 
@@ -102,7 +118,8 @@ dots are read before the shrink, so draw them at the big size too.
 
 ## Room
 
-The art region is 256 KB. The demo Sketchbook pack uses about 17 % of it.
+The built-in themes share 128 KB; the Sketchbook demo uses 42 % of it. A theme
+you send has 64 KB of its own: the Sketchbook would take 84 %.
 Run-length encoding makes flat colour cheap. Dithering and noise cost the
 most. `--report` shows the size of each pack.
 

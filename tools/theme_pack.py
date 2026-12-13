@@ -51,7 +51,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 THEMES = ROOT / "themes"
 CATALOG = json.loads((THEMES / "catalog.json").read_text())
-BUDGET = 64 * 4096 - 32          # app.h APP_RES_SECTORS 64, less the region's header (fm1-base device/res.c)
+BUDGET = 32 * 4096 - 32          # app.h APP_RES_SECTORS 32, less the region's header (fm1-base device/res.c)
+USER_ROOM = 16 * 4096 - 32       # a theme of your own on the FM-1 (app.c USER_THEME: one copy, less plat_file's head)
 
 # the marker dots' colours (exact; a few steps off still counts), and their slots in the points table
 MARKERS = [("pivot", (255, 0, 255)), ("eyes", (0, 255, 255)), ("mouth", (0, 255, 0)), ("head", (255, 255, 0)),
@@ -268,19 +269,22 @@ def load_sprite(path, e, frames, pivot_override, scale=1):
                 points=points)
 
 
-def packs():
+def load_pack(d, name=None):
+    """one folder of PNGs (and its theme.json) -> a pack"""
     cat = catalog()
-    out = []
-    for d in sorted(p for p in THEMES.iterdir() if p.is_dir() and not p.name.startswith("_")):
-        conf = json.loads((d / "theme.json").read_text()) if (d / "theme.json").exists() else {}
-        sprites = []
-        for f in sorted(d.glob("*.png")):
-            m = re.fullmatch(r"(.+?)(?:@(\d+))?", f.stem)
-            sid, frames = m[1], int(m[2] or 1)
-            if sid not in cat:
-                raise SystemExit(f"{f}: no sprite {sid!r} in themes/catalog.json")
-            sprites.append(load_sprite(f, cat[sid], frames, conf.get("pivots", {}).get(sid), int(conf.get("draw_scale", 1))))
-        out.append(dict(name=conf.get("name", d.name.title()), order=conf.get("order", 99), dir=d.name, sprites=sprites))
+    conf = json.loads((d / "theme.json").read_text()) if (d / "theme.json").exists() else {}
+    sprites = []
+    for f in sorted(d.glob("*.png")):
+        m = re.fullmatch(r"(.+?)(?:@(\d+))?", f.stem)
+        sid, frames = m[1], int(m[2] or 1)
+        if sid not in cat:
+            raise SystemExit(f"{f}: no sprite {sid!r} in themes/catalog.json")
+        sprites.append(load_sprite(f, cat[sid], frames, conf.get("pivots", {}).get(sid), int(conf.get("draw_scale", 1))))
+    return dict(name=name or conf.get("name", d.name.title()), order=conf.get("order", 99), dir=d.name, sprites=sprites)
+
+
+def packs():
+    out = [load_pack(d) for d in sorted(p for p in THEMES.iterdir() if p.is_dir() and not p.name.startswith("_"))]
     out.sort(key=lambda p: (p["order"], p["name"]))
     return out
 
@@ -419,9 +423,23 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--templates", action="store_true")
+    ap.add_argument("--thm", nargs=2, metavar=("DIR", "FILE"),
+                    help="one folder of PNGs as a theme of your own: FILE (.thm) for the FM-1's theme slot "
+                         "(tools: base/tools/fm1_companion.py put FILE mytheme.thm, or the Theme Studio page)")
+    ap.add_argument("--name", help="with --thm: the theme's name (default: theme.json's, else the folder's)")
     a = ap.parse_args()
     if a.templates:
         templates()
+        return
+    if a.thm:
+        p = load_pack(Path(a.thm[0]), a.name)
+        b = blob([p])
+        report([p], len(b))
+        if len(b) > USER_ROOM:
+            sys.exit(f"theme_pack: {len(b)} B is more than the theme slot holds ({USER_ROOM} B): smaller art, fewer "
+                     "colours or frames")
+        Path(a.thm[1]).write_bytes(b)
+        print(f"theme    {a.thm[1]}: {len(b)} B of {USER_ROOM} ({100 * len(b) // USER_ROOM}% of the theme slot)")
         return
     ps = packs()
     b = blob(ps)

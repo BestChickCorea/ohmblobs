@@ -23,5 +23,13 @@ for t in app/tests/*.txt; do
         echo "  FAIL $n"; grep -E "FAIL|line" "build/host-$n/log.txt"; fail=1
     fi
 done
+# a theme of your own: sent as a computer sends it (the companion), and the browser's packer against the Python's
+if python3 tests/theme_slot_test.py build/theme_slot > build/theme_slot.log 2>&1; then
+    echo "  ok   theme slot ($(grep -c '^  ok' build/theme_slot.log) checks)"
+else
+    echo "  FAIL theme slot"; grep FAIL build/theme_slot.log; fail=1
+fi
+python3 tools/theme_pack.py --thm themes/sketchbook build/sketch.thm --name "My Sketch" >/dev/null
+node tests/web/theme_pack_test.mjs build/sketch.thm | tail -1 | grep -q "all ok" && echo "  ok   the browser's packer" || { echo "  FAIL the browser's packer"; fail=1; }
 [ -f app/build/emu/app.wasm ] && node tests/web/emu_smoke.mjs app/build/emu/app.wasm | tail -1
 exit $fail
