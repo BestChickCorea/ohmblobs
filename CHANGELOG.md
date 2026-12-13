@@ -16,6 +16,14 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+- The web site (GitHub Pages) has every part: the front page, the emulator (emu/), the installer (install/), the
+  guide (manual/), the Theme Studio (studio/), the theme kit (kit/), and backup and restore (backup/). The front
+  page says Ohmblobs.
+- The theme kit as one zip (`tools/make_kit.sh`), on the site and beside the pages in a local build.
+- The tests run without Node where there is none (the release builder).
+
 ## [0.11.0] - 2026-12-12
 
 - A theme of your own, sent to the FM-1 over USB, no rebuilding: **Ohmblobs Theme Studio.html** packs your PNGs

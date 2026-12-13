@@ -29,6 +29,7 @@ mkdir -p build/shots docs/img
 cp build/shots/screen-*.png docs/img/
 python3 tools/make_guide.py docs/guide.html "$OUT/$NAME Guide.html"
 python3 tools/make_studio.py "$OUT/$NAME Theme Studio.html"
+tools/make_kit.sh "$OUT/$NAME Theme Kit.zip"
 if [ -f "app/build/$SLUG.fwsc" ]; then
     python3 tools/make_installer.py "app/build/$SLUG.fwsc" "$OUT"
 fi

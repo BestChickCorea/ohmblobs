@@ -3,7 +3,7 @@
 """The guide as one file: docs/guide.html with its images (docs/img) inside as data URIs, and the names (brand.json)
 and version filled in. From Subtract 101's tools/make_guide.py (MPL-2.0).
     tools/make_guide.py docs/guide.html "site/NAME Guide.html"
-Environment: FW_VERSION, FW_EMU_URL (default "NAME Emulator.html", beside it), FW_INSTALL_URL."""
+Environment: FW_VERSION, FW_EMU_URL (default "NAME Emulator.html", beside it), FW_STUDIO_URL, FW_INSTALL_URL."""
 import base64
 import datetime
 import json
@@ -34,6 +34,8 @@ for i, p in enumerate(brand["personas"]):
 for i, r in enumerate(brand["rooms"]):
     fill[f"R{i}"] = r
 page = src.read_text().replace(f'href="{{{{NAME}}}} Emulator.html"', f'href="{emu}"')
+studio = os.environ.get("FW_STUDIO_URL", f"{name} Theme Studio.html")
+page = page.replace(f'href="{{{{NAME}}}} Theme Studio.html"', f'href="{studio}"')
 fill["NAME"] = name
 for k, v in fill.items():
     page = page.replace("{{" + k + "}}", v)

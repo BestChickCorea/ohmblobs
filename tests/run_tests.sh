@@ -30,6 +30,8 @@ else
     echo "  FAIL theme slot"; grep FAIL build/theme_slot.log; fail=1
 fi
 python3 tools/theme_pack.py --thm themes/sketchbook build/sketch.thm --name "My Sketch" >/dev/null
-node tests/web/theme_pack_test.mjs build/sketch.thm | tail -1 | grep -q "all ok" && echo "  ok   the browser's packer" || { echo "  FAIL the browser's packer"; fail=1; }
-[ -f app/build/emu/app.wasm ] && node tests/web/emu_smoke.mjs app/build/emu/app.wasm | tail -1
+if command -v node >/dev/null 2>&1; then
+    node tests/web/theme_pack_test.mjs build/sketch.thm | tail -1 | grep -q "all ok" && echo "  ok   the browser's packer" || { echo "  FAIL the browser's packer"; fail=1; }
+fi
+[ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1 && node tests/web/emu_smoke.mjs app/build/emu/app.wasm | tail -1
 exit $fail
