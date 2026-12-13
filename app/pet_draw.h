@@ -561,7 +561,7 @@ static void hud(void)
     }
     text_cat(t, NOTE_NAME[seq.st_root_pc % 12u]);
     text_cat(t, " ");
-    text_cat(t, MODE_ABBR[seq.st_mode % PET_MODE_COUNT]);
+    text_cat(t, MODE_ABBR[seq.st_home_mode % PET_MODE_COUNT]);   /* the song's mode, not each bar's (the Overlord's Locrian bars) */
     text(240 - 6 - text_w(&FONT_B, t), 2, &FONT_B, t, pet.musician ? C_NEON_B : C_AMBER);
 }
 

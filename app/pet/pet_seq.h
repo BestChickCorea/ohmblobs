@@ -228,7 +228,7 @@ typedef struct {
     volatile uint8_t  st_singing;
     volatile uint8_t  st_locked;
     volatile int8_t   st_degree;       /* last melody degree (visitors) */
-    volatile uint8_t  st_root_pc, st_mode;
+    volatile uint8_t  st_root_pc, st_mode, st_home_mode;   /* st_mode: this bar's; st_home_mode: the song's own */
     volatile uint16_t st_bar_lo;
     volatile uint8_t  st_beat;
 } PetSeq;

@@ -1,0 +1,317 @@
+# Growing up: what it leans toward (HOME says so), mashing keys while it sings doesn't make a crooner,
+# and the Overlord's status shows its song's mode (Phrygian), not each bar's (a Locrian bar every 4)
+wait 900
+tap PLAY
+wait 2400
+expect leaning 0
+# a fast mash during a song: a point a second at most for any style
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+key 0 down
+wait 300
+key 0 up
+wait 300
+key 7 down
+wait 300
+key 7 up
+wait 300
+expect leaning 4
+tap HOME
+wait 200
+shot leaning.png
+key 0 down
+wait 50
+key 0 up
+wait 50
+key 5 down
+wait 50
+key 5 up
+wait 50
+key 10 down
+wait 50
+key 10 up
+wait 50
+key 15 down
+wait 50
+key 15 up
+wait 50
+key 3 down
+wait 50
+key 3 up
+wait 50
+key 8 down
+wait 50
+key 8 up
+wait 50
+key 13 down
+wait 50
+key 13 up
+wait 50
+key 1 down
+wait 50
+key 1 up
+wait 50
+key 6 down
+wait 50
+key 6 up
+wait 50
+key 11 down
+wait 50
+key 11 up
+wait 50
+key 16 down
+wait 50
+key 16 up
+wait 50
+key 4 down
+wait 50
+key 4 up
+wait 50
+key 9 down
+wait 50
+key 9 up
+wait 50
+key 14 down
+wait 50
+key 14 up
+wait 50
+key 2 down
+wait 50
+key 2 up
+wait 50
+key 7 down
+wait 50
+key 7 up
+wait 50
+key 12 down
+wait 50
+key 12 up
+wait 50
+key 0 down
+wait 50
+key 0 up
+wait 50
+key 5 down
+wait 50
+key 5 up
+wait 50
+key 10 down
+wait 50
+key 10 up
+wait 50
+key 15 down
+wait 50
+key 15 up
+wait 50
+key 3 down
+wait 50
+key 3 up
+wait 50
+key 8 down
+wait 50
+key 8 up
+wait 50
+key 13 down
+wait 50
+key 13 up
+wait 50
+key 1 down
+wait 50
+key 1 up
+wait 50
+key 6 down
+wait 50
+key 6 up
+wait 50
+key 11 down
+wait 50
+key 11 up
+wait 50
+key 16 down
+wait 50
+key 16 up
+wait 50
+key 4 down
+wait 50
+key 4 up
+wait 50
+key 9 down
+wait 50
+key 9 up
+wait 50
+key 14 down
+wait 50
+key 14 up
+wait 50
+key 2 down
+wait 50
+key 2 up
+wait 50
+key 7 down
+wait 50
+key 7 up
+wait 50
+key 12 down
+wait 50
+key 12 up
+wait 50
+key 0 down
+wait 50
+key 0 up
+wait 50
+key 5 down
+wait 50
+key 5 up
+wait 50
+key 10 down
+wait 50
+key 10 up
+wait 50
+key 15 down
+wait 50
+key 15 up
+wait 50
+key 3 down
+wait 50
+key 3 up
+wait 50
+key 8 down
+wait 50
+key 8 up
+wait 50
+expect habit_velvet <5
+# the Overlord
+press SEL
+tap SAVE
+release SEL
+wait 200
+turn PRESET 1
+turn SELECT 1
+turn PRESET -1
+turn SELECT 1
+wait 100
+turn PRESET 3
+turn SELECT 20
+wait 100
+expect sickness 100
+tap HOME
+wait 100
+expect leaning 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2
+wait 1500
+expect home_mode 2

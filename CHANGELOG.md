@@ -16,6 +16,21 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-13
+
+- The corner of the screen shows the mode of its song, not of each bar: the Black Metal pet plays Phrygian with a
+  Locrian bar every fourth bar, and the corner used to flip between the two every few seconds.
+- Growing up is fairer. Playing earns each style at most one point a second, so a pet grows into what you spend your
+  time on rather than whatever makes the most notes. Singing along (the Velvet Crooner) now means single notes in
+  the key of its song while it sings; before, every note played during any song counted, so most pets became
+  crooners.
+- HOME says which adult a baby or teen is leaning toward, under the Key of the Day.
+- A pet never played with grows into a surprise adult (not the Overlord), instead of always the Jazz Cat.
+- The guide explains the paths, and no longer says KNOB 3 and KNOB 4 preview the Sickness and the adults (the
+  settings do, in Sandbox mode).
+- The saved pet carries over. Points it has already earned stay, so a pet far down the crooner path may still
+  become one; HOME shows where it stands.
+
 ## [0.12.0] - 2026-12-12
 
 - One look for every web page (`web/ohm.css`, added by `tools/brand_style.py`): lilac paper by day, twilight by

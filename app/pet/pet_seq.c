@@ -781,6 +781,7 @@ uint16_t pet_seq_process(PetSeq *s, uint16_t nframes, PetSeqEmitFn emit, void *c
     s->st_locked  = is_locked(s);
     s->st_root_pc = s->live.prof.root_pc;
     s->st_mode    = s->use_alt ? s->live.prof.mode_alt : s->live.prof.mode;
+    s->st_home_mode = s->live.prof.mode;
     s->st_bar_lo  = (uint16_t)s->bar;
     s->st_beat    = s->beat_idx;
     return s->n_events;

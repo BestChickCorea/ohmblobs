@@ -324,6 +324,7 @@ static struct {
     uint8_t key_sounding[NKEYS];                   /* the note each held key started (the octave may change before it's let go) */
     int32_t last_note;
     uint32_t last_on_at, last_key;
+    uint32_t habit_key_at[7];            /* when each style last earned a point from the keys */
     /* the creature's body */
     float squash, stretch, inflate, look_x, look_y, door, diner, shake;
     uint32_t last_kicks, last_snares, blink_at, spikes_until;
@@ -763,13 +764,22 @@ static void go_home(void)
     seq_update();
 }
 
-static void evolve(void)                 /* a teen grows up into what it has heard most */
+static uint8_t leaning(void)             /* the adult it would grow into today */
 {
     uint32_t i, best = 0;
     for (i = 1; i < 7u; i++)
         if (pet.habit[i] > pet.habit[best]) best = i;
-    pet.persona = (uint8_t)(best + 1u);
-    if (pet.sickness >= 75u) pet.persona = GENRE_BLACK_METAL;   /* high Metal through adulthood: the Overlord */
+    if (pet.sickness >= 75u) return GENRE_BLACK_METAL;          /* high Metal through adulthood: the Overlord */
+    return pet.habit[best] ? (uint8_t)(best + 1u) : GENRE_NONE;
+}
+static void evolve(void)                 /* a teen grows up into what it has heard most */
+{
+    pet.persona = leaning();
+    if (pet.persona == GENRE_NONE) {     /* never played with: a surprise (but not the Overlord) */
+        static const uint8_t ANY[6] = {GENRE_JAZZ_CAT, GENRE_CLUB_DJ, GENRE_JUNKYARD_FOLK, GENRE_AMBIENT_SPACE,
+                                       GENRE_CHIPTUNE, GENRE_VELVET_CROONER};
+        pet.persona = ANY[rnd() % 6u];
+    }
     pet.stage = STAGE_ADULT;
     pet.room = PERSONA_ROOM[pet.persona];
     pet.props_mask |= (uint16_t)(1u << pet.persona);
@@ -1599,17 +1609,25 @@ static uint8_t harmony_note(uint32_t note)   /* in the scale it's singing: a dia
 /* ------------------------------------------------------------------ input --- */
 static int32_t key_note(uint32_t k) { return clamp(PET_KEY_LOWEST_NOTE + (int32_t)k + 12 * ui.octave, 0, 127); }
 
+static void habit_key(uint32_t h, uint32_t pts)   /* a habit from the keys: each style at most once a second, */
+{                                                  /* so it grows into what you do most, not what makes most notes */
+    if (ui.habit_key_at[h] && ui.now - ui.habit_key_at[h] < 1000u) return;
+    ui.habit_key_at[h] = ui.now ? ui.now : 1u;
+    habit(h, pts);
+}
 static void habits_on_key(int32_t note, uint32_t held_now)
 {
     int32_t iv = ui.last_note >= 0 ? note - ui.last_note : 0;
     uint32_t n = 0, k;
     for (k = 0; k < NKEYS; k++) n += held_now >> k & 1u;
-    if (n >= 3u) habit(H_JAZZ, (ui.day_mode == PET_MODE_DORIAN || ui.day_mode == PET_MODE_MIXOLYDIAN) ? 2u : 1u);
-    if (ui.last_on_at && ui.now - ui.last_on_at < 130u) habit(H_CHIP, 1);         /* fast runs: arps */
+    if (n >= 3u) habit_key(H_JAZZ, (ui.day_mode == PET_MODE_DORIAN || ui.day_mode == PET_MODE_MIXOLYDIAN) ? 2u : 1u);
+    if (ui.last_on_at && ui.now - ui.last_on_at < 130u) habit_key(H_CHIP, 1);     /* fast runs: arps */
     if ((iv == 7 || iv == -7 || iv == 5 || iv == -5) && ui.day_mode != PET_MODE_PHRYGIAN && ui.day_mode != PET_MODE_LOCRIAN)
-        habit(H_FOLK, 1);                                                           /* open fifths and fourths */
-    if (pet.sickness >= 50u && pet_music_note_in_mode((uint8_t)note, ui.day_root, PET_MODE_PHRYGIAN)) habit(H_METAL, 1);
-    if (seq.st_singing) habit(H_VELVET, 1);                                         /* singing together */
+        habit_key(H_FOLK, 1);                                                       /* open fifths and fourths */
+    if (pet.sickness >= 50u && pet_music_note_in_mode((uint8_t)note, ui.day_root, PET_MODE_PHRYGIAN)) habit_key(H_METAL, 1);
+    if (seq.st_singing && n < 3u && !(ui.last_on_at && ui.now - ui.last_on_at < 130u) &&
+        pet_music_note_in_mode((uint8_t)note, seq.st_root_pc, (PetMode)seq.st_mode))
+        habit_key(H_VELVET, 1);          /* singing along: single notes in its song's key while it sings */
 }
 
 static void key_down(uint32_t k, uint32_t held_now)
@@ -2007,7 +2025,11 @@ static void pressed(uint32_t b)
         text_cat(t, NOTE_NAME[ui.day_root]);
         text_cat(t, " ");
         text_cat(t, MODE_NAME[ui.day_mode]);
-        app_say("KEY OF THE DAY", t);
+        if (pet.stage != STAGE_ADULT && leaning() != GENRE_NONE) {   /* a baby or teen: who it's growing into */
+            char l[28] = "LEANING ";
+            text_cat(l, PERSONA[leaning()]);
+            app_say(t, l);
+        } else app_say("KEY OF THE DAY", t);
         break;
     }
     case B_EDIT:                         /* SEL + EDIT: Fresh Start (a new egg) */
@@ -2246,6 +2268,10 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "sickness")) *got = pet.sickness;
     else if (!strcmp(what, "gremlins")) *got = ui.gremlins;
     else if (!strcmp(what, "singing")) *got = seq.st_singing;
+    else if (!strcmp(what, "seq_mode")) *got = seq.st_mode;
+    else if (!strcmp(what, "home_mode")) *got = seq.st_home_mode;
+    else if (!strcmp(what, "leaning")) *got = leaning();
+    else if (!strcmp(what, "habit_velvet")) *got = pet.habit[H_VELVET];
     else if (!strcmp(what, "locked")) *got = seq.st_locked;
     else if (!strcmp(what, "visitor")) *got = ui.visitor;
     else if (!strcmp(what, "day")) *got = pet.session_day;
