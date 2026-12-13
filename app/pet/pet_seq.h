@@ -100,6 +100,7 @@ typedef struct {
     uint8_t  thump_present;   /* drums on (resident or visiting Thump)    */
     uint8_t  frenzy;          /* Thump excitement -> Euclidean patterns   */
     uint8_t  folk_six_eight;  /* Junkyard Folk: 0 = 3/4, 1 = 6/8          */
+    uint8_t  growth;          /* 0 baby, 1 teen, 2 adult: how long its songs' forms are */
     uint16_t idle_min_s;      /* inspiration gap range, seconds (<=3600)  */
     uint16_t idle_max_s;
 } PetSeqControl;
@@ -129,6 +130,25 @@ enum {
     PSF_WIND        = 1u << 16
 };
 
+/* Song form: a song is a row of sections. Each letter (A..D) is a motif: a
+ * Turing register seeded when the letter first appears and brought back when
+ * it returns, so an A sounds like the A before it.                        */
+enum {
+    SEC_DRUMS_ONLY = 1u << 0,   /* intro: the groove alone                */
+    SEC_NO_DRUMS   = 1u << 1,   /* breakdown                              */
+    SEC_SPARSE     = 1u << 2,   /* half the notes: a build, a verse       */
+    SEC_DENSE      = 1u << 3,   /* more notes: a drop, a chorus           */
+    SEC_WILD       = 1u << 4,   /* a solo: the motif mutates freely       */
+    SEC_VARY       = 1u << 5    /* a returning motif comes back changed a little */
+};
+#define PET_SEQ_FORM_MAX 8
+typedef struct {
+    uint8_t letter;             /* 0..3                                   */
+    uint8_t bars;
+    int8_t  shift;              /* scale degrees: 3 = up to IV (a bridge) */
+    uint8_t flags;              /* SEC_*                                  */
+} PetSection;
+
 typedef struct {
     uint32_t flags;
     PetScale scale, scale_alt;   /* RAM copies: ISR never reads flash   */
@@ -154,6 +174,9 @@ typedef struct {
     uint32_t drum_mask[PET_SEQ_DRUM_LANES];
     uint8_t  drum_note[PET_SEQ_DRUM_LANES];
     uint8_t  drum_vel[PET_SEQ_DRUM_LANES];
+    PetSection form[PET_SEQ_FORM_MAX];   /* this genre's song form           */
+    uint8_t  form_len;
+    uint8_t  form_solo;          /* continuous: every other time round is a solo */
 } PetSeqProfile;
 
 typedef struct {
@@ -213,6 +236,11 @@ typedef struct {
     uint8_t  inspire_req;        /* start at next bar                   */
     uint8_t  phrase_bars_left;
     uint8_t  quiet_bars;         /* bars since last user note           */
+    /* song form */
+    uint16_t seeds[4];           /* each letter's motif                 */
+    uint8_t  seen;               /* letters heard so far this song      */
+    uint8_t  sec, sec_left, sec_flags, loops, cadence;
+    int8_t   shift;              /* this section's harmony, scale degrees */
     uint32_t idle_frames, idle_target;
 
     PetSeqOff offs[PET_SEQ_MAX_OFFS];
@@ -230,6 +258,7 @@ typedef struct {
     volatile int8_t   st_degree;       /* last melody degree (visitors) */
     volatile uint8_t  st_root_pc, st_mode, st_home_mode;   /* st_mode: this bar's; st_home_mode: the song's own */
     volatile uint16_t st_bar_lo;
+    volatile uint8_t  st_section;      /* letter of the section singing (A=0), for tests */
     volatile uint8_t  st_beat;
 } PetSeq;
 

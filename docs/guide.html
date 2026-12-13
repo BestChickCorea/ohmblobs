@@ -97,7 +97,21 @@ footer { margin-top: 48px; color: var(--dim); font-size: 13px; border-top: 1px s
   </ul></figcaption>
 </figure>
 <p>The pet keeps its own clock, shown by the sun or moon at the top of the screen. The clock runs while the FM-1 is on and picks up where it left off at the next power-on. Each midnight brings a new day with a new key and mode. Everything is counted by that clock: its needs change each pet-hour, it eats up to three meals a day (a fourth leaves it stuffed), and a game played twice in the same hour brings less joy. When you tuck it in at night, the clock runs four times as fast until it wakes at 7. In this prototype a pet-hour is 30 seconds, so a day is 12 minutes. It becomes a teen after 16 pet-hours and an adult after 40.</p>
-<p> When it is quiet for a while, it sings a 4 to 8 bar melody from its Turing machine. Play over it and its melody holds still, so you can solo over a steady loop. Stop, and after two bars it starts to wander again.</p>
+<p>When it is quiet for a while, it sings a song. Its tunes come from a Turing machine, but its songs have a shape: each section (A, B, ...) is a little motif, and when a section comes back it sounds like itself again, sometimes changed by a note. A baby sings a tune and its echo. A teen sings AABA, with a bridge up a fourth. Each song ends on its home note. Play over it and it holds the section it is on, so you can solo over a steady loop. Stop, and it carries on through the song.</p>
+<p>Each adult has a song form of its own:</p>
+<table>
+  <thead><tr><th>Adult</th><th>Its song</th></tr></thead>
+  <tbody>
+    <tr><td><b>{{P1}}</b></td><td>A head in AABA, the bridge busier. When it plays on (PLAY, or the diner), every other time round is a solo over the same changes.</td></tr>
+    <tr><td><b>{{P2}}</b></td><td>A riff twice, a second riff a half step up twice, the first riff to finish</td></tr>
+    <tr><td><b>{{P3}}</b></td><td>The beat alone, a build, the drop, a breakdown with no drums, the drop again</td></tr>
+    <tr><td><b>{{P4}}</b></td><td>Verse, chorus (fuller, a third up), verse, chorus</td></tr>
+    <tr><td><b>{{P5}}</b></td><td>Three long drifting panels: home, a fourth up and sparser, home</td></tr>
+    <tr><td><b>{{P6}}</b></td><td>A game loop: A, A, a busier B on the fifth, A</td></tr>
+    <tr><td><b>{{P7}}</b></td><td>AABA: quiet verses, a bridge that swells up a fourth</td></tr>
+  </tbody>
+</table>
+<p>A sick pet sings quiet verses and loud choruses; the Overlord sings the {{P2}}'s riffs. When a song plays on, each time round brings a new bridge, and every other time a new tune.</p>
 
 <h2 id="care">Caring for it</h2>
 <p>A rule of thumb for the knobs: <b>a knob alone changes how things look</b>; <b>SEL + a knob changes how things sound</b>. Colours, voices and the weather are kept.</p>

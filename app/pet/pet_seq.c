@@ -37,6 +37,40 @@ typedef struct {
     uint8_t  drum_style, drum_step, drum_swing;
 } GenreDef;
 
+/* Song forms. {letter, bars, shift (scale degrees), flags} */
+#define S(l, b, sh, f) { l, b, sh, f }
+typedef struct { uint8_t len, solo; PetSection s[PET_SEQ_FORM_MAX]; } FormDef;
+enum { FORM_BABY, FORM_TEEN, FORM_JAZZ, FORM_METAL, FORM_DJ, FORM_FOLK, FORM_AMBIENT, FORM_CHIP,
+       FORM_CROONER, FORM_GRUNGE, FORM_COUNT };
+static const FormDef k_forms[FORM_COUNT] = {
+    /* a baby: a little tune and its echo */
+    [FORM_BABY]   = { 2, 0, { S(0,2,0,0), S(0,2,0,SEC_VARY) } },
+    /* a teen: AABA, a bridge up a fourth */
+    [FORM_TEEN]   = { 4, 0, { S(0,2,0,0), S(0,2,0,SEC_VARY), S(1,2,3,0), S(0,2,0,0) } },
+    /* jazz: the head (AABA), then, when it plays on, a solo chorus over the same changes */
+    [FORM_JAZZ]   = { 4, 1, { S(0,2,0,0), S(0,2,0,SEC_VARY), S(1,2,3,SEC_DENSE), S(0,2,0,0) } },
+    /* black metal: riff, riff, a second riff a half step up (bII), again, the first riff */
+    [FORM_METAL]  = { 5, 0, { S(0,2,0,0), S(0,2,0,SEC_VARY), S(1,2,1,SEC_DENSE), S(1,2,1,SEC_DENSE),
+                              S(0,2,0,0) } },
+    /* club: the beat alone, a build, the drop, a breakdown with no drums, the drop again */
+    [FORM_DJ]     = { 5, 0, { S(0,1,0,SEC_DRUMS_ONLY), S(0,2,0,SEC_SPARSE), S(0,2,0,SEC_DENSE),
+                              S(1,2,3,SEC_NO_DRUMS | SEC_SPARSE), S(0,2,0,SEC_DENSE) } },
+    /* folk: verse, chorus (up a third, fuller), verse, chorus */
+    [FORM_FOLK]   = { 4, 0, { S(0,2,0,SEC_SPARSE), S(1,2,2,SEC_DENSE), S(0,2,0,SEC_SPARSE | SEC_VARY),
+                              S(1,2,2,SEC_DENSE) } },
+    /* ambient: long drifting panels, a fourth up in the middle, back home */
+    [FORM_AMBIENT]= { 3, 0, { S(0,4,0,0), S(1,4,3,SEC_SPARSE), S(0,4,0,SEC_VARY) } },
+    /* chiptune: a game loop. A A, a B on the fifth, A, then B again before it loops */
+    [FORM_CHIP]   = { 4, 0, { S(0,2,0,0), S(0,2,0,0), S(1,2,4,SEC_DENSE), S(0,2,0,SEC_VARY) } },
+    /* the crooner: AABA, sparse verses, the bridge swells up a fourth */
+    [FORM_CROONER]= { 4, 0, { S(0,2,0,SEC_SPARSE), S(0,2,0,SEC_SPARSE | SEC_VARY), S(1,2,3,0),
+                              S(0,2,0,SEC_SPARSE) } },
+    /* grunge and thrash: verse quiet, chorus loud, verse, chorus */
+    [FORM_GRUNGE] = { 4, 0, { S(0,2,0,SEC_SPARSE), S(1,2,3,SEC_DENSE), S(0,2,0,SEC_SPARSE | SEC_VARY),
+                              S(1,2,3,SEC_DENSE) } },
+};
+#undef S
+
 #define DAY PET_MODE_DAY
 static const GenreDef k_genres[GENRE_COUNT] = {
     /* Default / Baby: cheerful diatonic 8ths in the Key of the Day */
@@ -253,6 +287,23 @@ static void resolve_profile(PetSeqShadow *sh, uint32_t *rng)
     if (stage == METAL_OVERLORD) p->flags |= PSF_WIND;
 
     build_drums(p, d.drum_style, c, rng, (uint16_t)(p->beat * p->beats));
+
+    {   /* the song form: the grown-up genre's own; a teen sings AABA, a baby a tune and its echo */
+        static const uint8_t by_genre[GENRE_COUNT] = {
+            [GENRE_NONE] = FORM_TEEN, [GENRE_JAZZ_CAT] = FORM_JAZZ, [GENRE_BLACK_METAL] = FORM_METAL,
+            [GENRE_CLUB_DJ] = FORM_DJ, [GENRE_JUNKYARD_FOLK] = FORM_FOLK,
+            [GENRE_AMBIENT_SPACE] = FORM_AMBIENT, [GENRE_CHIPTUNE] = FORM_CHIP,
+            [GENRE_VELVET_CROONER] = FORM_CROONER };
+        uint8_t f = by_genre[genre];
+        const FormDef *fd;
+        if (stage == METAL_OVERLORD) f = FORM_METAL;
+        else if (stage >= METAL_GRUNGE) f = FORM_GRUNGE;
+        else if (genre == GENRE_NONE && c->growth == 0) f = FORM_BABY;
+        fd = &k_forms[f];
+        p->form_len  = fd->len;
+        p->form_solo = fd->solo;
+        pet_copy(p->form, fd->s, sizeof p->form);
+    }
 }
 
 /* ====================================================================== */
@@ -405,12 +456,22 @@ PET_RAM_FUNC static void turing_clock(PetSeq *s)
     uint8_t  chaos = s->live.ctl.chaos;
     uint16_t bit;
 
+    if (s->sec_flags & SEC_WILD) chaos = (uint8_t)(chaos < 40u ? 120u : (chaos > 85u ? 255u : chaos * 3u));
+    else chaos = (uint8_t)(chaos / 4u);  /* a motif keeps its shape, so a section can come back */
     if (chaos < p->chaos_floor) chaos = p->chaos_floor;
     if (is_locked(s)) chaos = 0;
 
     bit = (uint16_t)((s->reg >> (len - 1u)) & 1u);
     if (chaos && (uint8_t)(xorshift32(&s->rng) >> 24) < chaos) bit ^= 1u;
     s->reg = (uint16_t)((s->reg << 1) | bit);
+}
+
+static inline uint8_t density(const PetSeq *s)   /* the genre's, shaped by the section */
+{
+    uint32_t d = s->live.prof.density;
+    if (s->sec_flags & SEC_SPARSE) d = d * 5u / 8u;
+    if (s->sec_flags & SEC_DENSE)  d = d * 3u / 2u;
+    return (uint8_t)(d > 255u ? 255u : d);
 }
 
 static inline int16_t reg_degree(const PetSeq *s)
@@ -426,7 +487,7 @@ static inline const PetScale *cur_scale(const PetSeq *s)
 static inline int16_t deg_note(const PetSeq *s, int16_t root_off, int16_t deg)
 {
     return (int16_t)pet_music_degree_to_note(cur_scale(s),
-                    (uint8_t)(s->live.prof.root_midi + root_off), deg);
+                    (uint8_t)(s->live.prof.root_midi + root_off), (int16_t)(deg + s->shift));
 }
 
 /* --- chords / swells ---------------------------------------------------- */
@@ -467,11 +528,11 @@ PET_RAM_FUNC static void step_chug(PetSeq *s)         /* Thrash, 16ths */
 
     turing_clock(s);
     if ((s->reg & 0x0300u) == 0x0300u) return;            /* gallop rest */
-    if (((s->reg >> 8) & 0xFFu) < p->density) {
-        note = (int16_t)(p->root_midi + accent_semis[s->reg & 3u]);
+    if (((s->reg >> 8) & 0xFFu) < density(s)) {
+        note = (int16_t)(deg_note(s, 0, 0) + accent_semis[s->reg & 3u]);
         vel = 115; len = 3;
     } else {
-        note = p->root_midi; vel = 85; len = 2;           /* palm mute */
+        note = deg_note(s, 0, 0); vel = 85; len = 2;      /* palm mute */
     }
     note_on(s, PET_LANE_MELODY, note, vel, len);
     if (p->flags & PSF_SUB_OCT)
@@ -486,7 +547,7 @@ PET_RAM_FUNC static void step_arp(PetSeq *s)          /* Chiptune 16ths */
     uint8_t i = s->arp_idx & 3u;
     if (i == 0) {
         turing_clock(s);
-        s->arp_gate = (uint8_t)(((s->reg >> 8) & 0xFFu) < p->density);
+        s->arp_gate = (uint8_t)(((s->reg >> 8) & 0xFFu) < density(s));
         s->arp_base = reg_degree(s);
     }
     if (p->flags & PSF_DUTY_SWEEP) param(s, PET_PARAM_DUTY, (int16_t)(i & 1u));
@@ -531,6 +592,16 @@ PET_RAM_FUNC static void step_melody(PetSeq *s)
     int16_t deg, note;
     uint8_t vel;
 
+    if (s->cadence) {                          /* the last bar: home, held, and done */
+        if (s->mel_step == 0) {
+            uint16_t len = (uint16_t)(s->ppb > 8u ? s->ppb - 6u : 2u);
+            note_on(s, PET_LANE_MELODY, deg_note(s, 0, 0), 100, len);
+            note_on(s, PET_LANE_HARMONY, deg_note(s, -12, 4), 60, len);
+            if (f & (PSF_OCT_BASS | PSF_SUB_OCT)) note_on(s, PET_LANE_BASS, deg_note(s, -24, 0), 96, len);
+            s->st_degree = 0;
+        }
+        return;
+    }
     if (f & PSF_OCT_BASS) {
         int16_t root = deg_note(s, -24, p->prog[s->prog_idx & 3u]);
         uint8_t odd = s->mel_step & 1u;
@@ -550,7 +621,7 @@ PET_RAM_FUNC static void step_melody(PetSeq *s)
     }
 
     turing_clock(s);
-    if (((s->reg >> 8) & 0xFFu) >= p->density) return;  /* rest */
+    if (((s->reg >> 8) & 0xFFu) >= density(s)) return;  /* rest */
 
     deg  = reg_degree(s);
     note = deg_note(s, 0, deg);
@@ -592,18 +663,77 @@ PET_RAM_FUNC static void step_drums(PetSeq *s)
         out(s, PET_EV_DRUM, PET_LANE_DRUM, PET_DRUM_SNARE, 38, 0, 0, 0);
 }
 
+/* --- song form ----------------------------------------------------------- */
+PET_RAM_FUNC static void section_begin(PetSeq *s, uint8_t idx)
+{
+    const PetSeqProfile *p = &s->live.prof;
+    const PetSection *sec;
+    uint8_t L;
+    if (!p->form_len) return;
+    if (idx >= p->form_len) idx = 0;
+    sec = &p->form[idx];
+    L = (uint8_t)(sec->letter & 3u);
+    s->sec = idx;
+    s->sec_left = sec->bars ? sec->bars : 1u;
+    s->shift = sec->shift;
+    s->sec_flags = sec->flags;
+    if (p->form_solo && (s->loops & 1u) && !(sec->flags & SEC_DRUMS_ONLY)) s->sec_flags |= SEC_WILD;
+    if (!(s->seen & (1u << L))) {              /* a new motif */
+        uint16_t r = (uint16_t)(xorshift32(&s->rng) >> 16);
+        s->seeds[L] = r ? r : 0xACE1u;
+        s->seen = (uint8_t)(s->seen | (1u << L));
+    }
+    s->reg = s->seeds[L];                      /* the motif comes back */
+    if ((sec->flags & SEC_VARY) && s->reg)     /* ...a little changed: one step flipped */
+        s->reg ^= (uint16_t)(1u << (xorshift32(&s->rng) >> 28 & 7u));
+    if (!s->reg) s->reg = 0xACE1u;
+    if (idx == 0) s->prog_idx = s->prog_count = 0;   /* the chords start over with the song */
+    s->arp_idx = s->trem_hits = s->run_left = 0;
+    pet_zero(s->poly_pos, sizeof s->poly_pos);
+}
+
+PET_RAM_FUNC static void song_begin(PetSeq *s)
+{
+    s->seen = 0; s->loops = 0; s->cadence = 0;
+    section_begin(s, 0);
+}
+
+/* At each new bar while singing: on through the form. Returns 0 when the song is over. */
+PET_RAM_FUNC static uint8_t form_bar(PetSeq *s)
+{
+    const PetSeqProfile *p = &s->live.prof;
+    uint8_t keep_going = (uint8_t)(s->live.ctl.run_mode == PET_RUN_CONTINUOUS || is_locked(s));
+    if (!p->form_len) return 1;
+    if (s->cadence) return 0;                  /* the held last note has rung */
+    if (s->sec_left && --s->sec_left) return 1;
+    if (is_locked(s)) {                        /* you're playing along: it holds this section as a backing loop */
+        s->sec_left = p->form[s->sec].bars ? p->form[s->sec].bars : 1u;
+        return 1;
+    }
+    if (s->sec + 1u < p->form_len) { section_begin(s, (uint8_t)(s->sec + 1u)); return 1; }
+    if (!keep_going) {                         /* the end: one bar on the home note */
+        s->cadence = 1; s->shift = 0; s->sec_flags = 0;
+        return 1;
+    }
+    s->loops++;                                /* round again: a fresh bridge; every other time a fresh hook */
+    s->seen = (uint8_t)((s->loops & 1u) ? 1u : 0u);
+    section_begin(s, 0);
+    return 1;
+}
+
 /* --- bar & phrase logic ------------------------------------------------- */
 PET_RAM_FUNC static void start_phrase(PetSeq *s)
 {
     uint32_t r = xorshift32(&s->rng);
     s->singing = 1;
     s->inspire_req = 0;
-    s->phrase_bars_left = (uint8_t)(4u + (r & 3u) + ((r >> 2) & 1u)); /* 4..8 */
+    s->phrase_bars_left = (uint8_t)(4u + (r & 3u) + ((r >> 2) & 1u)); /* 4..8, if there's no form */
     s->reg = (uint16_t)(r >> 16);
     if (!s->reg) s->reg = 0xACE1u;
     s->quiet_bars = LOCK_HOLD_BARS;
     s->arp_idx = s->trem_hits = s->run_left = 0;
     pet_zero(s->poly_pos, sizeof s->poly_pos);
+    song_begin(s);
     s->st_inspirations++;
     param(s, PET_PARAM_INSPIRE, 1);
     if (s->live.prof.flags & PSF_SWELLS)
@@ -614,6 +744,7 @@ PET_RAM_FUNC static void end_phrase(PetSeq *s)
 {
     uint32_t r = xorshift32(&s->rng);
     s->singing = 0;
+    s->cadence = 0; s->shift = 0; s->sec_flags = 0;
     release_all(s);
     param(s, PET_PARAM_INSPIRE, 0);
     s->idle_frames = 0;
@@ -641,11 +772,16 @@ PET_RAM_FUNC static void bar_start(PetSeq *s)
         if (!s->singing) {
             s->singing = 1; s->quiet_bars = LOCK_HOLD_BARS;
             chord_changed = 1;                   /* open with a swell */
-        }
+            song_begin(s);
+        } else if (form_bar(s) && s->sec_left == (p->form_len ? p->form[s->sec].bars : 0u)) chord_changed = 1;
         if (s->quiet_bars < LOCK_HOLD_BARS) s->quiet_bars++;
     } else if (s->singing) {
         if (s->quiet_bars < LOCK_HOLD_BARS) s->quiet_bars++;   /* hold loop */
-        else if (s->phrase_bars_left && --s->phrase_bars_left == 0) end_phrase(s);
+        if (p->form_len) {
+            if (!form_bar(s)) end_phrase(s);
+            else if (!s->cadence && s->sec_left == p->form[s->sec].bars) chord_changed = 1;
+        } else if (s->quiet_bars >= LOCK_HOLD_BARS && s->phrase_bars_left && --s->phrase_bars_left == 0)
+            end_phrase(s);
     }
     if (!s->singing && s->inspire_req) start_phrase(s);
     else if (s->singing && chord_changed && (p->flags & PSF_SWELLS))
@@ -688,9 +824,11 @@ PET_RAM_FUNC static void pulse(PetSeq *s)
 
     if (s->singing) {
         uint8_t at = (s->mel_step & 1u) ? p->swing : 0;
-        if (s->mel_phase == at && s->live.ctl.resident != ENGINE_THUMP_DRUM)
+        if (s->mel_phase == at && s->live.ctl.resident != ENGINE_THUMP_DRUM &&
+            !(s->sec_flags & SEC_DRUMS_ONLY))
             step_melody(s);
-        if (p->drum_steps && s->drum_idx < p->drum_steps) {
+        if (p->drum_steps && s->drum_idx < p->drum_steps && !(s->sec_flags & SEC_NO_DRUMS) &&
+            !(s->cadence && s->drum_idx > 0)) {    /* the last bar: one final hit */
             uint8_t dat = (s->drum_idx & 1u) ? p->drum_swing : 0;
             if (s->drum_phase == dat) step_drums(s);
         }
@@ -783,6 +921,7 @@ uint16_t pet_seq_process(PetSeq *s, uint16_t nframes, PetSeqEmitFn emit, void *c
     s->st_mode    = s->use_alt ? s->live.prof.mode_alt : s->live.prof.mode;
     s->st_home_mode = s->live.prof.mode;
     s->st_bar_lo  = (uint16_t)s->bar;
+    s->st_section = s->live.prof.form_len ? s->live.prof.form[s->sec].letter : 0;
     s->st_beat    = s->beat_idx;
     return s->n_events;
 }

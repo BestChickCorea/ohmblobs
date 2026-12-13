@@ -16,6 +16,21 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+- Songs have a shape. A song is a row of sections; each section's tune is a motif that comes back when the section
+  does (sometimes one note changed), so the Turing machine no longer just wanders or loops one bar. Every song ends
+  on its home note.
+- The form grows with the pet: a baby sings a tune and its echo; a teen sings AABA with a bridge up a fourth; each
+  adult has its own. Jazz Cat: an AABA head, then (when it plays on) a solo chorus every other time round. Black
+  Metal: riff, riff, a second riff on the flat two, the first riff. Club DJ: the beat alone, a build, the drop, a
+  breakdown without drums, the drop. Folk: verse and chorus. Space Cadet: three long panels. Chiptune: a game loop
+  with a B on the fifth. Crooner: AABA with quiet verses. A sick pet sings quiet verses and loud choruses.
+- When a song plays on (PLAY, hangouts, the duet), each time round brings a new bridge, and every other time a new
+  tune.
+- Play along and it holds the section it's on as a backing loop, as before; stop and it carries on through the song.
+- The saved pet carries over.
+
 ## [0.12.1] - 2026-12-13
 
 - The corner of the screen shows the mode of its song, not of each bar: the Black Metal pet plays Phrygian with a

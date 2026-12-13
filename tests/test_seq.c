@@ -265,6 +265,59 @@ static void demo_bar(int g)
     for (uint32_t f = 0; f < frames; f += PET_AUDIO_BLOCK) pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k);
 }
 
+/* Song form: a teen sings AABA. With no mutation, the last A is the first A again, the B is new, the song
+ * ends on its home note after the form, and a baby's song is shorter. Every genre's song ends. */
+typedef struct { Sink k; uint32_t bar; uint8_t mel[24][32]; uint8_t n[24]; } FormSink;
+static PetSeq *form_seq;
+static void form_sink(void *ctx, const PetSeqEvent *e)
+{
+    FormSink *f = (FormSink *)ctx;
+    sink(&f->k, e);
+    if (e->type == PET_EV_NOTE_ON && e->lane == PET_LANE_MELODY && form_seq->bar < 24 && f->n[form_seq->bar] < 32)
+        f->mel[form_seq->bar][f->n[form_seq->bar]++] = e->note;
+}
+static uint32_t sing_one(uint8_t genre, uint8_t growth, uint8_t chaos, FormSink *f)
+{
+    static PetSeq s; PetSeqControl c; uint32_t b, start = 0, end = 0; int was = 0;
+    memset(f, 0, sizeof *f);
+    pet_seq_init(&s, 1234);
+    pet_seq_control_defaults(&c);
+    c.genre = genre; c.growth = growth; c.chaos = chaos; c.bpm = 140;
+    pet_seq_apply(&s, &c);
+    form_seq = &s;
+    f->k.nframes = PET_AUDIO_BLOCK;
+    pet_seq_inspire_now(&s);
+    for (b = 0; b < 200000 && !end; b++) {
+        pet_seq_process(&s, PET_AUDIO_BLOCK, form_sink, f);
+        if (s.st_singing && !was) start = s.bar;
+        if (!s.st_singing && was) end = s.bar;
+        was = s.st_singing;
+    }
+    return end ? end - start : 0;
+}
+static int same_bar(const FormSink *f, int a, int b)
+{
+    return f->n[a] == f->n[b] && f->n[a] && !memcmp(f->mel[a], f->mel[b], f->n[a]);
+}
+static void test_form(void)
+{
+    static FormSink f; uint32_t bars; int g;
+    printf("[song form]\n");
+    bars = sing_one(GENRE_NONE, 1, 0, &f);
+    CHECK(bars == 9, "teen song: AABA of 2 bars and a last bar home (got %u bars)", (unsigned)bars);
+    CHECK(same_bar(&f, 0, 6) && same_bar(&f, 1, 7), "the last A is the first A");
+    CHECK(!same_bar(&f, 0, 4), "the B is a different tune");
+    CHECK(f.n[8] == 1, "the last bar is one held note (got %u)", f.n[8]);
+    CHECK(hanging(&f.k) == 0, "teen song: nothing left sounding (%u)", (unsigned)hanging(&f.k));
+    bars = sing_one(GENRE_NONE, 0, 0, &f);
+    CHECK(bars == 5, "baby song: a tune, its echo, home (got %u bars)", (unsigned)bars);
+    for (g = 1; g < GENRE_COUNT; g++) {
+        bars = sing_one((uint8_t)g, 2, 48, &f);
+        printf("  %s: %u bars\n", genre_name[g], (unsigned)bars);
+        CHECK(bars >= 6 && bars <= 14, "%s: song of %u bars", genre_name[g], (unsigned)bars);
+    }
+}
+
 int main(void)
 {
     printf("sizeof(PetSeq)=%u bytes, sizeof(PetSeqShadow)=%u, sizeof(PetSeqEvent)=%u\n",
@@ -273,6 +326,7 @@ int main(void)
     test_music();
     test_genres();
     test_lock();
+    test_form();
     test_inspiration();
     test_metal();
     test_frenzy_and_thump();

@@ -421,6 +421,7 @@ static void seq_update(void)
     c.sickness = pet.sickness;
     c.chaos = ui.mode == MODE_TANTRUM ? 255u : ui.chaos;
     c.turing_len = 8;
+    c.growth = pet.stage == STAGE_ADULT ? 2u : (pet.stage == STAGE_TEEN ? 1u : 0u);
     c.run_mode = ui.mode == MODE_TANTRUM ||
                          (ui.mode == MODE_DINER && ui.visitor == ENGINE_THUMP_DRUM + 1u)
                      ? PET_RUN_CONTINUOUS : PET_RUN_IDLE;
@@ -2269,6 +2270,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "gremlins")) *got = ui.gremlins;
     else if (!strcmp(what, "singing")) *got = seq.st_singing;
     else if (!strcmp(what, "seq_mode")) *got = seq.st_mode;
+    else if (!strcmp(what, "section")) *got = seq.st_section;
     else if (!strcmp(what, "home_mode")) *got = seq.st_home_mode;
     else if (!strcmp(what, "leaning")) *got = leaning();
     else if (!strcmp(what, "habit_velvet")) *got = pet.habit[H_VELVET];
