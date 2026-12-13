@@ -43,7 +43,12 @@ jobs:
           key: tools-${{ runner.os }}-${{ hashFiles('base/tools/toolchain.lock') }}
 
       - name: The pinned JieLi toolchain, SDK files and Node
-        run: base/tools/setup_toolchain.sh --only jieli,ac79-sdk,node
+        run: |                              # gitee (the SDK's home) sometimes drops the connection: try 3 times
+          for i in 1 2 3; do
+            base/tools/setup_toolchain.sh --only jieli,ac79-sdk,node && exit 0
+            echo "try $i failed; again in 30 s"; sleep 30
+          done
+          exit 1
 
       - name: Emscripten (as release.yml, for the emulator)
         run: |
