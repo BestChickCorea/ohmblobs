@@ -26,7 +26,10 @@ python3 tools/make_emulator.py app/build/emu/app.wasm "$OUT/$NAME Emulator.html"
 python3 base/tools/build.py app --host >/dev/null
 mkdir -p build/shots docs/img
 "app/build/host/${SLUG}_host" app/tests/screens.txt build/shots >/dev/null
-cp build/shots/screen-*.png docs/img/
+for f in build/shots/screen-*.png; do         # (not the ones other scripts make: bounce.txt's stars, awards.txt's, ...)
+    case "$(basename "$f")" in screen-bounce.png|screen-trophy.png|screen-you-play.png|screen-event-*|screen-settings.png|screen-talk.png) continue ;; esac
+    cp "$f" docs/img/
+done
 python3 tools/make_guide.py docs/guide.html "$OUT/$NAME Guide.html"
 python3 tools/make_studio.py "$OUT/$NAME Theme Studio.html"
 tools/make_kit.sh "$OUT/$NAME Theme Kit.zip"

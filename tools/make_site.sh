@@ -50,4 +50,8 @@ for f in "$OUT/index.html" "$OUT/install/index.html" "$OUT/backup/index.html"; d
     [ -f "$f" ] || continue
     sed -i.bak "s/$(tools/brand_get.py slug | tr a-z A-Z)/$(tools/brand_get.py name)/g" "$f" && rm -f "$f.bak"
 done
+# one look on every page (web/ohm.css): fm1-base's front, installer and backup pages too
+for f in "$OUT/index.html" "$OUT/install/index.html" "$OUT/backup/index.html"; do
+    [ -f "$f" ] && python3 tools/brand_style.py "$f"
+done
 echo "site: $OUT ($(cd "$OUT" && ls | tr '\n' ' '))"

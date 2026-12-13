@@ -16,6 +16,16 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-12
+
+- One look for every web page (`web/ohm.css`, added by `tools/brand_style.py`): lilac paper by day, twilight by
+  night, teal and berry blobs, rounded headings and pill buttons. The emulator's FM-1 drawing keeps its own look.
+  Used by the emulator, the guide, the Theme Studio, the installer, the front page and backup.
+- The README has screenshots (`docs/readme/`): the pet, a friend, a bird, Contour Bounce, the diner, the overlord,
+  the trophy room, settings, the emulator and the Theme Studio.
+- The Theme Studio's size meter stays hidden until there is a theme to measure.
+- The saved pet carries over (no change to what it saves).
+
 ## [0.11.1] - 2026-12-12
 
 - The web site (GitHub Pages) has every part: the front page, the emulator (emu/), the installer (install/), the

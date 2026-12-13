@@ -15,6 +15,8 @@ from bundle_companion import bundle  # noqa: E402
 
 brand = json.loads((ROOT / "brand.json").read_text())
 import os  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from brand_style import styled  # noqa: E402  (web/ohm.css: the same look on every page)
 version = os.environ.get("FW_VERSION") or re.search(r'#define APP_VERSION "([^"]+)"', (ROOT / "app" / "app.h").read_text())[1]
 page = (ROOT / "web" / "theme_studio.html").read_text()
 catalog = json.dumps(json.loads((ROOT / "themes" / "catalog.json").read_text()), separators=(",", ":"))
@@ -32,5 +34,5 @@ for k, v in fill.items():
     page = page.replace(k, v)
 out = Path(sys.argv[1])
 out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(page)
+out.write_text(styled(page))
 print(f"studio   {out} ({len(page.encode()) // 1024} KB)")

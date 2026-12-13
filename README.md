@@ -5,11 +5,26 @@ for it by playing music: feed it phrases in the mode it craves, pop static greml
 sings its own Turing-machine melodies. Neglect it and it slowly becomes a black metal overlord. Unofficial: not made
 or endorsed by M-VAVE.
 
-**Status: prototype (0.11.1).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
+**Status: prototype (0.12.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
 FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.md`.
 
-**Try it:** open `site/Ohmblobs Emulator.html` in Chrome or Edge and click the screen; `site/Ohmblobs Guide.html`
+**Play it in your browser:** https://bestchickcorea.github.io/ohmblobs/emu/ — or open `site/Ohmblobs Emulator.html`
+in Chrome or Edge and click the screen; `site/Ohmblobs Guide.html`
 explains everything (see `site/READ_ME_FIRST.txt`).
+
+<table>
+<tr><td align="center"><img src="docs/readme/hatch.png" width="240" alt="Pick an egg"><br><sub>Pick an egg</sub></td><td align="center"><img src="docs/readme/home.png" width="240" alt="Home, in the Sketchbook look"><br><sub>Home, in the Sketchbook look</sub></td><td align="center"><img src="docs/readme/talk.png" width="240" alt="A friend drops in (SEL+K3 tunes its voice)"><br><sub>A friend drops in (SEL+K3 tunes its voice)</sub></td></tr>
+<tr><td align="center"><img src="docs/readme/event-bird.png" width="240" alt="A bird drops by to sing"><br><sub>A bird drops by to sing</sub></td><td align="center"><img src="docs/readme/bounce.png" width="240" alt="Contour Bounce: a silver star"><br><sub>Contour Bounce: a silver star</sub></td><td align="center"><img src="docs/readme/jazz.png" width="240" alt="A night at the diner"><br><sub>A night at the diner</sub></td></tr>
+<tr><td align="center"><img src="docs/readme/overlord.png" width="240" alt="Neglected: black metal overlord"><br><sub>Neglected: black metal overlord</sub></td><td align="center"><img src="docs/readme/trophy.png" width="240" alt="The trophy room"><br><sub>The trophy room</sub></td><td align="center"><img src="docs/readme/settings.png" width="240" alt="Settings and sandbox"><br><sub>Settings and sandbox</sub></td></tr>
+</table>
+
+<table><tr>
+<td align="center"><img src="docs/readme/emulator.png" width="380" alt="The browser emulator"><br><sub>The browser emulator</sub></td>
+<td align="center"><img src="docs/readme/studio.png" width="380" alt="Theme Studio"><br><sub>Theme Studio: send your own drawings to the FM-1</sub></td>
+</tr></table>
+
+Every page on the site shares one look, `web/ohm.css`: lilac paper by day, twilight by night, with teal and berry
+blobs. The page makers add it through `tools/brand_style.py`.
 
 ## Renaming
 

@@ -31,6 +31,8 @@ APP = ROOT / "app"
 BASE = ROOT / "base"
 sys.path.insert(0, str(BASE / "tools"))
 import make_site as ms  # noqa: E402  (fm1-base's site generator: the same page, filled the same way)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from brand_style import styled  # noqa: E402  (web/ohm.css: the same look on every page)
 
 BRAND = json.loads((ROOT / "brand.json").read_text())
 INSTALLER = f"{BRAND['name']} Installer.html"
@@ -223,7 +225,7 @@ def main():
         html = with_backup(html, ms.tool_pages(APP, conf, {"NAME": name})["backup/index.html"])
 
     out.mkdir(parents=True, exist_ok=True)
-    (out / INSTALLER).write_text(html, encoding="utf-8")
+    (out / INSTALLER).write_text(styled(html), encoding="utf-8")
     print(f"installer {out / INSTALLER} ({len(html) // 1024} KB): {name} {version}, {product}, "
           f"sha256 {hashlib.sha256(raw).hexdigest()[:12]}")
 
