@@ -110,3 +110,5 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          timeout: 1800000            # GitHub's side sometimes takes over 10 minutes to sync; wait up to 30
