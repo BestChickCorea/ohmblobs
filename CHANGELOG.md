@@ -16,6 +16,17 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-13
+
+- The Velvet Crooner path is now its own thing: crooning along means holding single notes (about half a second or
+  more) in the key of its song while it sings. Before, any ordinary note played during one of its songs counted,
+  so simply playing along could quietly overtake the style you'd been showing it, and a pet that had been leaning
+  Chiptune all along could grow up a crooner.
+- When a baby's or teen's leaning changes, it says so at the turn of the pet-hour ("CHANGING ITS TUNE / NOW
+  LEANING ..."), so growing up holds no surprises.
+- The web site's publish step waits up to 30 minutes for GitHub Pages (a deploy timed out at 10).
+- The saved pet carries over, with the points it has.
+
 ## [0.13.2] - 2026-12-13
 
 - Postcards are easier to answer. While one is open, only the keys of the requested mode light up, with its root

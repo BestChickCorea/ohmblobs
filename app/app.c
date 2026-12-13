@@ -292,6 +292,7 @@ static struct {
     /* the knobs */
     uint16_t bpm;
     uint8_t chaos, duet, frenzy, visitor;          /* visitor: 0 none, else SynthEngineType + 1 */
+    uint8_t leaning_was;                           /* the leaning at the last pet-hour */
     uint8_t persona_preview;                       /* K4: hear an adult persona before it evolves */
     int8_t octave;
     int32_t knob_turns;                            /* K1/K2 detents: the DJ habit */
@@ -1201,6 +1202,15 @@ static void hour_tick(void)              /* every pet-hour: its needs move, it g
     if (pet.hunger < 20u || pet.cleanliness < 25u) pet.sickness = stat_add(pet.sickness, 2);
     else if (pet.hunger > 60u && pet.cleanliness > 60u) pet.sickness = stat_add(pet.sickness, -1);
     if (pet.sickness >= 50u) habit(H_METAL, 1);
+    if (pet.stage != STAGE_ADULT && ui.mode == MODE_HOME) {   /* its leaning changed: say so, no surprises */
+        uint8_t l = leaning();
+        if (ui.leaning_was && l != ui.leaning_was && l != GENRE_NONE) {
+            char t[28] = "NOW LEANING ";
+            text_cat(t, PERSONA[l]);
+            app_say("CHANGING ITS TUNE", t);
+        }
+        ui.leaning_was = l;
+    }
     if (pet.stage == STAGE_BABY && pet.age_h >= TEEN_AT_H) {
         pet.stage = STAGE_TEEN;
         pet_save();
@@ -1628,9 +1638,6 @@ static void habits_on_key(int32_t note, uint32_t held_now)
     if ((iv == 7 || iv == -7 || iv == 5 || iv == -5) && ui.day_mode != PET_MODE_PHRYGIAN && ui.day_mode != PET_MODE_LOCRIAN)
         habit_key(H_FOLK, 1);                                                       /* open fifths and fourths */
     if (pet.sickness >= 50u && pet_music_note_in_mode((uint8_t)note, ui.day_root, PET_MODE_PHRYGIAN)) habit_key(H_METAL, 1);
-    if (seq.st_singing && n < 3u && !(ui.last_on_at && ui.now - ui.last_on_at < 130u) &&
-        pet_music_note_in_mode((uint8_t)note, seq.st_root_pc, (PetMode)seq.st_mode))
-        habit_key(H_VELVET, 1);          /* singing along: single notes in its song's key while it sings */
 }
 
 static void key_down(uint32_t k, uint32_t held_now)
@@ -1711,6 +1718,9 @@ static void key_up(uint32_t k)
     if (ui.harm[k]) { post(EV_PET_OFF, ui.harm[k], 0); ui.harm[k] = 0; }
     events_key(note, held, 0);
     if (held >= 1500u) habit(H_AMBIENT, 2);  /* long pads */
+    else if (held >= 350u && seq.st_singing && !(ui.keys & ~(1u << k)) &&
+             pet_music_note_in_mode((uint8_t)note, seq.st_root_pc, (PetMode)seq.st_mode))
+        habit_key(H_VELVET, 1);          /* crooning along: a held, single note in its song's key while it sings */
     ui.last_off_at = ui.now;
     ui.last_note_dur = held;
     if (ui.mode == MODE_HURDLE) hurdle_key(0);
