@@ -1429,7 +1429,9 @@ static void event_start(uint32_t e)
         text_set(t, "A POSTCARD FROM ");
         text_cat(t, SPECIES[f]);
         app_say(t, "");
-        text_set(t, "PLAY 8 NOTES IN ");
+        text_set(t, "8 NOTES IN ");         /* with its root: the lit keys show the way */
+        text_cat(t, NOTE_NAME[ui.day_root]);
+        text_cat(t, " ");
         text_cat(t, MODE_NAME[ui.req_mode]);
         hint("A SONG REQUEST:", t);
         break;
@@ -2082,6 +2084,7 @@ static void input(void)
 void app_input_only(void) { input(); }
 
 /* ------------------------------------------------------------------ lights --- */
+static uint32_t lights_lit, lights_dim;   /* the keys as last lit (tests) */
 static int32_t note_key(int32_t note)    /* the key a note sits on, -1 off the bed */
 {
     int32_t k = note - PET_KEY_LOWEST_NOTE - 12 * ui.octave;
@@ -2095,7 +2098,16 @@ static void lights(void)
     switch (ui.mode) {
     case MODE_FEED: if (!pet.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)FOODS[ui.food].mode); break;
     case MODE_DINER: if (!pet.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.day_mode) & ~0xFFFu; break;
-    case MODE_HOME: if (!pet.musician) dim = pet_music_key_led_mask(seq.st_root_pc, (PetMode)seq.st_mode); break;
+    case MODE_HOME:
+        if (pet.musician) break;
+        if (ui.ev == EVT_POSTCARD) {     /* a song request: only its mode's keys, the roots bright */
+            uint32_t root = 0;
+            for (k = 0; k < NKEYS; k++)
+                if ((uint32_t)(PET_KEY_LOWEST_NOTE + k) % 12u == ui.day_root) root |= 1u << k;
+            dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.req_mode);
+            lit |= dim & root;
+        } else dim = pet_music_key_led_mask(seq.st_root_pc, (PetMode)seq.st_mode);
+        break;
     case MODE_HURDLE: {                  /* the whole bed flashes on the beat */
         int32_t off = (int32_t)(ui.now - ui.beat0), p = (int32_t)ui.period, e = off - ((off + p / 2) / p) * p;
         if (off > -p / 2 && off < (int32_t)HURDLES * p && e > -70 && e < 70) lit |= (1u << NKEYS) - 1u;
@@ -2125,6 +2137,7 @@ static void lights(void)
             (ui.mode == MODE_HURDLE ? 1u << B_REC : 0u) | (seq.st_singing ? LED_PLAY_GREEN : 0u) |
             (pet_dirty ? 1u << B_SAVE : 0u) | (pet.musician ? 1u << B_GLO : 0u);
     }
+    lights_lit = lit; lights_dim = dim;
     plat_lights(b, lit, dimb, dim, 1);
 }
 
@@ -2292,6 +2305,11 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "page")) *got = ui.page;
     else if (!strcmp(what, "duet")) *got = ui.duet;
     else if (!strcmp(what, "event")) *got = ui.ev;
+    else if (!strcmp(what, "postcard_keys")) {   /* 1: only the request's keys glow, its roots bright */
+        uint32_t want = pet_music_key_led_mask(ui.day_root, (PetMode)ui.req_mode), k, ok = lights_dim == want, roots = 0;
+        for (k = 0; k < NKEYS; k++) if ((PET_KEY_LOWEST_NOTE + k) % 12u == ui.day_root) roots |= 1u << k;
+        *got = ok && roots && (lights_lit & roots) == roots;
+    }
     else if (!strcmp(what, "farewells")) *got = ui.farewells;
     else if (!strcmp(what, "talking")) *got = pv_talking(0) | pv_talking(1) << 1;
     else if (!strcmp(what, "sandbox")) *got = rec.sandbox;

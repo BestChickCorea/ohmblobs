@@ -16,6 +16,14 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-13
+
+- Postcards are easier to answer. While one is open, only the keys of the requested mode light up, with its root
+  notes brightest, instead of the keys of the song it's singing. The request names its root ("8 NOTES IN C#
+  LOCRIAN"), the card on the floor shows the key and how many notes you've sent (3/8), and the corner shows the
+  request's key rather than the song's.
+- The saved pet carries over.
+
 ## [0.13.1] - 2026-12-13
 
 - No more ear fatigue: a phrase plays at most four times in a row. The fifth time, one bar breaks it up (the

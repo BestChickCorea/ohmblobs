@@ -57,6 +57,7 @@ tap PLAY
 release SEL
 wait 2500
 expect event 6
+expect postcard_keys 1
 shot event-postcard.png
 # the lights flicker
 press SEL

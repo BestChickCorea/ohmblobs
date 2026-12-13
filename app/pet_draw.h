@@ -559,9 +559,15 @@ static void hud(void)
         text_cat(c, h < 12u ? "A" : "P");
         text(168 - text_w(&FONT_XS, c) / 2, 10, &FONT_XS, c, C_FOG);
     }
-    text_cat(t, NOTE_NAME[seq.st_root_pc % 12u]);
-    text_cat(t, " ");
-    text_cat(t, MODE_ABBR[seq.st_home_mode % PET_MODE_COUNT]);   /* the song's mode, not each bar's (the Overlord's Locrian bars) */
+    if (ui.ev == EVT_POSTCARD && ui.mode == MODE_HOME) {    /* a song request: its key, not the song's */
+        text_cat(t, NOTE_NAME[ui.day_root % 12u]);
+        text_cat(t, " ");
+        text_cat(t, MODE_ABBR[ui.req_mode % PET_MODE_COUNT]);
+    } else {
+        text_cat(t, NOTE_NAME[seq.st_root_pc % 12u]);
+        text_cat(t, " ");
+        text_cat(t, MODE_ABBR[seq.st_home_mode % PET_MODE_COUNT]);   /* the song's mode, not each bar's */
+    }   /* the song's mode, not each bar's (the Overlord's Locrian bars) */
     text(240 - 6 - text_w(&FONT_B, t), 2, &FONT_B, t, pet.musician ? C_NEON_B : C_AMBER);
 }
 
@@ -911,11 +917,19 @@ static void event_draw(void)
         break;
     }
     case EVT_POSTCARD: {                                            /* on the floor by the door, a stamp and wavy lines */
-        int32_t px = 66, py = 190;
-        box(px - 14, py - 9, 28, 18, C_CREAM);
-        box(px - 14, py - 9, 28, 1, RGB(180, 160, 130));
-        box(px + 5, py - 6, 6, 7, RGB(200, 60, 60));
-        for (i = 0; i < 3; i++) box(px - 11, py - 4 + i * 4, 12, 1, RGB(120, 100, 90));
+        int32_t px = 66, py = 188;
+        char k[12] = "";
+        box(px - 22, py - 11, 44, 22, C_CREAM);
+        box(px - 22, py - 11, 44, 1, RGB(180, 160, 130));
+        box(px + 12, py - 8, 7, 8, RGB(200, 60, 60));                  /* the stamp */
+        text_cat(k, NOTE_NAME[ui.day_root % 12u]);                       /* what it asks for, written on it */
+        text_cat(k, " ");
+        text_cat(k, MODE_ABBR[ui.req_mode % PET_MODE_COUNT]);
+        text(px - 19, py - 7, &FONT_XS, k, RGB(60, 40, 90));
+        text_set(k, "");
+        int_text((int32_t)ui.req_n, k);
+        text_cat(k, "/8");
+        text(px - 19, py + 2, &FONT_XS, k, RGB(120, 100, 90));
         break;
     }
     case EVT_HICCUPS:
