@@ -51,6 +51,14 @@ const char *pv_knob_name(uint32_t engine, uint32_t knob);
 /* the mix helper: a gentle bus compressor, FM brightness that eases off up high, a soft top end, and the pet a
  * little quieter while you play. (A limiter is always on.) */
 void pv_mix_help(uint32_t on);
+/* The mix's own knobs (in your sounds, after the sixteen presets): 0..127 each, like a preset's; Revert: as made.
+ * The limiter's two are on whether the helper is or not. */
+enum { PV_M_EVENER, PV_M_THRESHOLD, PV_M_RATIO, PV_M_ATTACK, PV_M_RELEASE, PV_M_MAKEUP, PV_M_SOFT_TOP, PV_M_FM_EASE,
+       PV_M_CEILING, PV_M_LIM_RELEASE, PV_M_COUNT };
+void pv_mix_set(uint32_t knob, uint32_t value);
+uint32_t pv_mix_knob(uint32_t knob);
+void pv_mix_revert(void);
+const char *pv_mix_name(uint32_t knob);
 
 /* for the screen: read by the main loop, written by the render */
 float pv_mouth(void);                    /* 0..1: the loudest of the pet's own voices (the singing-O); yours only

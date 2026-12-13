@@ -96,12 +96,15 @@ typedef struct {
     uint8_t musician, mixhelp, rec_pad[2];   /* 0.14.0: Musician mode (a setting now), the mix helper */
     uint16_t snd_edited, rec_pad2;       /* which of the 16 Preset DNAs you've edited (a bit each) */
     uint8_t snd[ENGINE_COUNT * PV_PRESETS][PV_K_COUNT];   /* your edits: each one's knobs (SEL + GLO) */
+    uint8_t mix_edited, mixk[PV_M_COUNT], rec_pad3;        /* 0.14.1: the mix's knobs, if you've changed them */
 } rec_t;
 #define REC_SIZE_V1 172u                 /* before the settings */
 #define REC_SIZE_V2 176u                 /* before the friends' voices */
 #define REC_SIZE_V3 184u                 /* before Musician mode, the mix helper and your sound edits */
+#define REC_SIZE_V4 352u                 /* before the mix's knobs */
 PET_STATIC_ASSERT(sizeof(rec_t) <= 512, records_fit);
-PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V3 + 8u + ENGINE_COUNT * PV_PRESETS * PV_K_COUNT, records_sound_at_the_end);
+PET_STATIC_ASSERT(REC_SIZE_V4 == REC_SIZE_V3 + 8u + ENGINE_COUNT * PV_PRESETS * PV_K_COUNT, records_sound_at_the_end);
+PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V4 + 2u + PV_M_COUNT, records_mix_at_the_end);
 static rec_t rec;
 static uint8_t rec_dirty;
 
@@ -529,13 +532,14 @@ static void rec_sound_defaults(void)
     rec.musician = 0;
     rec.mixhelp = 1;
     rec.snd_edited = 0;
+    rec.mix_edited = 0;
 }
 static void rec_load(void)
 {
     int n = plat_store_load(OBJ_RECORDS, &rec, sizeof rec), i;
     rec_was_old = n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2 || n == (int)REC_SIZE_V3;
     if (rec_was_old) rec_sound_defaults();
-    if (n == (int)REC_SIZE_V3) n = (int)sizeof rec;
+    if (n == (int)REC_SIZE_V3 || n == (int)REC_SIZE_V4) { rec.mix_edited = 0; n = (int)sizeof rec; }
     if (n == (int)REC_SIZE_V1) rec_settings_defaults();   /* records from before the settings: kept */
     if (n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2)
         for (i = 0; i < 4; i++) { rec.friend_voice[i] = 0; rec.friend_look[i] = 0; }
@@ -546,7 +550,7 @@ static void rec_load(void)
     }
     if (rec.magic != REC_MAGIC || rec.hof_n > HOF_N) rec_defaults();
     if (rec.pace > 2u || rec.echo > 127u || rec.tone > 127u) rec_settings_defaults();
-    if (rec.musician > 1u || rec.mixhelp > 1u) rec_sound_defaults();
+    if (rec.musician > 1u || rec.mixhelp > 1u || rec.mix_edited > 1u) rec_sound_defaults();
 }
 static void sound_apply(uint32_t slot)   /* your edits to one Preset DNA, into the voice (or its own, if none) */
 {
@@ -559,6 +563,9 @@ static void sound_apply_all(void)
 {
     uint32_t s;
     for (s = 0; s < ENGINE_COUNT * PV_PRESETS; s++) sound_apply(s);
+    pv_mix_revert();
+    if (rec.mix_edited == 1u)
+        for (s = 0; s < PV_M_COUNT; s++) pv_mix_set(s, rec.mixk[s] > 127u ? 127u : rec.mixk[s]);
     pv_mix_help(rec.mixhelp);
 }
 static uint32_t hour_ms(void)
@@ -737,35 +744,63 @@ static void setting_change(int32_t d)
 /* Each species' four Preset DNAs, knob by knob; your keys play the one you're editing. PRESETS: which row; SELECT:
  * change it (with SEL held: finely). REVERT: turn SELECT, then EDIT: the preset as it was made. */
 #define SND_ROWS (2u + PV_K_COUNT)       /* the sound, its knobs, Revert */
+#define MIX_SLOT (ENGINE_COUNT * PV_PRESETS)   /* after the sixteen: the mix's own knobs */
+#define SND_SLOTS (MIX_SLOT + 1u)
+PET_STATIC_ASSERT((int)PV_M_COUNT == (int)PV_K_COUNT, the_mix_has_as_many_knobs);
 static uint8_t snd_slot;
 static uint32_t snd_armed;
+static int snd_edited_now(void)
+{
+    return snd_slot == MIX_SLOT ? rec.mix_edited == 1u : (int)(rec.snd_edited >> snd_slot & 1u);
+}
+static uint32_t snd_knob(uint32_t k)
+{
+    return snd_slot == MIX_SLOT ? pv_mix_knob(k) : pv_preset_knob(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS, k);
+}
+static const char *snd_knob_name(uint32_t k)
+{
+    return snd_slot == MIX_SLOT ? pv_mix_name(k) : pv_knob_name(snd_slot / PV_PRESETS, k);
+}
 static void sound_say(void)
 {
     char t[32] = "";
     uint32_t e = snd_slot / PV_PRESETS, p = snd_slot % PV_PRESETS, row = ui.cursor;
     if (row == 0u) {
-        text_set(t, SPECIES[e]);
-        text_cat(t, ": ");
-        text_cat(t, pv_preset_name(e, p));
-        app_say(rec.snd_edited >> snd_slot & 1u ? "YOUR SOUND (EDITED)" : "YOUR SOUND", t);
+        if (snd_slot == MIX_SLOT) text_set(t, "THE MIX: COMPRESSOR, LIMITER");
+        else {
+            text_set(t, SPECIES[e]);
+            text_cat(t, ": ");
+            text_cat(t, pv_preset_name(e, p));
+        }
+        app_say(snd_edited_now() ? "YOUR SOUND (EDITED)" : "YOUR SOUND", t);
     } else if (row <= PV_K_COUNT) {
-        int_text((int32_t)pv_preset_knob(e, p, row - 1u), t);
+        int_text((int32_t)snd_knob(row - 1u), t);
         text_cat(t, " OF 127");
-        app_say(pv_knob_name(e, row - 1u), t);
+        app_say(snd_knob_name(row - 1u), t);
     } else if (snd_armed && (int32_t)(ui.now - snd_armed) < 0) app_say("REVERT?", "PRESS EDIT: AS IT WAS MADE");
-    else app_say("REVERT", rec.snd_edited >> snd_slot & 1u ? "TURN SELECT, THEN EDIT" : "IT'S AS IT WAS MADE");
+    else app_say("REVERT", snd_edited_now() ? "TURN SELECT, THEN EDIT" : "IT'S AS IT WAS MADE");
 }
 static void sound_audition(void)         /* your keys play the sound you're editing */
 {
+    if (snd_slot == MIX_SLOT) { post(EV_PLAYER, rec.inst, 0); return; }   /* the mix: your own instrument */
     post(EV_PLAYER, PV_SRC_SPECIES(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS), 0);
 }
 static void sound_change(int32_t d)
 {
     uint32_t e = snd_slot / PV_PRESETS, p = snd_slot % PV_PRESETS, row = ui.cursor, k;
     if (row == 0u) {
-        snd_slot = (uint8_t)((snd_slot + ENGINE_COUNT * PV_PRESETS + (d > 0 ? 1u : ENGINE_COUNT * PV_PRESETS - 1u)) %
-                             (ENGINE_COUNT * PV_PRESETS));
+        snd_slot = (uint8_t)((snd_slot + SND_SLOTS + (d > 0 ? 1u : SND_SLOTS - 1u)) % SND_SLOTS);
         sound_audition();
+    } else if (row <= PV_K_COUNT && snd_slot == MIX_SLOT) {
+        int32_t v;
+        if (rec.mix_edited != 1u) {
+            for (k = 0; k < PV_M_COUNT; k++) rec.mixk[k] = (uint8_t)pv_mix_knob(k);
+            rec.mix_edited = 1;
+        }
+        v = clamp((int32_t)rec.mixk[row - 1u] + d * ((ui.btn >> B_SEL & 1u) ? 1 : 4), 0, 127);
+        rec.mixk[row - 1u] = (uint8_t)v;
+        pv_mix_set(row - 1u, (uint32_t)v);
+        rec_dirty = 1;
     } else if (row <= PV_K_COUNT) {
         int32_t v;
         if (!(rec.snd_edited >> snd_slot & 1u)) {   /* the first change: start from the preset as made */
@@ -777,8 +812,8 @@ static void sound_change(int32_t d)
         pv_preset_set(e, p, row - 1u, (uint32_t)v);
         rec_dirty = 1;
     } else {                             /* Revert: armed for 5 s; EDIT reverts */
-        snd_armed = d > 0 && (rec.snd_edited >> snd_slot & 1u) ? ui.now + 5000u : 0u;
-        if (d > 0 && !snd_armed && (rec.snd_edited >> snd_slot & 1u)) snd_armed = 1u;
+        snd_armed = d > 0 && snd_edited_now() ? ui.now + 5000u : 0u;
+        if (d > 0 && !snd_armed && snd_edited_now()) snd_armed = 1u;
     }
     sound_say();
 }
@@ -2014,11 +2049,14 @@ static void pressed(uint32_t b)
     }
     if (ui.mode == MODE_SOUND) {
         if (b == B_EDIT && ui.cursor == SND_ROWS - 1u && snd_armed && (int32_t)(ui.now - snd_armed) < 0) {
-            rec.snd_edited = (uint16_t)(rec.snd_edited & ~(1u << snd_slot));
-            sound_apply(snd_slot);
+            if (snd_slot == MIX_SLOT) { rec.mix_edited = 0; pv_mix_revert(); }
+            else {
+                rec.snd_edited = (uint16_t)(rec.snd_edited & ~(1u << snd_slot));
+                sound_apply(snd_slot);
+            }
             rec_dirty = 1;
             snd_armed = 0;
-            app_say("REVERTED", pv_preset_name(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS));
+            app_say("REVERTED", snd_slot == MIX_SLOT ? "THE MIX" : pv_preset_name(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS));
         } else if (b == B_HOME || b == B_SAVE || b == B_GLO) {   /* back, your sounds kept */
             rec_save();
             post(EV_PLAYER, rec.inst, 0);
@@ -2436,6 +2474,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "mixhelp")) *got = rec.mixhelp;
     else if (!strcmp(what, "snd_edited")) *got = rec.snd_edited;
     else if (!strcmp(what, "snd_slot")) *got = snd_slot;
+    else if (!strcmp(what, "mix_edited")) *got = rec.mix_edited;
     else if (!strcmp(what, "snd_decay")) *got = pv_preset_knob(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS, PV_K_DECAY);
     else if (!strcmp(what, "postcard_keys")) {   /* 1: only the request's keys glow, its roots bright */
         uint32_t want = pet_music_key_led_mask(ui.day_root, (PetMode)ui.req_mode), k, ok = lights_dim == want, roots = 0;

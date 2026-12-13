@@ -1115,7 +1115,7 @@ static void settings_screen(void)
 static void sound_screen(void)           /* your sounds: one Preset DNA, knob by knob */
 {
     uint32_t e = snd_slot / PV_PRESETS, p = snd_slot % PV_PRESETS, i, cur = ui.cursor;
-    int armed = snd_armed && (int32_t)(ui.now - snd_armed) < 0, edited = rec.snd_edited >> snd_slot & 1u;
+    int armed = snd_armed && (int32_t)(ui.now - snd_armed) < 0, edited = snd_edited_now();
     char t[32];
     trophy_room_bg();
     text_c(120, 1, &FONT_B, "YOUR SOUNDS", C_AMBER);
@@ -1124,28 +1124,31 @@ static void sound_screen(void)           /* your sounds: one Preset DNA, knob by
         int sel = i == cur;
         if (sel) box(4, y - 2, 232, 12, i == SND_ROWS - 1u && armed ? RGB(110, 20, 30) : RGB(60, 40, 30));
         if (i == 0u) {
-            text_set(t, SPECIES[e]);
+            text_set(t, snd_slot == MIX_SLOT ? "THE MIX" : SPECIES[e]);
             text(10, y, &FONT_XS, t, sel ? C_AMBER : C_CREAM);
-            text_set(t, pv_preset_name(e, p));
+            text_set(t, snd_slot == MIX_SLOT ? (rec.mixhelp ? "HELPER ON" : "HELPER OFF: LIMITER ONLY")
+                                             : pv_preset_name(e, p));
             if (edited) text_cat(t, " *");
             text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, edited ? C_NEON_P : C_NEON_B);
         } else if (i <= PV_K_COUNT) {
-            uint32_t v = pv_preset_knob(e, p, i - 1u), w = v * 90u / 127u;
-            text(10, y, &FONT_XS, pv_knob_name(e, i - 1u), sel ? C_AMBER : C_CREAM);
+            uint32_t v = snd_knob(i - 1u), w = v * 90u / 127u;
+            text(10, y, &FONT_XS, snd_knob_name(i - 1u), sel ? C_AMBER : C_CREAM);
             box(110, y + 1, 92, 6, RGB(40, 30, 50));
             box(111, y + 2, (int32_t)w, 4, sel ? C_AMBER : C_NEON_B);
             int_text((int32_t)v, t);
             text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, C_FOG);
         } else {
-            text(10, y, &FONT_XS, "REVERT TO THE PRESET", edited ? RGB(240, 110, 100) : C_FOG);
+            text(10, y, &FONT_XS, snd_slot == MIX_SLOT ? "REVERT TO THE DEFAULT MIX" : "REVERT TO THE PRESET",
+                 edited ? RGB(240, 110, 100) : C_FOG);
             if (armed) text(228 - text_w(&FONT_XS, "PRESS EDIT"), y, &FONT_XS, "PRESS EDIT", C_NEON_P);
         }
     }
     box(0, 172, 240, 68, mix(C_INK, RGB(0, 0, 0), 120));
-    text_c(120, 176, &FONT_XS, cur == 0u ? "TURN SELECT: ANOTHER SPECIES' SOUND" :
+    text_c(120, 176, &FONT_XS, cur == 0u ? "TURN SELECT: ANOTHER SOUND, OR THE MIX" :
            cur == SND_ROWS - 1u ? (armed ? "SURE? EDIT: BACK TO AS IT WAS MADE" : "TURN SELECT, THEN EDIT") :
            "TURN SELECT (SEL HELD: FINELY)", C_CREAM);
-    text_c(120, 189, &FONT_XS, "YOUR KEYS PLAY IT. THE PET SINGS IT TOO", C_CREAM);
+    text_c(120, 189, &FONT_XS, snd_slot == MIX_SLOT ? "THE WHOLE MIX: THE PET, YOU, THE DRUMS"
+                                                  : "YOUR KEYS PLAY IT. THE PET SINGS IT TOO", C_CREAM);
     text_c(120, 210, &FONT_XS, "PRESETS: WHICH  SELECT: CHANGE", C_FOG);
     text_c(120, 224, &FONT_XS, "HOME OR GLO: BACK, KEPT", C_FOG);
 }

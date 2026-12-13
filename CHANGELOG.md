@@ -16,6 +16,17 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-13
+
+- The mix helper no longer puts you on top: the pet doesn't step back when you play. Instead an evener brings the
+  pet and your instrument toward each other (halfway, up to 4 dB each way), so you play with it in an even mix.
+  Equal notes used to sit about 9 dB apart (the pet louder); now about 2.
+- The Mix, in your sounds (SEL + GLO, after the sixteen presets): the evener, the compressor's threshold, ratio,
+  attack, release and makeup gain, the soft top, FM ease, and the limiter's ceiling and release. As made by
+  default; Revert brings that back. The limiter's knobs work with the helper off too. Kept, and in backups; Erase
+  everything resets them.
+- The saved pet and your records carry over.
+
 ## [0.14.0] - 2026-12-13
 
 - GLO opens the settings (before hatching too); SEL + SAVE no longer does. HOME or GLO goes back.

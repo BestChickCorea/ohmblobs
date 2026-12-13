@@ -75,7 +75,8 @@ static preset_t PRESETS[ENGINE_COUNT][PV_PRESETS];   /* in use: the DNA, with yo
 
 static float sr = 44117.647f, isr = 1.0f / 44117.647f;
 static uint32_t mixhelp = 1;
-static float comp_env, comp_g = 1.0f, lim_g = 1.0f, air_l, air_r, dc_l, dc_r, dcx_l, dcx_r, focus;
+static float comp_env, comp_g = 1.0f, lim_g = 1.0f, air_l, air_r, dc_l, dc_r, dcx_l, dcx_r;
+static float lvl_pet, lvl_you, bal_pet = 1.0f, bal_you = 1.0f;   /* the mix helper's evener */
 static uint32_t eng, pre, vis_eng = 0xFFu;   /* the resident's species, and a visiting friend's (0xFF: none) */
 static uint32_t player_src;                    /* what your keys play (pv_player) */
 static float rain, rain_lp, drop;              /* rain on the roof: a hiss, and drops */
@@ -211,6 +212,56 @@ const char *pv_knob_name(uint32_t e, uint32_t k)
 }
 void pv_mix_help(uint32_t on) { mixhelp = on ? 1u : 0u; }
 
+/* the mix's knobs: their values in the units you'd think in, and what the render uses */
+static const knob_map_t MMAP[PV_M_COUNT] = {
+    {0, 0.0f, 2.0f},      /* evener: 1 = meet halfway */
+    {0, -30.0f, 0.0f},    /* threshold, dB */
+    {1, 1.0f, 10.0f},     /* ratio */
+    {1, 0.5f, 50.0f},     /* attack, ms */
+    {1, 20.0f, 1000.0f},  /* release, ms */
+    {0, 0.0f, 12.0f},     /* makeup, dB */
+    {0, 0.0f, 1.0f},      /* soft top: how much of the highs it rounds off */
+    {0, 0.0f, 2.0f},      /* FM ease: how fast FM brightness eases off going up (1 = an octave halves it) */
+    {0, -12.0f, 0.0f},    /* limiter ceiling, dB */
+    {1, 10.0f, 500.0f},   /* limiter release, ms */
+};
+static const float MIX_DEFAULT[PV_M_COUNT] = {1.0f, -9.0f, 3.0f, 5.7f, 150.0f, 1.9f, 0.65f, 1.0f, -0.9f, 57.0f};
+static const char *const MIX_NAME[PV_M_COUNT] = {"EVENER", "COMP THRESH", "COMP RATIO", "COMP ATTACK",
+                                                 "COMP RELEASE", "MAKEUP GAIN", "SOFT TOP", "FM EASE",
+                                                 "LIMIT CEILING", "LIMIT RELEASE"};
+static float mixv[PV_M_COUNT];
+static float m_even = 1.0f, m_thr = 0.35f, m_iratio = 1.0f / 3.0f, m_att = 0.004f, m_rel = 0.00015f,
+             m_makeup = 1.25f, m_air = 0.65f, m_fmease = 1.0f, m_ceil = 0.9f, m_lrel = 0.0004f;
+static float db_amp(float db) { return fm_exp2f(db * (1.0f / 6.0206f)); }
+static float ms_coef(float ms) { float c = 1.0f / (ms * 0.001f * sr + 1.0f); return c > 1.0f ? 1.0f : c; }
+static void mix_derive(void)
+{
+    m_even = mixv[PV_M_EVENER];
+    m_thr = db_amp(mixv[PV_M_THRESHOLD]);
+    m_iratio = 1.0f / mixv[PV_M_RATIO];
+    m_att = ms_coef(mixv[PV_M_ATTACK]);
+    m_rel = ms_coef(mixv[PV_M_RELEASE]);
+    m_makeup = db_amp(mixv[PV_M_MAKEUP]);
+    m_air = mixv[PV_M_SOFT_TOP];
+    m_fmease = mixv[PV_M_FM_EASE];
+    m_ceil = db_amp(mixv[PV_M_CEILING]);
+    m_lrel = ms_coef(mixv[PV_M_LIM_RELEASE]);
+}
+void pv_mix_set(uint32_t k, uint32_t v)
+{
+    if (k >= PV_M_COUNT) return;
+    mixv[k] = knob_value(&MMAP[k], v);
+    mix_derive();
+}
+uint32_t pv_mix_knob(uint32_t k) { return k < PV_M_COUNT ? value_knob(&MMAP[k], mixv[k]) : 0u; }
+void pv_mix_revert(void)
+{
+    uint32_t k;
+    for (k = 0; k < PV_M_COUNT; k++) mixv[k] = MIX_DEFAULT[k];
+    mix_derive();
+}
+const char *pv_mix_name(uint32_t k) { return k < PV_M_COUNT ? MIX_NAME[k] : ""; }
+
 void pv_init(float rate)
 {
     uint32_t i;
@@ -219,6 +270,7 @@ void pv_init(float rate)
     for (i = 0; i < PV_VOICES; i++) v[i].stage = 4;
     for (i = 0; i < ECHO_N; i++) echo[i] = 0.0f;
     for (i = 0; i < ENGINE_COUNT * PV_PRESETS; i++) pv_preset_revert(i / PV_PRESETS, i % PV_PRESETS);
+    pv_mix_revert();
     pv_species(ENGINE_ALGOR_FM, 0);
 }
 
@@ -447,7 +499,7 @@ static inline float voice_sample(voice_t *o)
     } else if (veng == ENGINE_ALGOR_FM) {
         float idx = (p[1] * fm_exp2f(-o->t / (p[2] + 1e-3f)) + 0.3f) * (o->clean ? 0.4f + 1.2f * ptone : 1.0f);
         if (mixhelp && o->note > 64u)    /* up high, FM gets glassy-harsh: the brightness eases off an octave at a time */
-            idx *= 1.0f / (1.0f + (float)(o->note - 64u) * (1.0f / 24.0f));
+            idx *= 1.0f / (1.0f + (float)(o->note - 64u) * (m_fmease * (1.0f / 24.0f)));
         float m = fm_sinf(TWO_PI * o->ph2 + p[3] * o->fb);
         o->fb = m;
         s = fm_sinf(TWO_PI * o->ph + idx * m);
@@ -592,11 +644,22 @@ void pv_render(float *l, float *r, uint32_t n)
         if (lfo_ph >= 1000.0f) lfo_ph -= 1000.0f;
         s *= duck;
         duck += (1.0f - duck) * 0.0004f;
-        if (mixhelp) {                   /* you, playing: the pet steps back a little so you hear yourself */
-            float want = ppeak > 0.05f ? 1.0f : 0.0f;
-            focus += (want - focus) * (want > focus ? 0.002f : 0.00005f);
-            s *= 1.0f - 0.3f * focus;
-            dsum *= 1.0f - 0.15f * focus;
+        if (mixhelp) {   /* even: the pet and your instrument meet in the middle, neither on top (up to 4 dB each way) */
+            lvl_pet += (s * s - lvl_pet) * 0.0001f;
+            lvl_you += (mine * mine - lvl_you) * 0.0001f;
+            if ((i & 31u) == 0u) {
+                float gp = 1.0f, gy = 1.0f;
+                if (lvl_pet > 1e-5f && lvl_you > 1e-5f) {          /* both playing: each toward the other */
+                    float r = fm_log2f(lvl_you / lvl_pet) * 0.25f * m_even;   /* halfway, in amplitude */
+                    r = fm_clampf(r, -0.66f * m_even, 0.66f * m_even);
+                    gp = fm_exp2f(r);
+                    gy = fm_exp2f(-r);
+                }
+                bal_pet += (gp - bal_pet) * 0.01f;
+                bal_you += (gy - bal_you) * 0.01f;
+            }
+            s *= bal_pet;
+            mine *= bal_you;
         }
         out = s * 0.6f + dsum * 0.35f;
         if (drive > 0.0f)                /* Sickness: grunge -> thrash -> overlord fuzz */
@@ -628,18 +691,18 @@ void pv_render(float *l, float *r, uint32_t n)
             if (mixhelp) {
                 /* a soft top end: a little of the highs rounded off (the FM's glassy edge, the drive's fizz) */
                 air_l += 0.55f * (xl - air_l); air_r += 0.55f * (xr - air_r);
-                xl = 0.35f * xl + 0.65f * air_l; xr = 0.35f * xr + 0.65f * air_r;
+                xl += m_air * (air_l - xl); xr += m_air * (air_r - xr);
                 /* a gentle compressor, both sides together: above -9 dB, 3 to 1; fast in, slow out */
                 pk = fm_fabsf(xl) > fm_fabsf(xr) ? fm_fabsf(xl) : fm_fabsf(xr);
-                comp_env += (pk - comp_env) * (pk > comp_env ? 0.004f : 0.00015f);
-                g = comp_env > 0.35f ? (0.35f + (comp_env - 0.35f) * (1.0f / 3.0f)) / comp_env : 1.0f;
+                comp_env += (pk - comp_env) * (pk > comp_env ? m_att : m_rel);
+                g = comp_env > m_thr ? (m_thr + (comp_env - m_thr) * m_iratio) / comp_env : 1.0f;
                 comp_g += (g - comp_g) * 0.002f;
-                xl *= comp_g * 1.25f; xr *= comp_g * 1.25f;
+                xl *= comp_g * m_makeup; xr *= comp_g * m_makeup;
             }
             /* the limiter, always: nothing past 0.9; it pulls down at once and lets go over ~60 ms */
             pk = fm_fabsf(xl) > fm_fabsf(xr) ? fm_fabsf(xl) : fm_fabsf(xr);
-            if (pk * lim_g > 0.9f) lim_g = 0.9f / pk;
-            else lim_g += (1.0f - lim_g) * 0.0004f;
+            if (pk * lim_g > m_ceil) lim_g = m_ceil / pk;
+            else lim_g += (1.0f - lim_g) * m_lrel;
             l[i] = fm_clampf(xl * lim_g, -1.0f, 1.0f);
             r[i] = fm_clampf(xr * lim_g, -1.0f, 1.0f);
         }

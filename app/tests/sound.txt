@@ -54,6 +54,29 @@ turn SELECT 1
 tap EDIT
 wait 100
 expect snd_edited 0
+# the mix: after the sixteen presets
+turn PRESET -20
+turn SELECT -1
+expect snd_slot 16
+turn PRESET 3
+turn SELECT 4
+expect mix_edited 1
+shot sounds-mix.png
+tap HOME
+reboot
+wait 1500
+press SEL
+tap GLO
+release SEL
+wait 100
+expect mix_edited 1
+turn SELECT -1
+expect snd_slot 16
+turn PRESET 20
+turn SELECT 1
+tap EDIT
+wait 100
+expect mix_edited 0
 # edit again, then Erase everything
 turn PRESET -20
 turn SELECT 1

@@ -90,6 +90,19 @@ int main(void)
         CHECK(pv_preset_knob(ENGINE_ALGOR_FM, 1, PV_K_P1) < 127, "edits: Revert brings the preset back (%u)",
               pv_preset_knob(ENGINE_ALGOR_FM, 1, PV_K_P1));
     }
+    {   /* the mix's knobs: as made, moved, reverted */
+        unsigned k, same = 1;
+        for (k = 0; k < PV_M_COUNT; k++) {
+            unsigned v0 = pv_mix_knob(k);
+            pv_mix_set(k, v0);
+            if ((int)pv_mix_knob(k) - (int)v0 > 1 || (int)v0 - (int)pv_mix_knob(k) > 1) same = 0;
+        }
+        CHECK(same, "the mix: each knob reads its own value");
+        pv_mix_set(PV_M_RATIO, 127);
+        CHECK(pv_mix_knob(PV_M_RATIO) == 127, "the mix: ratio all the way up");
+        pv_mix_revert();
+        CHECK(pv_mix_knob(PV_M_RATIO) < 127, "the mix: Revert brings it back");
+    }
     for (unsigned help = 0; help < 2; help++) {         /* everything at once, as loud as it gets: the limiter holds */
         float l[128], r[128], peak = 0;
         pv_mix_help(help);
