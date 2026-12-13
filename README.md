@@ -12,6 +12,15 @@ FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.m
 in Chrome or Edge and click the screen; `site/Ohmblobs Guide.html`
 explains everything (see `site/READ_ME_FIRST.txt`).
 
+**Install!** https://bestchickcorea.github.io/ohmblobs/install/
+
+**The Manual** https://bestchickcorea.github.io/ohmblobs/manual/
+
+**Theme Studio** https://bestchickcorea.github.io/ohmblobs/studio/
+
+**Download the Custom theme builder kit zip file** https://bestchickcorea.github.io/ohmblobs/kit/ohmblobs-theme-kit.zip
+
+
 <table>
 <tr><td align="center"><img src="docs/readme/hatch.png" width="240" alt="Pick an egg"><br><sub>Pick an egg</sub></td><td align="center"><img src="docs/readme/home.png" width="240" alt="Home, in the Sketchbook look"><br><sub>Home, in the Sketchbook look</sub></td><td align="center"><img src="docs/readme/talk.png" width="240" alt="A friend drops in (SEL+K3 tunes its voice)"><br><sub>A friend drops in (SEL+K3 tunes its voice)</sub></td></tr>
 <tr><td align="center"><img src="docs/readme/event-bird.png" width="240" alt="A bird drops by to sing"><br><sub>A bird drops by to sing</sub></td><td align="center"><img src="docs/readme/bounce.png" width="240" alt="Contour Bounce: a silver star"><br><sub>Contour Bounce: a silver star</sub></td><td align="center"><img src="docs/readme/jazz.png" width="240" alt="A night at the diner"><br><sub>A night at the diner</sub></td></tr>
