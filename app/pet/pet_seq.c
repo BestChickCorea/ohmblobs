@@ -456,10 +456,11 @@ PET_RAM_FUNC static void turing_clock(PetSeq *s)
     uint8_t  chaos = s->live.ctl.chaos;
     uint16_t bit;
 
-    if (s->sec_flags & SEC_WILD) chaos = (uint8_t)(chaos < 40u ? 120u : (chaos > 85u ? 255u : chaos * 3u));
+    if (s->breaking) chaos = 150;              /* a break-up bar: the phrase comes apart (even while you play) */
+    else if (s->sec_flags & SEC_WILD) chaos = (uint8_t)(chaos < 40u ? 120u : (chaos > 85u ? 255u : chaos * 3u));
     else chaos = (uint8_t)(chaos / 4u);  /* a motif keeps its shape, so a section can come back */
     if (chaos < p->chaos_floor) chaos = p->chaos_floor;
-    if (is_locked(s)) chaos = 0;
+    if (is_locked(s) && !s->breaking) chaos = 0;
 
     bit = (uint16_t)((s->reg >> (len - 1u)) & 1u);
     if (chaos && (uint8_t)(xorshift32(&s->rng) >> 24) < chaos) bit ^= 1u;
@@ -579,8 +580,10 @@ PET_RAM_FUNC static void step_poly(PetSeq *s)         /* Ambient loops */
 
 PET_RAM_FUNC static void step_bell(PetSeq *s)         /* Velvet 12/8 */
 {
+    static const uint8_t shapes[4][4] = { {0,1,2,3}, {3,2,1,0}, {0,2,1,3}, {1,0,3,2} };
     const PetSeqProfile *p = &s->live.prof;
-    int16_t deg = (int16_t)(p->prog[s->prog_idx & 3u] + 2 * (s->arp_idx & 3u) + 7);
+    if ((s->arp_idx & 3u) == 0) turing_clock(s);   /* the register picks each beat's bell shape */
+    int16_t deg = (int16_t)(p->prog[s->prog_idx & 3u] + 2 * shapes[(s->reg >> 12) & 3u][s->arp_idx & 3u] + 7);
     note_on(s, PET_LANE_HARMONY, deg_note(s, 0, deg), (s->arp_idx & 3u) ? 58 : 74, 10);
     s->arp_idx++;
 }
@@ -656,6 +659,9 @@ PET_RAM_FUNC static void step_drums(PetSeq *s)
             out(s, PET_EV_DRUM, PET_LANE_DRUM, p->drum_note[lane], vel, 0, 0, 0);
         }
     }
+    if (s->breaking && p->drum_steps >= 8u && i >= p->drum_steps - p->drum_steps / 4u)
+        out(s, PET_EV_DRUM, PET_LANE_DRUM, PET_DRUM_SNARE,
+            (uint8_t)(60u + (i - (p->drum_steps - p->drum_steps / 4u)) * 8u), 0, 0, 0);   /* a fill */
     /* Turing ghost snares: deterministic from the register, so they
      * repeat exactly when the accompaniment lock holds it. */
     if (thump_res && (i & 1u) && !((p->drum_mask[1] >> i) & 1u) &&
@@ -674,6 +680,7 @@ PET_RAM_FUNC static void section_begin(PetSeq *s, uint8_t idx)
     sec = &p->form[idx];
     L = (uint8_t)(sec->letter & 3u);
     s->sec = idx;
+    s->sec_new = 1;
     s->sec_left = sec->bars ? sec->bars : 1u;
     s->shift = sec->shift;
     s->sec_flags = sec->flags;
@@ -692,9 +699,11 @@ PET_RAM_FUNC static void section_begin(PetSeq *s, uint8_t idx)
     pet_zero(s->poly_pos, sizeof s->poly_pos);
 }
 
+PET_RAM_FUNC static void forget_loops(PetSeq *s);
 PET_RAM_FUNC static void song_begin(PetSeq *s)
 {
-    s->seen = 0; s->loops = 0; s->cadence = 0;
+    s->seen = 0; s->loops = 0; s->cadence = 0; s->breaking = 0;
+    forget_loops(s);
     section_begin(s, 0);
 }
 
@@ -721,6 +730,42 @@ PET_RAM_FUNC static uint8_t form_bar(PetSeq *s)
     return 1;
 }
 
+/* --- ear fatigue ---------------------------------------------------------- */
+/* A Turing register that comes round to the same state at a bar start is playing
+ * the same phrase again (a loop of 1, 2 or 4 bars). After 4 plays in a row, the
+ * next bar is a break-up: the register mutates freely and the drums fill. Then
+ * the phrase comes back, and may play 4 more times.                        */
+#define MAX_PLAYS 4u
+PET_RAM_FUNC static void forget_loops(PetSeq *s)
+{
+    uint8_t i;
+    for (i = 0; i < 4u; i++) s->bar_regs[i] = (uint16_t)(0x5A5Au + i);   /* matches nothing real twice */
+    s->loop_bars = 0;
+}
+PET_RAM_FUNC static void watch_repeats(PetSeq *s)
+{
+    uint8_t per = 0, i;
+    if (s->breaking) {                          /* the break is over: the phrase returns */
+        s->breaking = 0;
+        s->reg = s->break_save;
+        forget_loops(s);
+        s->bar_regs[0] = s->reg;                /* this is its first play again */
+        return;
+    }
+    if (s->cadence) return;
+    if      (s->reg == s->bar_regs[0]) per = 1;
+    else if (s->reg == s->bar_regs[1]) per = 2;
+    else if (s->reg == s->bar_regs[3]) per = 4;
+    for (i = 3; i; i--) s->bar_regs[i] = s->bar_regs[i - 1];
+    s->bar_regs[0] = s->reg;
+    if (!per) { s->loop_bars = 0; return; }
+    if (++s->loop_bars > per * (MAX_PLAYS - 1u)) {   /* its first bar would start a 5th play */
+        s->breaking = 1;                        /* it would be the 5th time: break it up */
+        s->break_save = s->reg;
+        s->st_breaks++;
+    }
+}
+
 /* --- bar & phrase logic ------------------------------------------------- */
 PET_RAM_FUNC static void start_phrase(PetSeq *s)
 {
@@ -744,7 +789,7 @@ PET_RAM_FUNC static void end_phrase(PetSeq *s)
 {
     uint32_t r = xorshift32(&s->rng);
     s->singing = 0;
-    s->cadence = 0; s->shift = 0; s->sec_flags = 0;
+    s->cadence = 0; s->shift = 0; s->sec_flags = 0; s->breaking = 0;
     release_all(s);
     param(s, PET_PARAM_INSPIRE, 0);
     s->idle_frames = 0;
@@ -757,6 +802,7 @@ PET_RAM_FUNC static void bar_start(PetSeq *s)
     const PetSeqProfile *p = &s->live.prof;
     uint8_t chord_changed = 0;
 
+    s->sec_new = 0;
     /* progression & alternate-mode bars */
     if (p->prog_bars && s->bar > 0 && ++s->prog_count >= p->prog_bars) {
         s->prog_count = 0;
@@ -782,6 +828,15 @@ PET_RAM_FUNC static void bar_start(PetSeq *s)
             else if (!s->cadence && s->sec_left == p->form[s->sec].bars) chord_changed = 1;
         } else if (s->quiet_bars >= LOCK_HOLD_BARS && s->phrase_bars_left && --s->phrase_bars_left == 0)
             end_phrase(s);
+    }
+    if (s->singing && !s->cadence) {
+        uint8_t was_break = s->breaking;
+        watch_repeats(s);
+        if (was_break && s->sec_new) {
+            /* a new section began on this bar: it brings its own motif, not the one before the break */
+            s->reg = s->seeds[p->form[s->sec].letter & 3u];
+            s->bar_regs[0] = s->reg;
+        }
     }
     if (!s->singing && s->inspire_req) start_phrase(s);
     else if (s->singing && chord_changed && (p->flags & PSF_SWELLS))

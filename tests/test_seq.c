@@ -161,13 +161,22 @@ static void test_lock(void)
     k.nframes = PET_AUDIO_BLOCK;
     for (int b = 0; b < 20000 && n < 12; b++) {
         pet_seq_user_activity(&s);
+        uint16_t was = s.reg;               /* the register as the bar ended */
         pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k);
-        if (s.bar != last_bar) { last_bar = s.bar; if (s.bar > 2) regs[n++] = s.reg; }
+        if (s.bar != last_bar) { last_bar = s.bar; if (s.bar > 2) regs[n++] = was; }
     }
     pet_seq_get_status(&s, &st);
     CHECK(st.locked == 1, "locked while playing");
-    int same = 1; for (int i = 1; i < n; i++) if (regs[i] != regs[0]) same = 0;
-    CHECK(n == 12 && same, "register loops while locked (got %d samples)", n);
+    /* it loops while you play, but no more than 4 times running: then a bar breaks it up and it comes back */
+    int run = 1, longest = 1, back = 0;
+    for (int i = 1; i < n; i++) {
+        if (regs[i] == regs[i - 1]) { if (++run > longest) longest = run; } else run = 1;
+        if (i >= 2 && regs[i] == regs[0] && regs[i - 1] != regs[0]) back = 1;
+    }
+    CHECK(n == 12 && longest == 4, "a locked loop plays 4 times, no more (longest run %d of %d)", longest, n);
+    CHECK(back, "after the break-up the loop comes back");
+    CHECK(s.st_breaks >= 1, "a break-up happened");
+    if (longest != 4) { for (int i = 0; i < n; i++) printf(" %04x", regs[i]); printf("  breaks=%u\n", (unsigned)s.st_breaks); }
 
     /* stop playing: lock releases after 2 quiet bars and mutation resumes */
     uint32_t start_bar = s.bar;
@@ -318,6 +327,42 @@ static void test_form(void)
     }
 }
 
+/* Ear fatigue: playing on for 96 bars, no genre plays the same bar (or 2- or 4-bar phrase) more than 4 times running */
+static uint32_t bar_hash[96];
+static void fatigue_sink(void *ctx, const PetSeqEvent *e)
+{
+    FormSink *f = (FormSink *)ctx;
+    sink(&f->k, e);
+    if (e->type == PET_EV_NOTE_ON && e->lane <= PET_LANE_HARMONY && form_seq->bar < 96)
+        bar_hash[form_seq->bar] = bar_hash[form_seq->bar] * 131u + e->note + 1u;
+}
+static void test_fatigue(void)
+{
+    static PetSeq s; static FormSink f; PetSeqControl c; int g;
+    printf("[ear fatigue]\n");
+    for (g = 0; g < GENRE_COUNT; g++) {
+        int worst = 1, per, i;
+        memset(&f, 0, sizeof f); memset(bar_hash, 0, sizeof bar_hash);
+        pet_seq_init(&s, 99);
+        pet_seq_control_defaults(&c);
+        c.genre = (uint8_t)g; c.growth = 2; c.run_mode = PET_RUN_CONTINUOUS; c.turing_len = 16; c.bpm = 140; c.chaos = 0;   /* the worst case: no mutation at all */
+        pet_seq_apply(&s, &c);
+        form_seq = &s; f.k.nframes = PET_AUDIO_BLOCK;
+        while (s.bar < 96) pet_seq_process(&s, PET_AUDIO_BLOCK, fatigue_sink, &f);
+        for (per = 1; per <= 4; per *= 2) {
+            int stretch = 0;
+            for (i = 4 + per; i < 96; i++) {
+                if (bar_hash[i] && bar_hash[i] == bar_hash[i - per]) {
+                    stretch++;
+                    if ((stretch + per) / per > worst) worst = (stretch + per) / per;
+                } else stretch = 0;
+            }
+        }
+        printf("  %-15s most plays in a row: %d (breaks %u)\n", genre_name[g], worst, (unsigned)s.st_breaks);
+        CHECK(worst <= 4, "%s: a phrase played %d times running", genre_name[g], worst);
+    }
+}
+
 int main(void)
 {
     printf("sizeof(PetSeq)=%u bytes, sizeof(PetSeqShadow)=%u, sizeof(PetSeqEvent)=%u\n",
@@ -327,6 +372,7 @@ int main(void)
     test_genres();
     test_lock();
     test_form();
+    test_fatigue();
     test_inspiration();
     test_metal();
     test_frenzy_and_thump();

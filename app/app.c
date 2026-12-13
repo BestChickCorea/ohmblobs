@@ -420,7 +420,7 @@ static void seq_update(void)
     c.genre = pet.stage == STAGE_ADULT ? pet.persona : ui.persona_preview;
     c.sickness = pet.sickness;
     c.chaos = ui.mode == MODE_TANTRUM ? 255u : ui.chaos;
-    c.turing_len = 8;
+    c.turing_len = 16;                   /* a phrase of two bars of 8ths, one of 16ths */
     c.growth = pet.stage == STAGE_ADULT ? 2u : (pet.stage == STAGE_TEEN ? 1u : 0u);
     c.run_mode = ui.mode == MODE_TANTRUM ||
                          (ui.mode == MODE_DINER && ui.visitor == ENGINE_THUMP_DRUM + 1u)

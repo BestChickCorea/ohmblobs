@@ -16,6 +16,15 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-13
+
+- No more ear fatigue: a phrase plays at most four times in a row. The fifth time, one bar breaks it up (the
+  Turing machine mutates freely for that bar and the drums play a fill), then the phrase comes back and may play
+  four more times. This holds everywhere: songs, hangouts, PLAY, and while you play along over its loop.
+- Phrases are two bars long (a 16-step Turing loop) instead of one, so a loop has more room before it comes round.
+- The crooner's bells change shape with the tune instead of playing the same arpeggio every bar.
+- The saved pet carries over.
+
 ## [0.13.0] - 2026-12-13
 
 - Songs have a shape. A song is a row of sections; each section's tune is a motif that comes back when the section

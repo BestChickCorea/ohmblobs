@@ -241,6 +241,13 @@ typedef struct {
     uint8_t  seen;               /* letters heard so far this song      */
     uint8_t  sec, sec_left, sec_flags, loops, cadence;
     int8_t   shift;              /* this section's harmony, scale degrees */
+    /* ear fatigue: a phrase plays at most 4 times in a row, then a bar breaks it up */
+    uint16_t bar_regs[4];        /* the register at the last 4 bar starts */
+    uint8_t  loop_bars;          /* bars that repeated an earlier one     */
+    uint8_t  breaking;           /* this bar is a break-up (a fill)       */
+    uint8_t  sec_new;            /* a section began at this bar           */
+    uint16_t break_save;         /* the phrase to come back to after it   */
+    volatile uint32_t st_breaks; /* break-ups so far (tests)              */
     uint32_t idle_frames, idle_target;
 
     PetSeqOff offs[PET_SEQ_MAX_OFFS];
