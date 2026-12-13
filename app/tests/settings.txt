@@ -35,9 +35,7 @@ release SEL
 wait 300
 expect event 0
 # the settings
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 200
 expect mode 9
 shot settings.png
@@ -55,11 +53,9 @@ shot settings-sandbox.png
 tap HOME
 wait 100
 expect mode 1
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 100
-turn PRESET 3
+turn PRESET 5
 turn SELECT 1
 wait 100
 expect sickness >0

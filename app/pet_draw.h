@@ -568,7 +568,7 @@ static void hud(void)
         text_cat(t, " ");
         text_cat(t, MODE_ABBR[seq.st_home_mode % PET_MODE_COUNT]);   /* the song's mode, not each bar's */
     }   /* the song's mode, not each bar's (the Overlord's Locrian bars) */
-    text(240 - 6 - text_w(&FONT_B, t), 2, &FONT_B, t, pet.musician ? C_NEON_B : C_AMBER);
+    text(240 - 6 - text_w(&FONT_B, t), 2, &FONT_B, t, rec.musician ? C_NEON_B : C_AMBER);
 }
 
 static void bubble(void)
@@ -602,7 +602,7 @@ static void gremlin(int32_t i)
     int32_t y = GFX_GREMLIN_ZONE_Y + 18 + (int32_t)(hash((uint32_t)(ui.anim / 2u + (uint32_t)i)) % 3u);
     int32_t k;
     if (art_draw(THM_GREMLIN, ui.anim / 4u + (uint32_t)i, x, y, 256u, 256u, ART_NONE, 0)) {
-        if (!pet.musician) text_c(x, y - 22, &FONT_XS, NOTE_NAME[ui.gremlin_note[i]], RGB(200, 255, 120));
+        if (!rec.musician) text_c(x, y - 22, &FONT_XS, NOTE_NAME[ui.gremlin_note[i]], RGB(200, 255, 120));
         return;
     }
     for (k = 0; k < 10; k++)                                        /* static: a fuzz of noise */
@@ -610,7 +610,7 @@ static void gremlin(int32_t i)
     disc(x, y, 7, RGB(50, 50, 60));
     disc(x - 3, y - 2, 2, RGB(200, 255, 120));
     disc(x + 3, y - 2, 2, RGB(200, 255, 120));
-    if (!pet.musician) text_c(x, y - 22, &FONT_XS, NOTE_NAME[ui.gremlin_note[i]], RGB(200, 255, 120));
+    if (!rec.musician) text_c(x, y - 22, &FONT_XS, NOTE_NAME[ui.gremlin_note[i]], RGB(200, 255, 120));
 }
 
 static void caption(void)
@@ -1073,13 +1073,15 @@ static void trophy_room(void)
 
 static void settings_screen(void)
 {
-    static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME", "PREVIEW: SICKNESS",
-                                                 "PREVIEW: ADULT", "ERASE EVERYTHING"};
+    static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME", "MUSICIAN MODE", "MIX HELPER",
+                                                 "PREVIEW: SICKNESS", "PREVIEW: ADULT", "ERASE EVERYTHING"};
     static const char *const ABOUT[SET_COUNT] = {"ON: THE PREVIEWS BELOW, AND SEL + PLAY", "HOW LONG A PET-HOUR LASTS",
-                                                 "HOW IT'S DRAWN (THEME PACKS)", "TRY ITS METAL STAGES", "HEAR AN ADULT'S MUSIC",
-                                                 "THE PET, AWARDS, BESTS, HALL OF FAME"};
+                                                 "HOW IT'S DRAWN (THEME PACKS)", "ON: NO KEYS LIT, NO NOTE NAMES",
+                                                 "A GENTLE COMPRESSOR, A SOFTER TOP,", "TRY ITS METAL STAGES",
+                                                 "HEAR AN ADULT'S MUSIC", "THE PET, AWARDS, BESTS, HALL OF FAME"};
     static const char *const ABOUT2[SET_COUNT] = {"MAKES THINGS HAPPEN. AWARDS WAIT", "TEEN AT 16 HOURS, ADULT AT 40",
-                                                  "ALSO SEL + SELECT, ANY TIME", "(IT STAYS WHERE YOU LEAVE IT)",
+                                                  "ALSO SEL + SELECT, ANY TIME", "PLAY BY EAR (A BONUS IN BOUNCE)",
+                                                  "AND THE PET STEPS BACK WHEN YOU PLAY", "(IT STAYS WHERE YOU LEAVE IT)",
                                                   "(BACK TO ITS OWN WHEN SANDBOX IS OFF)",
                                                   "AND SETTINGS. TURN SELECT, THEN EDIT"};
     uint32_t i, n = set_count(), cur = set_row(ui.cursor);
@@ -1089,15 +1091,17 @@ static void settings_screen(void)
     text_c(120, 1, &FONT_B, "SETTINGS", C_AMBER);
     for (i = 0; i < n; i++) {
         uint32_t id = set_row(i);
-        int32_t y = 42 + (int32_t)i * 20;
+        int32_t y = 30 + (int32_t)i * 17;
         int sel = id == cur;
         if (id == SET_SANDBOX) text_set(t, rec.sandbox ? "ON" : "OFF");
         else if (id == SET_PACE) text_set(t, rec.pace == 0u ? "QUICK" : rec.pace == 1u ? "RELAXED" : "REAL TIME");
         else if (id == SET_THEME) text_set(t, art_name(pet.theme));
         else if (id == SET_SICK) { int_text(pet.sickness, t); text_cat(t, "%"); }
         else if (id == SET_ADULT) text_set(t, pet.stage == STAGE_ADULT ? PERSONA[pet.persona] : PERSONA[ui.persona_preview]);
+        else if (id == SET_MUSICIAN) text_set(t, rec.musician ? "ON" : "OFF");
+        else if (id == SET_MIX) text_set(t, rec.mixhelp ? "ON" : "OFF");
         else text_set(t, armed ? "PRESS EDIT" : "");
-        if (sel) box(4, y - 2, 232, 18, id == SET_ERASE && armed ? RGB(110, 20, 30) : RGB(60, 40, 30));
+        if (sel) box(4, y - 3, 232, 16, id == SET_ERASE && armed ? RGB(110, 20, 30) : RGB(60, 40, 30));
         text(12, y, &FONT_XS, LABEL[id], id == SET_ERASE ? RGB(240, 110, 100) : sel ? C_AMBER : C_CREAM);
         text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, (id == SET_SANDBOX && rec.sandbox) || id == SET_ERASE ? C_NEON_P : C_NEON_B);
     }
@@ -1105,7 +1109,45 @@ static void settings_screen(void)
     text_c(120, 172, &FONT_XS, cur == SET_ERASE && armed ? "SURE? EDIT ERASES IT ALL, NOW" : ABOUT[cur], C_CREAM);
     text_c(120, 186, &FONT_XS, cur == SET_ERASE && armed ? "(ANY OTHER KNOB: KEEP IT ALL)" : ABOUT2[cur], C_CREAM);
     text_c(120, 210, &FONT_XS, "PRESETS: WHICH  SELECT: CHANGE", C_FOG);
-    text_c(120, 224, &FONT_XS, "HOME: BACK", C_FOG);
+    text_c(120, 224, &FONT_XS, "HOME OR GLO: BACK   SEL + GLO: SOUNDS", C_FOG);
+}
+
+static void sound_screen(void)           /* your sounds: one Preset DNA, knob by knob */
+{
+    uint32_t e = snd_slot / PV_PRESETS, p = snd_slot % PV_PRESETS, i, cur = ui.cursor;
+    int armed = snd_armed && (int32_t)(ui.now - snd_armed) < 0, edited = rec.snd_edited >> snd_slot & 1u;
+    char t[32];
+    trophy_room_bg();
+    text_c(120, 1, &FONT_B, "YOUR SOUNDS", C_AMBER);
+    for (i = 0; i < SND_ROWS; i++) {
+        int32_t y = 25 + (int32_t)i * 12;
+        int sel = i == cur;
+        if (sel) box(4, y - 2, 232, 12, i == SND_ROWS - 1u && armed ? RGB(110, 20, 30) : RGB(60, 40, 30));
+        if (i == 0u) {
+            text_set(t, SPECIES[e]);
+            text(10, y, &FONT_XS, t, sel ? C_AMBER : C_CREAM);
+            text_set(t, pv_preset_name(e, p));
+            if (edited) text_cat(t, " *");
+            text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, edited ? C_NEON_P : C_NEON_B);
+        } else if (i <= PV_K_COUNT) {
+            uint32_t v = pv_preset_knob(e, p, i - 1u), w = v * 90u / 127u;
+            text(10, y, &FONT_XS, pv_knob_name(e, i - 1u), sel ? C_AMBER : C_CREAM);
+            box(110, y + 1, 92, 6, RGB(40, 30, 50));
+            box(111, y + 2, (int32_t)w, 4, sel ? C_AMBER : C_NEON_B);
+            int_text((int32_t)v, t);
+            text(228 - text_w(&FONT_XS, t), y, &FONT_XS, t, C_FOG);
+        } else {
+            text(10, y, &FONT_XS, "REVERT TO THE PRESET", edited ? RGB(240, 110, 100) : C_FOG);
+            if (armed) text(228 - text_w(&FONT_XS, "PRESS EDIT"), y, &FONT_XS, "PRESS EDIT", C_NEON_P);
+        }
+    }
+    box(0, 172, 240, 68, mix(C_INK, RGB(0, 0, 0), 120));
+    text_c(120, 176, &FONT_XS, cur == 0u ? "TURN SELECT: ANOTHER SPECIES' SOUND" :
+           cur == SND_ROWS - 1u ? (armed ? "SURE? EDIT: BACK TO AS IT WAS MADE" : "TURN SELECT, THEN EDIT") :
+           "TURN SELECT (SEL HELD: FINELY)", C_CREAM);
+    text_c(120, 189, &FONT_XS, "YOUR KEYS PLAY IT. THE PET SINGS IT TOO", C_CREAM);
+    text_c(120, 210, &FONT_XS, "PRESETS: WHICH  SELECT: CHANGE", C_FOG);
+    text_c(120, 224, &FONT_XS, "HOME OR GLO: BACK, KEPT", C_FOG);
 }
 
 /* ------------------------------------------------------------------ the frame --- */
@@ -1151,8 +1193,9 @@ static void draw(void)
     for (strip = 0; strip < GFX_STRIP_COUNT; strip++) {
         sy = (int32_t)(strip * STRIP_H);
         cv_begin(240, STRIP_H, C_BLACK);
-        if (ui.mode == MODE_TROPHY || ui.mode == MODE_SETTINGS) {
+        if (ui.mode == MODE_TROPHY || ui.mode == MODE_SETTINGS || ui.mode == MODE_SOUND) {
             if (ui.mode == MODE_TROPHY) trophy_room();   /* (the screen reader says the page; no caption over it) */
+            else if (ui.mode == MODE_SOUND) sound_screen();
             else settings_screen();
             cv_blit(0, (uint32_t)sy);
             continue;

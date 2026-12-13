@@ -40,6 +40,18 @@ void pv_echo(uint32_t level);                        /* 0..127: the misty echo's
 void pv_player_tone(uint32_t level);                 /* 0..127: your instrument, darker .. brighter (K4) */
 void pv_render(float *l, float *r, uint32_t n);      /* writes n frames, about -1..1 */
 
+/* Your sound edits (SEL + GLO): each species' Preset DNA, knob by knob. A knob is 0..127; pv_preset_knob gives the
+ * one that matches the preset now (its own value, until you change it). Revert: its own again. */
+enum { PV_K_ATTACK, PV_K_DECAY, PV_K_SUSTAIN, PV_K_RELEASE, PV_K_P0, PV_K_P1, PV_K_P2, PV_K_P3, PV_K_VIBRATO,
+       PV_K_LEVEL, PV_K_COUNT };
+void pv_preset_set(uint32_t engine, uint32_t preset, uint32_t knob, uint32_t value);
+uint32_t pv_preset_knob(uint32_t engine, uint32_t preset, uint32_t knob);
+void pv_preset_revert(uint32_t engine, uint32_t preset);
+const char *pv_knob_name(uint32_t engine, uint32_t knob);
+/* the mix helper: a gentle bus compressor, FM brightness that eases off up high, a soft top end, and the pet a
+ * little quieter while you play. (A limiter is always on.) */
+void pv_mix_help(uint32_t on);
+
 /* for the screen: read by the main loop, written by the render */
 float pv_mouth(void);                    /* 0..1: the loudest of the pet's own voices (the singing-O); yours only
                                           * when your keys play its voice */

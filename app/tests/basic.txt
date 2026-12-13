@@ -59,19 +59,15 @@ wait 400
 expect visitor 1
 shot visitor.png
 # Sandbox mode (SEL + SAVE: the settings; SELECT turns it on): the previews and SEL + PLAY
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 100
 turn SELECT 1
 tap HOME
 wait 100
 expect sandbox 1
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 100
-turn PRESET 3
+turn PRESET 5
 turn SELECT 16
 tap HOME
 wait 100

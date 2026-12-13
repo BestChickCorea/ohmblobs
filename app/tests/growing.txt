@@ -267,16 +267,14 @@ key 8 up
 wait 50
 expect habit_velvet <5
 # the Overlord
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 200
 turn PRESET 1
 turn SELECT 1
 turn PRESET -1
 turn SELECT 1
 wait 100
-turn PRESET 3
+turn PRESET 5
 turn SELECT 20
 wait 100
 expect sickness 100

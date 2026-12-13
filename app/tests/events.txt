@@ -6,9 +6,7 @@ wait 2400
 expect hour 8
 expect day 1
 # Sandbox mode (SEL + SAVE: the settings; SELECT turns it on): the previews and SEL + PLAY
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 100
 turn SELECT 1
 tap HOME

@@ -9,11 +9,9 @@ key 3 down
 wait 100
 key 3 up
 expect notes 1
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 100
-turn PRESET 3
+turn PRESET 5
 wait 100
 # EDIT alone does nothing: it has to be armed first
 tap EDIT

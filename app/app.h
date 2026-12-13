@@ -7,7 +7,7 @@
 
 #define APP_NAME "OHMBLOBS"
 #ifndef APP_VERSION                      /* a release build passes its own (base/tools/build.py --release X.Y) */
-#define APP_VERSION "0.13.3"
+#define APP_VERSION "0.14.0"
 #endif
 #define APP_SPLASH_RGB RGB(232, 168, 72) /* honey-amber tungsten */
 #define APP_BLOCK 128u                   /* frames per audio block: 2.9 ms at 44.1 kHz */

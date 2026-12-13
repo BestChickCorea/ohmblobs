@@ -16,6 +16,23 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-13
+
+- GLO opens the settings (before hatching too); SEL + SAVE no longer does. HOME or GLO goes back.
+- Musician mode is a setting now (it was GLO on its own), kept with your settings rather than the pet. A pet that
+  had it on keeps it on.
+- The mix helper (a setting, on by default): a gentle bus compressor (3:1 above -9 dB, both sides together), a
+  softer top end, FM brightness that eases off as notes go up (where FM gets harsh), and the pet stepping back a
+  little while you play so you hear yourself. A limiter is always on, helper or not: nothing past 0.9, where before
+  a pile-up could clip.
+- Your sounds (SEL + GLO): edit any of the sixteen Preset DNAs knob by knob: attack, decay, sustain, release, the
+  species' own four (FM ratio and brightness, cutoff and resonance, wave morph and scan, drum pitch and noise),
+  vibrato and level. Your keys play the one you're editing; the pet sings your version too. An edited preset shows
+  a star; REVERT (turn SELECT, then EDIT) brings it back as made. Your edits are kept, and in backups; Erase
+  everything reverts them.
+- The settings screen fits eight lines.
+- The saved pet and your records carry over.
+
 ## [0.13.3] - 2026-12-13
 
 - The Velvet Crooner path is now its own thing: crooning along means holding single notes (about half a second or

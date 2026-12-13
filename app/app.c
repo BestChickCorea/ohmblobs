@@ -93,11 +93,15 @@ typedef struct {
     uint8_t sandbox, pace, echo, tone;   /* the settings (0.7.0): Sandbox mode, pet time, the echo, your tone */
     int8_t friend_voice[4];              /* each friend's talking voice, -6..+6 (SEL + KNOB 3), 0.8.0 */
     uint8_t friend_look[4];              /* each friend's colour, 0 its own (KNOB 4) */
+    uint8_t musician, mixhelp, rec_pad[2];   /* 0.14.0: Musician mode (a setting now), the mix helper */
+    uint16_t snd_edited, rec_pad2;       /* which of the 16 Preset DNAs you've edited (a bit each) */
+    uint8_t snd[ENGINE_COUNT * PV_PRESETS][PV_K_COUNT];   /* your edits: each one's knobs (SEL + GLO) */
 } rec_t;
 #define REC_SIZE_V1 172u                 /* before the settings */
 #define REC_SIZE_V2 176u                 /* before the friends' voices */
-PET_STATIC_ASSERT(sizeof(rec_t) <= 256, records_fit);
-PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V2 + 8u, records_settings_at_the_end);
+#define REC_SIZE_V3 184u                 /* before Musician mode, the mix helper and your sound edits */
+PET_STATIC_ASSERT(sizeof(rec_t) <= 512, records_fit);
+PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V3 + 8u + ENGINE_COUNT * PV_PRESETS * PV_K_COUNT, records_sound_at_the_end);
 static rec_t rec;
 static uint8_t rec_dirty;
 
@@ -278,7 +282,7 @@ void app_panic(void) { post(EV_ALL_OFF, 0, 0); }
 
 /* ------------------------------------------------------------------ UI state --- */
 enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP, MODE_TROPHY,
-       MODE_SETTINGS };
+       MODE_SETTINGS, MODE_SOUND };
 static struct {
     uint8_t mode, redraw;
     char msg[2][28];
@@ -510,6 +514,7 @@ static void rec_defaults(void)
     rec.magic = REC_MAGIC;
     rec.version = REC_VERSION;
     rec_settings_defaults();
+    rec.mixhelp = 1;                     /* (Musician mode off, no sound edits: the zeros) */
 }
 static void rec_settings_defaults(void)
 {
@@ -518,9 +523,19 @@ static void rec_settings_defaults(void)
     rec.echo = 57;
     rec.tone = 64;
 }
+static int rec_was_old;                  /* loaded from before 0.14.0: Musician mode comes from the pet */
+static void rec_sound_defaults(void)
+{
+    rec.musician = 0;
+    rec.mixhelp = 1;
+    rec.snd_edited = 0;
+}
 static void rec_load(void)
 {
     int n = plat_store_load(OBJ_RECORDS, &rec, sizeof rec), i;
+    rec_was_old = n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2 || n == (int)REC_SIZE_V3;
+    if (rec_was_old) rec_sound_defaults();
+    if (n == (int)REC_SIZE_V3) n = (int)sizeof rec;
     if (n == (int)REC_SIZE_V1) rec_settings_defaults();   /* records from before the settings: kept */
     if (n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2)
         for (i = 0; i < 4; i++) { rec.friend_voice[i] = 0; rec.friend_look[i] = 0; }
@@ -531,6 +546,20 @@ static void rec_load(void)
     }
     if (rec.magic != REC_MAGIC || rec.hof_n > HOF_N) rec_defaults();
     if (rec.pace > 2u || rec.echo > 127u || rec.tone > 127u) rec_settings_defaults();
+    if (rec.musician > 1u || rec.mixhelp > 1u) rec_sound_defaults();
+}
+static void sound_apply(uint32_t slot)   /* your edits to one Preset DNA, into the voice (or its own, if none) */
+{
+    uint32_t k, e = slot / PV_PRESETS, p = slot % PV_PRESETS;
+    pv_preset_revert(e, p);
+    if (rec.snd_edited >> slot & 1u)
+        for (k = 0; k < PV_K_COUNT; k++) pv_preset_set(e, p, k, rec.snd[slot][k] > 127u ? 127u : rec.snd[slot][k]);
+}
+static void sound_apply_all(void)
+{
+    uint32_t s;
+    for (s = 0; s < ENGINE_COUNT * PV_PRESETS; s++) sound_apply(s);
+    pv_mix_help(rec.mixhelp);
 }
 static uint32_t hour_ms(void)
 {
@@ -639,8 +668,8 @@ static void trophy_say(void)             /* the trophy room, read aloud (and cap
     }
 }
 
-/* ------------------------------------------------------------------ settings (SEL + SAVE) --- */
-enum { SET_SANDBOX, SET_PACE, SET_THEME, SET_SICK, SET_ADULT, SET_ERASE, SET_COUNT };   /* SICK, ADULT: Sandbox mode only */
+/* ------------------------------------------------------------------ settings (GLO) --- */
+enum { SET_SANDBOX, SET_PACE, SET_THEME, SET_MUSICIAN, SET_MIX, SET_SICK, SET_ADULT, SET_ERASE, SET_COUNT };   /* SICK, ADULT: Sandbox mode only */
 static uint32_t set_count(void) { return rec.sandbox ? SET_COUNT : SET_COUNT - 2u; }
 static uint32_t set_row(uint32_t i)      /* the setting on line i (the previews only in Sandbox mode; Erase last) */
 {
@@ -656,6 +685,8 @@ static void setting_say(void)
                 rec.sandbox ? "PREVIEWS BELOW; NO AWARDS" : "THE PET GROWS ON ITS OWN");
         break;
     case SET_PACE: app_say("PET TIME", PACE_NAME[rec.pace % 3u]); break;
+    case SET_MUSICIAN: app_say(rec.musician ? "MUSICIAN MODE: ON" : "MUSICIAN MODE: OFF", rec.musician ? "NO HINTS: PLAY BY EAR" : "KEYS LIT: THE NOTES TO PLAY"); break;
+    case SET_MIX: app_say(rec.mixhelp ? "MIX HELPER: ON" : "MIX HELPER: OFF", rec.mixhelp ? "EVEN, SOFTER, YOU ON TOP" : "RAW: AS THE ENGINES MAKE IT"); break;
     case SET_SICK: {
         char t[8];
         int_text(pet.sickness, t);
@@ -679,6 +710,8 @@ static void setting_change(int32_t d)
         if (!rec.sandbox) ui.persona_preview = 0;   /* (back to what it really is) */
         break;
     case SET_PACE: rec.pace = (uint8_t)((rec.pace + 3u + (d > 0 ? 1u : 2u)) % 3u); break;
+    case SET_MUSICIAN: rec.musician = (uint8_t)!rec.musician; break;
+    case SET_MIX: rec.mixhelp = (uint8_t)!rec.mixhelp; pv_mix_help(rec.mixhelp); break;
     case SET_SICK: pet.sickness = stat_add(pet.sickness, d * 5); pet_dirty = 1; seq_update(); break;
     case SET_ADULT:
         if (pet.stage != STAGE_ADULT)
@@ -697,6 +730,75 @@ static void setting_change(int32_t d)
         break;
     }
     rec_dirty = 1;
+    setting_say();
+}
+
+/* ------------------------------------------------------------------ your sounds (SEL + GLO) --- */
+/* Each species' four Preset DNAs, knob by knob; your keys play the one you're editing. PRESETS: which row; SELECT:
+ * change it (with SEL held: finely). REVERT: turn SELECT, then EDIT: the preset as it was made. */
+#define SND_ROWS (2u + PV_K_COUNT)       /* the sound, its knobs, Revert */
+static uint8_t snd_slot;
+static uint32_t snd_armed;
+static void sound_say(void)
+{
+    char t[32] = "";
+    uint32_t e = snd_slot / PV_PRESETS, p = snd_slot % PV_PRESETS, row = ui.cursor;
+    if (row == 0u) {
+        text_set(t, SPECIES[e]);
+        text_cat(t, ": ");
+        text_cat(t, pv_preset_name(e, p));
+        app_say(rec.snd_edited >> snd_slot & 1u ? "YOUR SOUND (EDITED)" : "YOUR SOUND", t);
+    } else if (row <= PV_K_COUNT) {
+        int_text((int32_t)pv_preset_knob(e, p, row - 1u), t);
+        text_cat(t, " OF 127");
+        app_say(pv_knob_name(e, row - 1u), t);
+    } else if (snd_armed && (int32_t)(ui.now - snd_armed) < 0) app_say("REVERT?", "PRESS EDIT: AS IT WAS MADE");
+    else app_say("REVERT", rec.snd_edited >> snd_slot & 1u ? "TURN SELECT, THEN EDIT" : "IT'S AS IT WAS MADE");
+}
+static void sound_audition(void)         /* your keys play the sound you're editing */
+{
+    post(EV_PLAYER, PV_SRC_SPECIES(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS), 0);
+}
+static void sound_change(int32_t d)
+{
+    uint32_t e = snd_slot / PV_PRESETS, p = snd_slot % PV_PRESETS, row = ui.cursor, k;
+    if (row == 0u) {
+        snd_slot = (uint8_t)((snd_slot + ENGINE_COUNT * PV_PRESETS + (d > 0 ? 1u : ENGINE_COUNT * PV_PRESETS - 1u)) %
+                             (ENGINE_COUNT * PV_PRESETS));
+        sound_audition();
+    } else if (row <= PV_K_COUNT) {
+        int32_t v;
+        if (!(rec.snd_edited >> snd_slot & 1u)) {   /* the first change: start from the preset as made */
+            for (k = 0; k < PV_K_COUNT; k++) rec.snd[snd_slot][k] = (uint8_t)pv_preset_knob(e, p, k);
+            rec.snd_edited = (uint16_t)(rec.snd_edited | 1u << snd_slot);
+        }
+        v = clamp((int32_t)rec.snd[snd_slot][row - 1u] + d * ((ui.btn >> B_SEL & 1u) ? 1 : 4), 0, 127);
+        rec.snd[snd_slot][row - 1u] = (uint8_t)v;
+        pv_preset_set(e, p, row - 1u, (uint32_t)v);
+        rec_dirty = 1;
+    } else {                             /* Revert: armed for 5 s; EDIT reverts */
+        snd_armed = d > 0 && (rec.snd_edited >> snd_slot & 1u) ? ui.now + 5000u : 0u;
+        if (d > 0 && !snd_armed && (rec.snd_edited >> snd_slot & 1u)) snd_armed = 1u;
+    }
+    sound_say();
+}
+static void sound_open(void)
+{
+    ui.back_mode = ui.mode == MODE_HATCH ? MODE_HATCH : MODE_HOME;
+    ui.mode = MODE_SOUND;
+    ui.cursor = 0;
+    snd_armed = 0;
+    snd_slot = (uint8_t)(ui.back_mode == MODE_HATCH ? ui.egg * PV_PRESETS + ui.egg_preset : pet.engine * PV_PRESETS + pet.preset);
+    sound_audition();
+    seq_update();
+    sound_say();
+}
+static void settings_open(void)
+{
+    ui.back_mode = ui.mode == MODE_HATCH ? MODE_HATCH : MODE_HOME;
+    ui.mode = MODE_SETTINGS;
+    ui.cursor = 0;
+    seq_update();
     setting_say();
 }
 
@@ -736,6 +838,8 @@ void app_init(void)
     pv_init(SR);
     pet_load();
     rec_load();
+    if (rec_was_old && pet.musician) rec.musician = 1;   /* Musician mode was the pet's; now it's a setting */
+    sound_apply_all();
     pv_player(rec.inst);
     pv_echo(rec.echo);
     pv_player_tone(rec.tone);
@@ -843,7 +947,7 @@ static void feed_note(uint32_t note)
             pet.happiness = stat_add(pet.happiness, -2);
         } else {
             pet.hunger = stat_add(pet.hunger, score * 35 / 100 + ui.fed_chord);
-            pet.happiness = stat_add(pet.happiness, score / 12 + (pet.musician ? 5 : 0));
+            pet.happiness = stat_add(pet.happiness, score / 12 + (rec.musician ? 5 : 0));
         }
         ui.ate_at_h = pet.age_h;
         if (m == PET_MODE_PHRYGIAN || m == PET_MODE_LOCRIAN) { pet.sickness = stat_add(pet.sickness, 4); habit(H_METAL, 2); }
@@ -863,7 +967,7 @@ static void feed_note(uint32_t note)
         award(A_MEAL);
         if (score >= 100) award(A_GOURMET);
         if (rec.dishes == 0x0Fu) award(A_CHEF);
-        if (pet.musician && score >= 75) award(A_BY_HEART);
+        if (rec.musician && score >= 75) award(A_BY_HEART);
     }
 }
 
@@ -1762,6 +1866,14 @@ static void turned(uint32_t enc, int32_t d)
         return;
     }
     if (ui.mode == MODE_BOUNCE) { bounce_answer(d > 0, -1, -1); return; }
+    if (ui.mode == MODE_SOUND) {         /* PRESETS: which row; SELECT: change it */
+        if (enc == EN_PRESET) {
+            ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, (int32_t)SND_ROWS - 1);
+            snd_armed = 0;
+            sound_say();
+        } else if (enc == EN_SELECT) sound_change(d);
+        return;
+    }
     if (ui.mode == MODE_SETTINGS) {      /* PRESETS: which setting; SELECT: change it */
         if (enc == EN_PRESET) {
             ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, (int32_t)set_count() - 1);
@@ -1895,11 +2007,26 @@ static void turned(uint32_t enc, int32_t d)
 
 static void pressed(uint32_t b)
 {
-    if (ui.mode == MODE_HATCH && b == B_SAVE && (ui.btn >> B_SEL & 1u)) {   /* SEL + SAVE: the settings, before hatching too */
-        ui.back_mode = MODE_HATCH;
-        ui.mode = MODE_SETTINGS;
-        ui.cursor = 0;
-        setting_say();
+    if (b == B_GLO && (ui.mode == MODE_HOME || ui.mode == MODE_HATCH)) {   /* GLO: the settings; SEL + GLO: your sounds */
+        if (ui.btn >> B_SEL & 1u) sound_open();
+        else settings_open();
+        return;
+    }
+    if (ui.mode == MODE_SOUND) {
+        if (b == B_EDIT && ui.cursor == SND_ROWS - 1u && snd_armed && (int32_t)(ui.now - snd_armed) < 0) {
+            rec.snd_edited = (uint16_t)(rec.snd_edited & ~(1u << snd_slot));
+            sound_apply(snd_slot);
+            rec_dirty = 1;
+            snd_armed = 0;
+            app_say("REVERTED", pv_preset_name(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS));
+        } else if (b == B_HOME || b == B_SAVE || b == B_GLO) {   /* back, your sounds kept */
+            rec_save();
+            post(EV_PLAYER, rec.inst, 0);
+            ui.mode = ui.back_mode == MODE_HATCH ? MODE_HATCH : MODE_HOME;
+            ui.back_mode = 0;
+            seq_update();
+            app_say(ui.mode == MODE_HATCH ? "CHOOSE AN EGG" : "BACK HOME", "YOUR SOUNDS ARE KEPT");
+        }
         return;
     }
     if (ui.mode == MODE_HATCH) {
@@ -1911,6 +2038,7 @@ static void pressed(uint32_t b)
         post(EV_ALL_OFF, 0, 0);
         rec_defaults();
         rec_save();
+        sound_apply_all();               /* your sound edits too: every preset as made */
         pet_defaults();
         pet_save();
         pv_player(rec.inst);
@@ -1935,8 +2063,8 @@ static void pressed(uint32_t b)
         app_say("ALL ERASED", "A NEW EGG WAITS");
         return;
     }
-    if (ui.mode == MODE_SETTINGS) {      /* HOME or SAVE: back, the settings kept */
-        if (b == B_HOME || b == B_SAVE) {
+    if (ui.mode == MODE_SETTINGS) {      /* HOME, SAVE or GLO: back, the settings kept */
+        if (b == B_HOME || b == B_SAVE || b == B_GLO) {
             rec_save();
             if (pet.hatched && pet_dirty) pet_save();
             ui.mode = ui.back_mode == MODE_HATCH ? MODE_HATCH : MODE_HOME;
@@ -1960,7 +2088,7 @@ static void pressed(uint32_t b)
     }
     switch (b) {
     case B_PLAY:
-        if ((ui.btn >> B_SEL & 1u) && !rec.sandbox) { app_say("SANDBOX MODE ONLY", "SETTINGS: SEL + SAVE"); break; }
+        if ((ui.btn >> B_SEL & 1u) && !rec.sandbox) { app_say("SANDBOX MODE ONLY", "SETTINGS: GLO"); break; }
         if (ui.btn >> B_SEL & 1u) {      /* SEL + PLAY (Sandbox mode): the next kind of event, now */
             uint32_t e = ui.ev_next_demo % (EVT_COUNT - 1u) + 1u;
             ui.ev_next_demo++;
@@ -2001,21 +2129,8 @@ static void pressed(uint32_t b)
         habit(H_DJ, 2);
         app_say("FRENZY", ui.frenzy ? "EUCLIDEAN" : "FOUR ON THE FLOOR");
         break;
-    case B_GLO:
-        pet.musician = (uint8_t)!pet.musician;
-        pet_dirty = 1;
-        app_say("MUSICIAN MODE", pet.musician ? "ON: NO HINTS" : "OFF: KEYS LIT");
-        break;
     case B_SAVE:                         /* Tuck In: saved, and it sleeps until you play up high */
         if (ui.mode == MODE_SLEEP) { wake(); break; }
-        if (ui.btn >> B_SEL & 1u) {      /* SEL + SAVE: the settings */
-            ui.back_mode = MODE_HOME;
-            ui.mode = MODE_SETTINGS;
-            ui.cursor = 0;
-            seq_update();
-            setting_say();
-            break;
-        }
         if (pet_save() == 0) fall_asleep("TUCKED IN");
         else app_say("SAVE", "FAILED");
         break;
@@ -2106,10 +2221,10 @@ static void lights(void)
     uint32_t lit = ui.keys, dim = 0, b = 0, dimb = 0;
     int32_t s = sung_note, k;
     switch (ui.mode) {
-    case MODE_FEED: if (!pet.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)FOODS[ui.food].mode); break;
-    case MODE_DINER: if (!pet.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.day_mode) & ~0xFFFu; break;
+    case MODE_FEED: if (!rec.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)FOODS[ui.food].mode); break;
+    case MODE_DINER: if (!rec.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.day_mode) & ~0xFFFu; break;
     case MODE_HOME:
-        if (pet.musician) break;
+        if (rec.musician) break;
         if (ui.ev == EVT_POSTCARD) {     /* a song request: only its mode's keys, the roots bright */
             uint32_t root = 0;
             for (k = 0; k < NKEYS; k++)
@@ -2126,16 +2241,18 @@ static void lights(void)
     case MODE_TANTRUM: if ((ui.anim / 4u) & 1u) dim = (1u << NKEYS) - 1u; break;
     default: break;
     }
-    if (s >= 0 && (k = note_key(s)) >= 0 && !pet.musician && ui.mode != MODE_BOUNCE)
+    if (s >= 0 && (k = note_key(s)) >= 0 && !rec.musician && ui.mode != MODE_BOUNCE)
         lit |= 1u << k;                  /* the note it sings now (not in Contour Bounce: that's by ear) */
     if (ui.mode == MODE_HATCH) {
         dimb = 1u << B_PLAY;
         b = (ui.now / 500u & 1u) ? 1u << B_PLAY : 0u;
     } else if (ui.mode == MODE_SLEEP) {
         dimb = 1u << B_SAVE;
-    } else if (ui.mode == MODE_TROPHY || ui.mode == MODE_SETTINGS) {
-        dimb = 1u << B_HOME;
-        b = 1u << B_HOME;
+    } else if (ui.mode == MODE_TROPHY || ui.mode == MODE_SETTINGS || ui.mode == MODE_SOUND) {
+        dimb = 1u << B_HOME | (ui.mode != MODE_TROPHY ? 1u << B_GLO : 0u);
+        b = 1u << B_HOME | (ui.mode != MODE_TROPHY ? 1u << B_GLO : 0u);
+        if (ui.mode == MODE_SOUND && ui.cursor == SND_ROWS - 1u && snd_armed) { dimb |= 1u << B_EDIT; b |= 1u << B_EDIT; }
+        if (ui.mode == MODE_SETTINGS && ui.erase_armed) { dimb |= 1u << B_EDIT; b |= 1u << B_EDIT; }
     } else {
         dimb = 1u << B_PLAY | 1u << B_ENV | 1u << B_LFO | 1u << B_REC | 1u << B_ARP | 1u << B_SEQ | 1u << B_FX |
                1u << B_GLO | 1u << B_SAVE | 1u << B_HOME;
@@ -2145,7 +2262,7 @@ static void lights(void)
             (ui.duet ? 1u << B_SEQ : 0u) | (ui.visitor ? 1u << B_ARP : 0u) | (ui.frenzy ? 1u << B_FX : 0u) |
             (ui.mode == MODE_FEED || ui.mode == MODE_DINER ? 1u << B_ENV : 0u) | (ui.mode == MODE_BOUNCE ? 1u << B_LFO : 0u) |
             (ui.mode == MODE_HURDLE ? 1u << B_REC : 0u) | (seq.st_singing ? LED_PLAY_GREEN : 0u) |
-            (pet_dirty ? 1u << B_SAVE : 0u) | (pet.musician ? 1u << B_GLO : 0u);
+            (pet_dirty ? 1u << B_SAVE : 0u);
     }
     lights_lit = lit; lights_dim = dim;
     plat_lights(b, lit, dimb, dim, 1);
@@ -2315,6 +2432,11 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "page")) *got = ui.page;
     else if (!strcmp(what, "duet")) *got = ui.duet;
     else if (!strcmp(what, "event")) *got = ui.ev;
+    else if (!strcmp(what, "musician")) *got = rec.musician;
+    else if (!strcmp(what, "mixhelp")) *got = rec.mixhelp;
+    else if (!strcmp(what, "snd_edited")) *got = rec.snd_edited;
+    else if (!strcmp(what, "snd_slot")) *got = snd_slot;
+    else if (!strcmp(what, "snd_decay")) *got = pv_preset_knob(snd_slot / PV_PRESETS, snd_slot % PV_PRESETS, PV_K_DECAY);
     else if (!strcmp(what, "postcard_keys")) {   /* 1: only the request's keys glow, its roots bright */
         uint32_t want = pet_music_key_led_mask(ui.day_root, (PetMode)ui.req_mode), k, ok = lights_dim == want, roots = 0;
         for (k = 0; k < NKEYS; k++) if ((PET_KEY_LOWEST_NOTE + k) % 12u == ui.day_root) roots |= 1u << k;

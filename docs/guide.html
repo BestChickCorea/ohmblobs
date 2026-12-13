@@ -90,7 +90,7 @@ footer { margin-top: 48px; color: var(--dim); font-size: 13px; border-top: 1px s
 <figure>
   <img src="img/screen-home.png" alt="Home: the stats bar, the key of the day, the pet singing in the cabin with the inspiration lightbulb lit">
   <figcaption><ul>
-    <li><b>Top line:</b> FOOD, JOY, CLEAN and METAL, then the <b>Key &amp; Mode of the Day</b> (C# DOR is C sharp Dorian). It is blue in Musician Mode.</li>
+    <li><b>Top line:</b> FOOD, JOY, CLEAN and METAL, then the <b>Key &amp; Mode of the Day</b> (C# DOR is C sharp Dorian). It is blue in Musician mode (a setting: GLO).</li>
     <li><b>The pet:</b> its mouth opens with its voice's loudness. Its eyes follow the key you play and the knob you turn.</li>
     <li><b>The lightbulb:</b> a Strike of Inspiration. It is singing its own melody.</li>
     <li><b>The bottom band:</b> what just happened, or what the activity asks of you.</li>
@@ -164,16 +164,31 @@ footer { margin-top: 48px; color: var(--dim); font-size: 13px; border-top: 1px s
 </figure>
 
 <h2 id="settings">Settings and Sandbox mode</h2>
-<p><b>SEL + SAVE</b> opens the settings, before hatching too. Turn <b>PRESETS</b> to pick a setting and <b>SELECT</b> to change it; <b>HOME</b> goes back.</p>
+<p><b>GLO</b> opens the settings, before hatching too. Turn <b>PRESETS</b> to pick a setting and <b>SELECT</b> to change it; <b>HOME</b> or <b>GLO</b> goes back.</p>
 <ul>
   <li><b>Sandbox mode</b> (off by default). A pet grows on its own; nothing skips ahead. In Sandbox mode two more settings appear: <b>Preview: Sickness</b> (its metal stages) and <b>Preview: Adult</b> (the seven adults' music and props), and SEL + PLAY makes things happen, to try everything out. A pink SANDBOX tag shows while it's on, and awards wait until it's off.</li>
   <li><b>Pet time</b>: how long a pet-hour lasts. Quick (30 seconds), Relaxed (5 minutes) or Real Time (an hour). It's a teen after 16 pet-hours and an adult after 40.</li>
   <li><b>Theme</b>: the theme pack it's drawn in (also SEL + SELECT, any time).</li>
+  <li><b>Musician mode</b> (off by default): no lit keys and no gremlin names, so you play by ear, and a little more joy from a meal.</li>
+  <li><b>Mix helper</b> (on by default): evens out the mix. A gentle compressor holds the loud and quiet parts closer together; the top end is softened (FM's glassy edge, the Sickness's fizz); the FM voices get less bright as they go up high, where they get harsh; and while you play, the pet steps back a little so you can hear yourself. Off, you hear the engines as they are. A limiter is always on, so nothing gets too loud.</li>
   <li><b>Erase everything</b>: a completely fresh start: the pet, every award, your bests, the hall of fame and the settings. Turn SELECT on that line to arm it, then press EDIT within five seconds; turning any other knob keeps it all. (SEL + EDIT starts a new egg but keeps your awards.)</li>
 </ul>
 <figure>
-  <img src="img/screen-settings.png" alt="The settings: Sandbox mode on, pet time Quick, theme Placeholders">
+  <img src="img/screen-settings.png" alt="The settings: Sandbox mode, pet time, theme, Musician mode, the mix helper, Erase everything">
   <img src="img/screen-talk.png" alt="A friend over: a speech bubble by the pet's head, the SANDBOX tag under the stats">
+</figure>
+
+<h2 id="sounds">Your sounds</h2>
+<p><b>SEL + GLO</b> opens your sounds: each species' four Preset DNAs, to change knob by knob. It starts on the pet's own singing voice. Turn <b>PRESETS</b> to pick a line and <b>SELECT</b> to change it (hold <b>SEL</b> to turn finely). The first line picks the sound: any of the sixteen. Your keys play the one you're editing, so you hear each change, and the pet sings with your version too.</p>
+<ul>
+  <li><b>Attack, Decay, Sustain, Release</b>: its envelope.</li>
+  <li>Four knobs of the species' own. Algor (FM): FM ratio, brightness, how fast the brightness fades, feedback. Bellows (analog): cutoff, resonance, filter envelope, square mix. Spline (wavetable): wave morph, scan depth and rate, vowel. Thump (drums): pitch drop, noise, decay, tone.</li>
+  <li><b>Vibrato</b>, and <b>Level</b>: its loudness in the mix (64 is as made).</li>
+  <li><b>Revert to the preset</b>: turn SELECT on that line, then press EDIT: the sound as it was made. An edited sound shows a star.</li>
+</ul>
+<p>Your sounds are kept (and saved in a backup). Erase everything brings them all back as made.</p>
+<figure>
+  <img src="img/screen-sounds.png" alt="Your sounds: Algor's Glass Harp with a star, its decay turned up">
 </figure>
 
 <h2 id="awards">Awards and the trophy room</h2>
@@ -267,10 +282,9 @@ footer { margin-top: 48px; color: var(--dim); font-size: 13px; border-top: 1px s
     <tr><td><b>PLAY/STOP</b></td><td>Hatch</td><td>Ask for a song</td></tr>
     <tr><td><b>ENV · LFO · REC</b></td><td></td><td>Feed (the diner with a friend over) · Contour Bounce · Rhythm Hurdles. Press again, or HOME, to stop</td></tr>
     <tr><td><b>ARP · FX · SEQ</b></td><td></td><td>Ring a friend · {{S3}}'s frenzy · Duet: it sings a harmony to every note you play. <b>SEL + SEQ</b>: the interval</td></tr>
-    <tr><td><b>GLO</b></td><td></td><td>Musician Mode: no lit keys, no gremlin names, a little more joy</td></tr>
+    <tr><td><b>GLO</b></td><td></td><td>The settings (Musician mode, the mix helper, Sandbox mode, ...). <b>SEL +</b>: your sounds</td></tr>
     <tr><td><b>SAVE · HOME</b></td><td></td><td>Tuck it in · say the Key of the Day (and, until it grows up, which adult it is leaning toward). <b>SEL + HOME</b>: the trophy room</td></tr>
-    <tr><td><b>SEL + SAVE</b></td><td colspan="2">Settings: Sandbox mode, pet time, theme</td></tr>
-    <tr><td><b>EDIT</b></td><td></td><td>Say what it is. <b>SEL + EDIT</b>: Fresh Start, a new egg</td></tr>
+        <tr><td><b>EDIT</b></td><td></td><td>Say what it is. <b>SEL + EDIT</b>: Fresh Start, a new egg</td></tr>
     <tr><td><b>OCT− / OCT+</b></td><td colspan="2">The keys' octave</td></tr>
     <tr><td><b>MASTER</b></td><td colspan="2">Volume; right down for three seconds, it falls asleep</td></tr>
   </tbody>

@@ -31,9 +31,7 @@ expect held_it 0
 tap OCT-
 tap SEQ
 # a bird, then off to feed in the middle of its call
-press SEL
-tap SAVE
-release SEL
+tap GLO
 wait 100
 turn SELECT 1
 tap HOME

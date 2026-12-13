@@ -17,7 +17,8 @@ typedef struct {
     adsr_t env;
     float p[4];                          /* the engine's own: see each engine */
     float vib;                           /* vibrato depth in semitones, fading in (0: none) */
-    uint8_t engine;                      /* (your instruments: the engine that plays it) */
+    uint8_t engine;
+    float level;                         /* its loudness: 1.0 as made, your edit changes it */                      /* (your instruments: the engine that plays it) */
 } preset_t;
 
 /* Preset DNA: name, envelope, engine parameters.
@@ -25,35 +26,35 @@ typedef struct {
  * Bellows (VA):    p0 cutoff (Hz), p1 resonance 0..1, p2 env amount (oct), p3 square mix
  * Spline (WT):     p0 morph 0..3, p1 scan depth, p2 scan rate (Hz), p3 formant amount
  * Thump (drums):   p0 pitch drop (oct), p1 noise 0..1, p2 decay (s), p3 tone */
-static const preset_t PRESETS[ENGINE_COUNT][PV_PRESETS] = {
-    {{"GLASS HARP", {0.004f, 1.2f, 0.0f, 1.0f}, {3.5f, 2.2f, 0.9f, 0.0f}, 0.0f, 0},
-     {"E-PIANO", {0.002f, 1.6f, 0.15f, 0.5f}, {1.0f, 1.6f, 0.5f, 0.1f}, 0.0f, 0},
-     {"CHAPEL BELL", {0.001f, 2.5f, 0.0f, 1.6f}, {1.41f, 3.0f, 1.8f, 0.0f}, 0.0f, 0},
-     {"TIN ROBOT", {0.003f, 0.4f, 0.4f, 0.2f}, {2.76f, 4.0f, 0.25f, 0.35f}, 0.0f, 0}},
-    {{"WARM BRASS", {0.03f, 0.5f, 0.7f, 0.35f}, {900.0f, 0.25f, 2.0f, 0.0f}, 0.0f, 0},
-     {"ACID LEAD", {0.002f, 0.25f, 0.4f, 0.12f}, {500.0f, 0.82f, 3.5f, 0.6f}, 0.0f, 0},
-     {"WARM SUB", {0.01f, 0.4f, 0.8f, 0.25f}, {420.0f, 0.1f, 1.0f, 1.0f}, 0.0f, 0},
-     {"COZY PAD", {0.6f, 1.0f, 0.8f, 1.4f}, {1300.0f, 0.15f, 0.6f, 0.3f}, 0.0f, 0}},
-    {{"VOWEL PAD", {0.25f, 0.8f, 0.7f, 0.9f}, {1.0f, 0.8f, 0.35f, 0.8f}, 0.0f, 0},
-     {"DIGI SWEEP", {0.01f, 0.6f, 0.5f, 0.4f}, {2.0f, 1.0f, 1.2f, 0.0f}, 0.0f, 0},
-     {"GLASS PAD", {0.4f, 1.2f, 0.6f, 1.2f}, {0.4f, 0.4f, 0.2f, 0.3f}, 0.0f, 0},
-     {"WHISTLE", {0.05f, 0.3f, 0.8f, 0.3f}, {0.0f, 0.1f, 5.0f, 0.0f}, 0.0f, 0}},
-    {{"808 BOOM", {0.001f, 0.35f, 0.0f, 0.2f}, {1.5f, 0.05f, 0.45f, 0.2f}, 0.0f, 0},
-     {"LO-FI KIT", {0.001f, 0.2f, 0.0f, 0.1f}, {1.0f, 0.35f, 0.22f, 0.6f}, 0.0f, 0},
-     {"CLAP TOMS", {0.001f, 0.25f, 0.0f, 0.15f}, {0.7f, 0.6f, 0.3f, 0.4f}, 0.0f, 0},
-     {"WOOD BLOCK", {0.001f, 0.08f, 0.0f, 0.05f}, {0.3f, 0.0f, 0.09f, 1.0f}, 0.0f, 0}},
+static const preset_t PRESETS_DNA[ENGINE_COUNT][PV_PRESETS] = {
+    {{"GLASS HARP", {0.004f, 1.2f, 0.0f, 1.0f}, {3.5f, 2.2f, 0.9f, 0.0f}, 0.0f, 0, 1.0f},
+     {"E-PIANO", {0.002f, 1.6f, 0.15f, 0.5f}, {1.0f, 1.6f, 0.5f, 0.1f}, 0.0f, 0, 1.0f},
+     {"CHAPEL BELL", {0.001f, 2.5f, 0.0f, 1.6f}, {1.41f, 3.0f, 1.8f, 0.0f}, 0.0f, 0, 1.0f},
+     {"TIN ROBOT", {0.003f, 0.4f, 0.4f, 0.2f}, {2.76f, 4.0f, 0.25f, 0.35f}, 0.0f, 0, 1.0f}},
+    {{"WARM BRASS", {0.03f, 0.5f, 0.7f, 0.35f}, {900.0f, 0.25f, 2.0f, 0.0f}, 0.0f, 0, 1.0f},
+     {"ACID LEAD", {0.002f, 0.25f, 0.4f, 0.12f}, {500.0f, 0.82f, 3.5f, 0.6f}, 0.0f, 0, 1.0f},
+     {"WARM SUB", {0.01f, 0.4f, 0.8f, 0.25f}, {420.0f, 0.1f, 1.0f, 1.0f}, 0.0f, 0, 1.0f},
+     {"COZY PAD", {0.6f, 1.0f, 0.8f, 1.4f}, {1300.0f, 0.15f, 0.6f, 0.3f}, 0.0f, 0, 1.0f}},
+    {{"VOWEL PAD", {0.25f, 0.8f, 0.7f, 0.9f}, {1.0f, 0.8f, 0.35f, 0.8f}, 0.0f, 0, 1.0f},
+     {"DIGI SWEEP", {0.01f, 0.6f, 0.5f, 0.4f}, {2.0f, 1.0f, 1.2f, 0.0f}, 0.0f, 0, 1.0f},
+     {"GLASS PAD", {0.4f, 1.2f, 0.6f, 1.2f}, {0.4f, 0.4f, 0.2f, 0.3f}, 0.0f, 0, 1.0f},
+     {"WHISTLE", {0.05f, 0.3f, 0.8f, 0.3f}, {0.0f, 0.1f, 5.0f, 0.0f}, 0.0f, 0, 1.0f}},
+    {{"808 BOOM", {0.001f, 0.35f, 0.0f, 0.2f}, {1.5f, 0.05f, 0.45f, 0.2f}, 0.0f, 0, 1.0f},
+     {"LO-FI KIT", {0.001f, 0.2f, 0.0f, 0.1f}, {1.0f, 0.35f, 0.22f, 0.6f}, 0.0f, 0, 1.0f},
+     {"CLAP TOMS", {0.001f, 0.25f, 0.0f, 0.15f}, {0.7f, 0.6f, 0.3f, 0.4f}, 0.0f, 0, 1.0f},
+     {"WOOD BLOCK", {0.001f, 0.08f, 0.0f, 0.05f}, {0.3f, 0.0f, 0.09f, 1.0f}, 0.0f, 0, 1.0f}},
 };
 
 /* your instruments: presets of the four engines, voiced as acoustic things (a cabin's instruments), played clean:
  * no Sickness drive, no chip, no formant from the pet */
 static const preset_t INSTRUMENTS[PV_INSTRUMENTS] = {
-    {"UPRIGHT PIANO", {0.002f, 1.9f, 0.0f, 0.35f}, {1.0f, 1.7f, 0.45f, 0.08f}, 0.0f, ENGINE_ALGOR_FM},
-    {"KALIMBA", {0.001f, 0.9f, 0.0f, 0.5f}, {6.3f, 1.1f, 0.035f, 0.0f}, 0.0f, ENGINE_ALGOR_FM},
-    {"GLOCKENSPIEL", {0.001f, 2.4f, 0.0f, 1.2f}, {3.5f, 0.8f, 0.25f, 0.0f}, 0.0f, ENGINE_ALGOR_FM},
-    {"PUMP ORGAN", {0.08f, 0.3f, 0.85f, 0.2f}, {0.25f, 0.15f, 0.3f, 0.35f}, 0.08f, ENGINE_SPLINE_WT},
-    {"PORCH BANJO", {0.001f, 0.45f, 0.0f, 0.15f}, {1100.0f, 0.35f, 3.0f, 0.5f}, 0.0f, ENGINE_BELLOWS_VA},
-    {"MUSICAL SAW", {0.35f, 0.5f, 0.9f, 0.6f}, {0.0f, 0.0f, 0.1f, 0.0f}, 0.35f, ENGINE_SPLINE_WT},
-    {"POCKET SYNTH", {0.004f, 0.3f, 0.6f, 0.2f}, {1600.0f, 0.55f, 1.5f, 0.7f}, 0.0f, ENGINE_BELLOWS_VA},
+    {"UPRIGHT PIANO", {0.002f, 1.9f, 0.0f, 0.35f}, {1.0f, 1.7f, 0.45f, 0.08f}, 0.0f, ENGINE_ALGOR_FM, 1.0f},
+    {"KALIMBA", {0.001f, 0.9f, 0.0f, 0.5f}, {6.3f, 1.1f, 0.035f, 0.0f}, 0.0f, ENGINE_ALGOR_FM, 1.0f},
+    {"GLOCKENSPIEL", {0.001f, 2.4f, 0.0f, 1.2f}, {3.5f, 0.8f, 0.25f, 0.0f}, 0.0f, ENGINE_ALGOR_FM, 1.0f},
+    {"PUMP ORGAN", {0.08f, 0.3f, 0.85f, 0.2f}, {0.25f, 0.15f, 0.3f, 0.35f}, 0.08f, ENGINE_SPLINE_WT, 1.0f},
+    {"PORCH BANJO", {0.001f, 0.45f, 0.0f, 0.15f}, {1100.0f, 0.35f, 3.0f, 0.5f}, 0.0f, ENGINE_BELLOWS_VA, 1.0f},
+    {"MUSICAL SAW", {0.35f, 0.5f, 0.9f, 0.6f}, {0.0f, 0.0f, 0.1f, 0.0f}, 0.35f, ENGINE_SPLINE_WT, 1.0f},
+    {"POCKET SYNTH", {0.004f, 0.3f, 0.6f, 0.2f}, {1600.0f, 0.55f, 1.5f, 0.7f}, 0.0f, ENGINE_BELLOWS_VA, 1.0f},
 };
 
 typedef struct {
@@ -70,7 +71,11 @@ typedef struct {
     float t, vel, ph, hp;
 } drum_t;
 
+static preset_t PRESETS[ENGINE_COUNT][PV_PRESETS];   /* in use: the DNA, with your edits */
+
 static float sr = 44117.647f, isr = 1.0f / 44117.647f;
+static uint32_t mixhelp = 1;
+static float comp_env, comp_g = 1.0f, lim_g = 1.0f, air_l, air_r, dc_l, dc_r, dcx_l, dcx_r, focus;
 static uint32_t eng, pre, vis_eng = 0xFFu;   /* the resident's species, and a visiting friend's (0xFF: none) */
 static uint32_t player_src;                    /* what your keys play (pv_player) */
 static float rain, rain_lp, drop;              /* rain on the roof: a hiss, and drops */
@@ -124,6 +129,88 @@ static inline float pulse(float ph, float dt, float w)
     return (ph < w ? 1.0f : -1.0f) + blep(ph, dt) - blep(p2, dt);
 }
 
+/* ---- your edits: a knob 0..127 <-> each value ---- */
+typedef struct { uint8_t kind; float lo, hi; } knob_map_t;    /* kind 0 linear, 1 exponential, 2 the FM ratios */
+static const float RATIOS[16] = {0.25f, 0.5f, 0.75f, 1.0f, 1.41f, 1.5f, 2.0f, 2.76f, 3.0f, 3.5f, 4.0f, 5.0f, 6.3f,
+                                 7.0f, 8.0f, 11.0f};
+static const knob_map_t KMAP_ENV[4] = {{1, 0.001f, 3.0f}, {1, 0.02f, 5.0f}, {0, 0.0f, 1.0f}, {1, 0.02f, 5.0f}};
+static const knob_map_t KMAP_P[ENGINE_COUNT][4] = {
+    {{2, 0, 0}, {0, 0.0f, 7.0f}, {1, 0.02f, 4.0f}, {0, 0.0f, 1.0f}},              /* Algor: ratio, index, its decay, feedback */
+    {{1, 80.0f, 8000.0f}, {0, 0.0f, 0.95f}, {0, 0.0f, 5.0f}, {0, 0.0f, 1.0f}},  /* Bellows: cutoff, resonance, env, square */
+    {{0, 0.0f, 2.99f}, {0, 0.0f, 1.5f}, {1, 0.05f, 8.0f}, {0, 0.0f, 1.0f}},     /* Spline: morph, scan depth, rate, vowel */
+    {{0, 0.0f, 3.0f}, {0, 0.0f, 1.0f}, {1, 0.03f, 1.5f}, {0, 0.0f, 1.0f}},      /* Thump: drop, noise, decay, tone */
+};
+static const knob_map_t KMAP_VIB = {0, 0.0f, 0.6f}, KMAP_LEVEL = {1, 0.25f, 4.0f};   /* level: 64 = as made */
+static const char *const KNOB_P_NAME[ENGINE_COUNT][4] = {
+    {"FM RATIO", "BRIGHTNESS", "BRIGHT DECAY", "FEEDBACK"},
+    {"CUTOFF", "RESONANCE", "FILTER ENV", "SQUARE MIX"},
+    {"WAVE MORPH", "SCAN DEPTH", "SCAN RATE", "VOWEL"},
+    {"PITCH DROP", "NOISE", "DRUM DECAY", "TONE"},
+};
+static const char *const KNOB_ENV_NAME[4] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"};
+
+static const knob_map_t *kmap(uint32_t e, uint32_t k)
+{
+    if (k < 4u) return &KMAP_ENV[k];
+    if (k < 8u) return &KMAP_P[e % ENGINE_COUNT][k - 4u];
+    return k == PV_K_VIBRATO ? &KMAP_VIB : &KMAP_LEVEL;
+}
+static float knob_value(const knob_map_t *m, uint32_t v)
+{
+    float x = (float)(v > 127u ? 127u : v) * (1.0f / 127.0f);
+    if (m->kind == 2) return RATIOS[(uint32_t)(x * 15.0f + 0.5f)];
+    if (m->kind == 1) return m->lo * fm_exp2f(x * fm_log2f(m->hi / m->lo));
+    return m->lo + x * (m->hi - m->lo);
+}
+static uint32_t value_knob(const knob_map_t *m, float y)
+{
+    float x;
+    uint32_t i, best = 0;
+    if (m->kind == 2) {
+        for (i = 1; i < 16u; i++) if (fm_fabsf(RATIOS[i] - y) < fm_fabsf(RATIOS[best] - y)) best = i;
+        return (best * 127u + 7u) / 15u;
+    }
+    if (m->kind == 1) x = y <= m->lo ? 0.0f : fm_log2f(y / m->lo) / fm_log2f(m->hi / m->lo);
+    else x = (y - m->lo) / (m->hi - m->lo);
+    x = fm_clampf(x, 0.0f, 1.0f);
+    return (uint32_t)(x * 127.0f + 0.5f);
+}
+static float *preset_field(preset_t *q, uint32_t k)
+{
+    switch (k) {
+    case PV_K_ATTACK: return &q->env.a;
+    case PV_K_DECAY: return &q->env.d;
+    case PV_K_SUSTAIN: return &q->env.s;
+    case PV_K_RELEASE: return &q->env.r;
+    case PV_K_VIBRATO: return &q->vib;
+    case PV_K_LEVEL: return &q->level;
+    default: return &q->p[(k - PV_K_P0) & 3u];
+    }
+}
+void pv_preset_set(uint32_t e, uint32_t p, uint32_t k, uint32_t v)
+{
+    if (e >= ENGINE_COUNT || p >= PV_PRESETS || k >= PV_K_COUNT) return;
+    *preset_field(&PRESETS[e][p], k) = knob_value(kmap(e, k), v);
+}
+uint32_t pv_preset_knob(uint32_t e, uint32_t p, uint32_t k)
+{
+    if (e >= ENGINE_COUNT || p >= PV_PRESETS || k >= PV_K_COUNT) return 0;
+    return value_knob(kmap(e, k), *preset_field(&PRESETS[e][p], k));
+}
+void pv_preset_revert(uint32_t e, uint32_t p)
+{
+    if (e >= ENGINE_COUNT || p >= PV_PRESETS) return;
+    PRESETS[e][p] = PRESETS_DNA[e][p];
+    PRESETS[e][p].level = 1.0f;
+}
+const char *pv_knob_name(uint32_t e, uint32_t k)
+{
+    if (k < 4u) return KNOB_ENV_NAME[k];
+    if (k < 8u) return KNOB_P_NAME[e % ENGINE_COUNT][k - 4u];
+    return k == PV_K_VIBRATO ? "VIBRATO" : "LEVEL";
+}
+void pv_mix_help(uint32_t on) { mixhelp = on ? 1u : 0u; }
+
 void pv_init(float rate)
 {
     uint32_t i;
@@ -131,6 +218,7 @@ void pv_init(float rate)
     isr = 1.0f / rate;
     for (i = 0; i < PV_VOICES; i++) v[i].stage = 4;
     for (i = 0; i < ECHO_N; i++) echo[i] = 0.0f;
+    for (i = 0; i < ENGINE_COUNT * PV_PRESETS; i++) pv_preset_revert(i / PV_PRESETS, i % PV_PRESETS);
     pv_species(ENGINE_ALGOR_FM, 0);
 }
 
@@ -358,6 +446,8 @@ static inline float voice_sample(voice_t *o)
         s = pulse(o->ph, dt, duty) * 0.7f;
     } else if (veng == ENGINE_ALGOR_FM) {
         float idx = (p[1] * fm_exp2f(-o->t / (p[2] + 1e-3f)) + 0.3f) * (o->clean ? 0.4f + 1.2f * ptone : 1.0f);
+        if (mixhelp && o->note > 64u)    /* up high, FM gets glassy-harsh: the brightness eases off an octave at a time */
+            idx *= 1.0f / (1.0f + (float)(o->note - 64u) * (1.0f / 24.0f));
         float m = fm_sinf(TWO_PI * o->ph2 + p[3] * o->fb);
         o->fb = m;
         s = fm_sinf(TWO_PI * o->ph + idx * m);
@@ -477,7 +567,7 @@ void pv_render(float *l, float *r, uint32_t n)
             if (o->held && o->t > 20.0f && o->lane != PV_LANE_PLAYER && o->lane != PV_LANE_HARMONY && o->stage < 3)
                 o->stage = 3;            /* a safety net: none of its own notes is held past 20 s */
             e = env_step(o, &o->P->env);
-            x = voice_sample(o) * e * o->vel;
+            x = voice_sample(o) * e * o->vel * (o->P->level > 0.0f ? o->P->level : 1.0f);
             o->t += isr;
             if (o->clean == 2) { s += x * 0.5f; continue; }   /* the bird: by the window, apart from both */
             if (o->clean) {              /* yours: apart from the pet, a little to the left */
@@ -502,6 +592,12 @@ void pv_render(float *l, float *r, uint32_t n)
         if (lfo_ph >= 1000.0f) lfo_ph -= 1000.0f;
         s *= duck;
         duck += (1.0f - duck) * 0.0004f;
+        if (mixhelp) {                   /* you, playing: the pet steps back a little so you hear yourself */
+            float want = ppeak > 0.05f ? 1.0f : 0.0f;
+            focus += (want - focus) * (want > focus ? 0.002f : 0.00005f);
+            s *= 1.0f - 0.3f * focus;
+            dsum *= 1.0f - 0.15f * focus;
+        }
         out = s * 0.6f + dsum * 0.35f;
         if (drive > 0.0f)                /* Sickness: grunge -> thrash -> overlord fuzz */
             out = fm_tanhf(out * g_drive) * (0.9f / (0.6f + 0.1f * drive));
@@ -525,8 +621,28 @@ void pv_render(float *l, float *r, uint32_t n)
             out += e2 * echo_amt;
             outl += e2 * echo_amt;
         }
-        l[i] = fm_clampf(outl, -1.2f, 1.2f);
-        r[i] = fm_clampf(out, -1.2f, 1.2f);
+        {                                /* the master bus */
+            float xl = outl, xr = out, pk, g;
+            dc_l = xl - dcx_l + 0.9995f * dc_l; dcx_l = xl; xl = dc_l;   /* no DC */
+            dc_r = xr - dcx_r + 0.9995f * dc_r; dcx_r = xr; xr = dc_r;
+            if (mixhelp) {
+                /* a soft top end: a little of the highs rounded off (the FM's glassy edge, the drive's fizz) */
+                air_l += 0.55f * (xl - air_l); air_r += 0.55f * (xr - air_r);
+                xl = 0.35f * xl + 0.65f * air_l; xr = 0.35f * xr + 0.65f * air_r;
+                /* a gentle compressor, both sides together: above -9 dB, 3 to 1; fast in, slow out */
+                pk = fm_fabsf(xl) > fm_fabsf(xr) ? fm_fabsf(xl) : fm_fabsf(xr);
+                comp_env += (pk - comp_env) * (pk > comp_env ? 0.004f : 0.00015f);
+                g = comp_env > 0.35f ? (0.35f + (comp_env - 0.35f) * (1.0f / 3.0f)) / comp_env : 1.0f;
+                comp_g += (g - comp_g) * 0.002f;
+                xl *= comp_g * 1.25f; xr *= comp_g * 1.25f;
+            }
+            /* the limiter, always: nothing past 0.9; it pulls down at once and lets go over ~60 ms */
+            pk = fm_fabsf(xl) > fm_fabsf(xr) ? fm_fabsf(xl) : fm_fabsf(xr);
+            if (pk * lim_g > 0.9f) lim_g = 0.9f / pk;
+            else lim_g += (1.0f - lim_g) * 0.0004f;
+            l[i] = fm_clampf(xl * lim_g, -1.0f, 1.0f);
+            r[i] = fm_clampf(xr * lim_g, -1.0f, 1.0f);
+        }
         if (fm_fabsf(dsum) > peak && eng == ENGINE_THUMP_DRUM) peak = fm_fabsf(dsum);
     }
     (void)sub_on;

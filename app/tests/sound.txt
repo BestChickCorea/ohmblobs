@@ -1,0 +1,73 @@
+# GLO: the settings, with Musician mode and the mix helper. SEL + GLO: your sounds: edit a Preset DNA, keep it
+# through a reboot, revert it. Erase everything brings every sound back as made.
+wait 900
+tap PLAY
+wait 2400
+tap GLO
+wait 100
+expect mode 9
+turn PRESET 3
+turn SELECT 1
+expect musician 1
+turn PRESET 1
+turn SELECT 1
+expect mixhelp 0
+turn SELECT 1
+expect mixhelp 1
+shot settings-glo.png
+tap GLO
+wait 100
+expect mode 1
+expect musician 1
+# your sounds: the pet's own Preset DNA first
+press SEL
+tap GLO
+release SEL
+wait 100
+expect mode 10
+expect snd_edited 0
+turn PRESET 2
+turn SELECT 3
+wait 100
+expect snd_edited >0
+key 0 down
+wait 300
+key 0 up
+wait 300
+shot sounds.png
+tap HOME
+wait 100
+expect mode 1
+reboot
+wait 1500
+press SEL
+tap GLO
+release SEL
+wait 100
+expect mode 10
+expect snd_edited >0
+# revert: EDIT alone does nothing; turn SELECT on REVERT, then EDIT
+turn PRESET 20
+tap EDIT
+expect snd_edited >0
+turn SELECT 1
+tap EDIT
+wait 100
+expect snd_edited 0
+# edit again, then Erase everything
+turn PRESET -20
+turn SELECT 1
+turn PRESET 2
+turn SELECT 5
+expect snd_edited >0
+tap GLO
+wait 100
+tap GLO
+wait 100
+turn PRESET 7
+turn SELECT 1
+tap EDIT
+wait 300
+expect mode 0
+expect snd_edited 0
+expect musician 0
