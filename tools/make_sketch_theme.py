@@ -68,7 +68,7 @@ def body_frames():
         d.line([(ox + 30, 101), (ox + 74, 101)], fill=(90, 90, 90, 255), width=2)
         b = int(round(cy - 56))                               # the face rides the breathing
         dots(d, ox, [("pivot", 52, 101), ("eyes", 36, 16 + b), ("eyes", 68, 16 + b), ("mouth", 52, 46 + b),
-                     ("head", 52, 8 + b), ("chin", 52, 60 + b), ("hand", 8, 64), ("back", 52, 50)])
+                     ("head", 52, 4 + b), ("chin", 52, 60 + b), ("hand", 8, 64), ("back", 52, 50)])
     im.save(OUT / f"body@{frames}.png")
 
 

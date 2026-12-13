@@ -7,7 +7,7 @@
   "pupil": "the eye's centre plus where it looks (up to 5 px each way)",
   "mouth": "the middle of the top lip (58 px above the foot)",
   "chin": "the middle under the bottom lip",
-  "head": "the top of the head, middle (108 px above the foot)",
+  "head": "the top of the head, middle, where a hat's brim sits (92 px above the foot)",
   "hand_l": "its left hand (52 px left, 40 px above the foot); hand_r is the same image mirrored",
   "back": "the middle of its back (60 px above the foot): drawn behind the body",
   "floor_l": "the room's left corner prop slot (8,128), bottom-left on the horizon",

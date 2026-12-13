@@ -350,7 +350,7 @@ def report(ps, total):
 
 
 # where the placeholder pet's face and props sit, from the foot (pet_draw.h critter()): the dots a body template starts with
-BODY_DOTS = [("eyes", -16, -88), ("eyes", 16, -88), ("mouth", 0, -56), ("head", 0, -108), ("chin", 0, -44),
+BODY_DOTS = [("eyes", -16, -88), ("eyes", 16, -88), ("mouth", 0, -56), ("head", 0, -92), ("chin", 0, -44),
              ("hand", -52, -40), ("back", 0, -60)]
 
 

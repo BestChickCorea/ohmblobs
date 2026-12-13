@@ -16,6 +16,13 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-12
+
+- Hats and hair sit on top of the head in the Sketchbook drawing (the Velvet Crooner's quiff, the fedora): they
+  were drawn 16 px low there and covered its eyes. A body drawing's yellow head dot now means the top of the head,
+  where a brim sits, for drawn props and placeholder props alike (templates: 92 px above the foot).
+- Fog outdoors drifts in soft dotted wisps near the ground, not lines across the whole sky.
+
 ## [0.10.0] - 2026-12-12
 
 - Erase everything: the last line of the settings (SEL + SAVE). Turn SELECT to arm it, then EDIT within 5 s: the

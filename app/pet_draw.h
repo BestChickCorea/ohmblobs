@@ -408,7 +408,7 @@ static void critter(const critter_t *c)
     uint32_t art_body, bf = ui.anim / 8u;
     int art_props = 0;
     /* where the face and the props go: the placeholder's places, or the body drawing's marker dots */
-    int32_t ecx = cx, hx = cx, hy = c->fy - (int32_t)(108.0f * c->sy), chx = cx, chy = my + mh + 2;
+    int32_t ecx = cx, hx = cx, hy = top, chx = cx, chy = my + mh + 2;   /* hy: the top of the head, where a hat sits */
     int32_t hdx = cx - (int32_t)(52.0f * c->sx), hdy = c->fy - (int32_t)(40.0f * c->sy);
     int32_t bx = cx, by = c->fy - (int32_t)(60.0f * c->sy), mx = cx;
     if (c->egg) {
@@ -440,7 +440,7 @@ static void critter(const critter_t *c)
         }
         if (art_point(art_body, bf, ART_P_MOUTH, cx, c->fy, q8x, q8y, 0, &mx, &my)) chy = my + mh + 2;
         if (art_point(art_body, bf, ART_P_HEAD, cx, c->fy, q8x, q8y, 0, &hx, &hy))
-            top = hy + (int32_t)(16.0f * c->sy);                    /* (the placeholder props sit from the body's top) */
+            top = hy;                                               /* (the placeholder props sit on the head's top) */
         art_point(art_body, bf, ART_P_CHIN, cx, c->fy, q8x, q8y, 0, &chx, &chy);
         art_point(art_body, bf, ART_P_HAND, cx, c->fy, q8x, q8y, 0, &hdx, &hdy);
         art_point(art_body, bf, ART_P_BACK, cx, c->fy, q8x, q8y, 0, &bx, &by);
@@ -816,11 +816,17 @@ static void weather_draw(void)            /* outside, by KNOB 3: fog, rain or sn
     int32_t x, y, w, h, i;
     if (!pet.weather || ui.ev == EVT_RAIN) return;
     view_rect(&x, &y, &w, &h);
-    if (pet.weather == 1u) {                                        /* fog: soft bands drifting */
-        for (i = 0; i < 5; i++) {
-            int32_t yy = y + h / 3 + i * (h / 8) + (int32_t)(3.0f * fm_sinf((float)(ui.anim + (uint32_t)i * 40u) * 0.02f));
-            span(x, x + w, yy, mix(C_FOG, C_CREAM, 80));
-            span(x, x + w, yy + 1, C_FOG);
+    if (pet.weather == 1u) {                                        /* fog: soft wisps drifting low (dotted, not lines) */
+        int32_t n = w > 100 ? 6 : 3;
+        for (i = 0; i < n; i++) {
+            int32_t len = (w > 100 ? 50 : 22) + (int32_t)(hash((uint32_t)i * 7u) % 30u), r;
+            int32_t wx = x + (int32_t)((hash((uint32_t)i * 13u) + ui.anim / 3u) % (uint32_t)(w + len)) - len / 2;
+            int32_t wy = y + h - (w > 100 ? 14 : 10) - (int32_t)(hash((uint32_t)i * 29u) % (uint32_t)(h / 3));
+            for (r = 0; r < 3; r++) {                               /* three rows, thinner at the ends, every other dot */
+                int32_t inset = r == 1 ? 0 : len / 5, xx;
+                for (xx = wx + inset + (r & 1); xx < wx + len - inset; xx += 2)
+                    if (xx > x && xx < x + w) box(xx, wy + r, 1, 1, r == 1 ? C_CREAM : C_FOG);
+            }
         }
     } else if (pet.weather == 2u) {                                 /* rain */
         for (i = 0; i < (w > 100 ? 30 : 10); i++)
