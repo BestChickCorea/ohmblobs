@@ -43,6 +43,63 @@ details { margin: 10px 0; } summary { cursor: pointer; color: var(--accent); }
 .note { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
 footer { margin-top: 40px; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 12px; }
 </style>
+<!-- ohm.css -->
+<style>
+/* Ohmblobs' look, the same on every page (the emulator, the guide, the Theme Studio, the installer, the backup page,
+   the site's front page): misty lilac by day, twilight by night, with a neon teal and a berry pink, round and soft.
+   Put after each page's own style (tools/brand_style.py): it sets the colours under every name the pages use
+   (theirs and fm1-base's), so their layouts stay theirs. The FM-1 drawn in the emulator keeps its own colours. */
+:root, :root:not([data-theme="dark"]) {
+  --ohm-page: #f4f0fb; --ohm-card: #fffdff; --ohm-ink: #2a2145; --ohm-dim: #6c6488; --ohm-line: #e0d8f0;
+  --ohm-accent: #7a4fd6; --ohm-accent-ink: #5b37b0; --ohm-on-accent: #ffffff; --ohm-teal: #12998b; --ohm-berry: #d0417e;
+  --ohm-code: #ebe5f7; --ohm-bad: #c2185b; --ohm-focus: #12998b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ohm-page: #161228; --ohm-card: #201a38; --ohm-ink: #f1ecff; --ohm-dim: #aaa1c8; --ohm-line: #352c57;
+    --ohm-accent: #b79bff; --ohm-accent-ink: #cdb8ff; --ohm-on-accent: #1a1233; --ohm-teal: #4fe3cf; --ohm-berry: #ff86b6;
+    --ohm-code: #2a2348; --ohm-bad: #ff7fa8; --ohm-focus: #4fe3cf;
+  }
+}
+:root[data-theme="dark"] {
+  --ohm-page: #161228; --ohm-card: #201a38; --ohm-ink: #f1ecff; --ohm-dim: #aaa1c8; --ohm-line: #352c57;
+  --ohm-accent: #b79bff; --ohm-accent-ink: #cdb8ff; --ohm-on-accent: #1a1233; --ohm-teal: #4fe3cf; --ohm-berry: #ff86b6;
+  --ohm-code: #2a2348; --ohm-bad: #ff7fa8; --ohm-focus: #4fe3cf;
+}
+/* every page's own names, pointed at these (this page's, Subtract 101's, fm1-base's installer and backup pages) */
+:root, :root:not([data-theme="light"]), :root[data-theme="dark"], :root:not([data-theme="dark"]) {
+  --page: var(--ohm-page); --bg: var(--ohm-page); --ground: var(--ohm-page);
+  --ink: var(--ohm-ink); --fg: var(--ohm-ink);
+  --dim: var(--ohm-dim); --muted: var(--ohm-dim);
+  --line: var(--ohm-line); --rule: var(--ohm-line);
+  --accent: var(--ohm-accent); --accent-ink: var(--ohm-accent-ink); --on-accent: var(--ohm-on-accent);
+  --card: var(--ohm-card); --code: var(--ohm-code); --teal: var(--ohm-teal);
+  --bad: var(--ohm-bad); --focus: var(--ohm-focus); --ok: var(--ohm-teal);
+}
+html, body { background-color: var(--ohm-page); color: var(--ohm-ink); }
+body {
+  background-image:
+    radial-gradient(38rem 22rem at 105% -6%, color-mix(in srgb, var(--ohm-teal) 14%, transparent), transparent 70%),
+    radial-gradient(34rem 20rem at -8% 0%, color-mix(in srgb, var(--ohm-berry) 12%, transparent), transparent 70%),
+    radial-gradient(40rem 26rem at 50% 115%, color-mix(in srgb, var(--ohm-accent) 10%, transparent), transparent 70%);
+  background-attachment: fixed;
+}
+h1, h2, h3 { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Quicksand", system-ui, sans-serif; letter-spacing: -.01em; }
+h1::before {                              /* a little blob */
+  content: ""; display: inline-block; width: .78em; height: .66em; margin-right: .32em; vertical-align: -.02em;
+  border-radius: 52% 48% 46% 54% / 58% 56% 44% 42%;
+  background: radial-gradient(circle at 34% 34%, #ffffffb0 0 13%, transparent 15%),
+              radial-gradient(circle at 64% 40%, #ffffffb0 0 9%, transparent 11%),
+              linear-gradient(140deg, var(--ohm-accent), var(--ohm-berry) 55%, var(--ohm-teal));
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ohm-ink) 25%, transparent);
+}
+a { color: var(--ohm-accent-ink); }
+a:hover { color: var(--ohm-berry); }
+button:not(.btn):not(.off):not(.key):not(.knob) { border-radius: 999px; }   /* (not the FM-1's own, drawn in the emulator) */
+:focus-visible { outline-color: var(--ohm-focus); }
+code, kbd { background: var(--ohm-code); }
+[hidden] { display: none !important; }   /* (a page's own display rules never show what it hid) */
+</style>
 </head>
 <body>
 <main>
@@ -87,7 +144,7 @@ footer { margin-top: 40px; color: var(--dim); font-size: 13px; border-top: 1px s
   <p>The FM-1 keeps one theme of your own, up to 64 KB, beside the built-in ones. Sending a new one replaces it; a power cut while sending leaves the old one in place. Flat colour packs small; noise and dithering take the most room. Each drawing can use up to 255 colours (more are reduced here). Grey parts of the body and the egg take on each pet's fur colour.</p>
 </details>
 
-<footer>Ohmblobs 0.11.1 · the packer is tools/theme_pack.py's, in JavaScript (web/theme_pack.js) · sending uses fm1-base's companion services (MPL-2.0).</footer>
+<footer>Ohmblobs 0.12.0 · the packer is tools/theme_pack.py's, in JavaScript (web/theme_pack.js) · sending uses fm1-base's companion services (MPL-2.0).</footer>
 </main>
 <script>
 // SPDX-License-Identifier: MPL-2.0
