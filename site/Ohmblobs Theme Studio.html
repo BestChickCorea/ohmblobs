@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ohmblobs Theme Studio</title>
+<!-- The Theme Studio: your drawings (PNGs) into a theme, sent to the FM-1 over USB. Source: web/theme_studio.html;
+     tools/make_studio.py puts the packer (web/theme_pack.js), the catalog (themes/catalog.json) and fm1-base's
+     companion client inside. -->
+<style>
+:root { --page: #f6f4f0; --ink: #1d2126; --dim: #5b626a; --line: #dcd7cf; --accent: #b4561a; --card: #fffdf9; --code: #ece8e1; --ok: #2f7d4a; --bad: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { --page: #121417; --ink: #e8eaed; --dim: #a0a8b2; --line: #2c3036; --accent: #f0a050; --card: #191c20; --code: #22262b; --ok: #6fcf8f; --bad: #ff8a80; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 24px max(4vw, 16px) 60px; }
+h1 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 4px; }
+.lede { color: var(--dim); margin: 0 0 18px; max-width: 70ch; }
+h2 { font-size: 20px; margin: 30px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+p, li { max-width: 72ch; }
+a { color: var(--accent); }
+.step { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--card); text-align: center; font-weight: 700; margin-right: 8px; font-size: 15px; line-height: 26px; }
+#drop { border: 2px dashed var(--line); border-radius: 12px; padding: 26px; text-align: center; background: var(--card); cursor: pointer; }
+#drop.over { border-color: var(--accent); }
+#drop strong { display: block; font-size: 18px; }
+#drop span { color: var(--dim); font-size: 14px; }
+.row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+label.field { display: flex; flex-direction: column; font-size: 13px; color: var(--dim); gap: 4px; }
+input[type=text], select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--card); cursor: pointer; }
+button.quiet { background: transparent; color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; }
+th, td { text-align: left; vertical-align: middle; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { font-weight: 650; color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+td canvas { image-rendering: pixelated; background: repeating-conic-gradient(#0001 0 25%, transparent 0 50%) 0 0 / 12px 12px; border-radius: 4px; }
+.ok { color: var(--ok); } .bad { color: var(--bad); }
+code { font: 13px ui-monospace, "SF Mono", monospace; background: var(--code); border-radius: 4px; padding: 1px 5px; }
+.meter { height: 10px; background: var(--code); border-radius: 6px; overflow: hidden; width: 260px; }
+.meter i { display: block; height: 100%; background: var(--accent); }
+#status { min-height: 1.6em; font-weight: 600; }
+progress { width: 260px; }
+details { margin: 10px 0; } summary { cursor: pointer; color: var(--accent); }
+.note { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
+footer { margin-top: 40px; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Ohmblobs Theme Studio</h1>
+<p class="lede">Turn your drawings into a theme and send it to your FM-1. It shows up straight away: hold SEL and turn SELECT to switch between it and the built-in looks. Nothing here leaves your computer except what goes to your FM-1.</p>
+
+<h2><span class="step">1</span>Your drawings</h2>
+<p>Name each PNG after the part it draws (<code>body.png</code>, <code>eye.png</code>, <code>mouth@4.png</code> for four frames side by side). The templates, the marker dots and every name are in the <a href="https://github.com/BestChickCorea/ohmblobs/tree/main/themes">theme kit</a> and its guide. Parts you leave out are drawn as the built-in placeholders.</p>
+<div id="drop" tabindex="0" role="button" aria-label="Choose your PNG files">
+  <strong>Drop your PNGs here</strong>
+  <span>or click to choose them (a theme.json beside them is read too)</span>
+</div>
+<input type="file" id="pick" accept=".png,.json,image/png,application/json" multiple hidden>
+<div class="row">
+  <label class="field">Theme name <input type="text" id="name" maxlength="19" value="MY THEME"></label>
+  <label class="field">Drawn at <select id="scale"><option value="1">screen size (1x)</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option></select></label>
+  <button type="button" class="quiet" id="clear">Start over</button>
+</div>
+<table id="list" hidden>
+  <thead><tr><th>Drawing</th><th>Part</th><th>Size</th><th>Frames</th><th>Marker dots</th><th>Checked</th></tr></thead>
+  <tbody></tbody>
+</table>
+<div class="row" id="sizeRow" hidden>
+  <div class="meter"><i id="meterBar"></i></div><span id="meterText"></span>
+</div>
+
+<h2><span class="step">2</span>Send it to your FM-1</h2>
+<p>Plug in the FM-1 with Ohmblobs on it and use Chrome or Edge (they let a page talk to MIDI gear; the browser asks first). Stop any game on it first.</p>
+<div class="row">
+  <button type="button" id="send" disabled>Send to my FM-1</button>
+  <button type="button" class="quiet" id="remove">Remove my theme from the FM-1</button>
+  <progress id="bar" max="100" value="0" hidden></progress>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+
+<h2><span class="step">3</span>Or keep the file</h2>
+<p>Save it as <code>mytheme.thm</code>: open it in the Ohmblobs Emulator (its <b>Load theme</b> button) to try it there, or send it later with <code>python3 base/tools/fm1_companion.py put mytheme.thm</code>.</p>
+<div class="row"><button type="button" class="quiet" id="save" disabled>Download mytheme.thm</button></div>
+
+<details>
+  <summary>How it fits on the FM-1</summary>
+  <p>The FM-1 keeps one theme of your own, up to 64 KB, beside the built-in ones. Sending a new one replaces it; a power cut while sending leaves the old one in place. Flat colour packs small; noise and dithering take the most room. Each drawing can use up to 255 colours (more are reduced here). Grey parts of the body and the egg take on each pet's fur colour.</p>
+</details>
+
+<footer>Ohmblobs 0.11.0 · the packer is tools/theme_pack.py's, in JavaScript (web/theme_pack.js) · sending uses fm1-base's companion services (MPL-2.0).</footer>
+</main>
+<script>
+// SPDX-License-Identifier: MPL-2.0
+// Theme packs in the browser: tools/theme_pack.py's packer, line for line, so a folder of PNGs becomes the same
+// .thm file the FM-1 reads (app/pet_art.h). The Theme Studio page uses it; tests/web/theme_pack_test.mjs checks it
+// gives the Python's bytes for the Sketchbook pack.
+//   ThemePack.catalog(catalogJson)                       -> {id: entry}
+//   ThemePack.sprite(img, entry, frames, opts)           img {width, height, data: RGBA}; opts {pivot, scale, resize}
+//   ThemePack.blob([{name, sprites}])                    -> Uint8Array (the region's or a .thm file's bytes)
+//   ThemePack.parseName("body@3.png")                    -> {id: "body", frames: 3} or null
+// A sprite's problems are thrown as Error with a message for people.
+(function (root) {
+  "use strict";
+  const MARKERS = [["pivot", [255, 0, 255]], ["eyes", [0, 255, 255]], ["mouth", [0, 255, 0]], ["head", [255, 255, 0]],
+    ["chin", [0, 0, 255]], ["hand", [255, 128, 0]], ["back", [128, 0, 255]]];
+  const NOPT = -32768;
+
+  function pyRound(x) {                   // Python's round(): halves to even
+    const f = Math.floor(x), d = x - f;
+    if (d < 0.5) return f;
+    if (d > 0.5) return f + 1;
+    return f % 2 === 0 ? f : f + 1;
+  }
+  function fnv1a(s) {
+    let h = 0x811c9dc5;
+    for (const b of new TextEncoder().encode(s)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    return h >>> 0;
+  }
+  function expand(p) {
+    const m = /\{(\d+)-(\d+)\}/.exec(p);
+    if (!m) return [p];
+    let out = [];
+    for (let i = +m[1]; i <= +m[2]; i++) out = out.concat(expand(p.slice(0, m.index) + i + p.slice(m.index + m[0].length)));
+    return out;
+  }
+  function catalog(cat) {
+    const out = {};
+    for (const e of cat.sprites) {
+      const ids = expand(e.id);
+      let fbs = "fallback" in e ? expand(e.fallback) : ids.map(() => null);
+      if (fbs.length === 1 && ids.length > 1) fbs = ids.map(() => fbs[0]);
+      ids.forEach((id, i) => { out[id] = Object.assign({}, e, { id, fallback: fbs[i] }); });
+    }
+    return out;
+  }
+  function framesRange(e) {
+    const s = String(e.frames == null ? "1" : e.frames), k = s.indexOf("-");
+    return k < 0 ? [+s, +s] : [+s.slice(0, k), +(s.slice(k + 1) || s.slice(0, k))];
+  }
+  function pivotOf(spec, w, h) {
+    if (Array.isArray(spec)) return [spec[0], spec[1]];
+    return { "bottom-centre": [w >> 1, h - 1], "centre": [w >> 1, h >> 1], "top-centre": [w >> 1, 0],
+      "bottom-left": [0, h - 1], "top-left": [0, 0] }[spec];
+  }
+  function parseName(file) {
+    const m = /^(.+?)(?:@(\d+))?\.png$/i.exec(file);
+    return m ? { id: m[1], frames: +(m[2] || 1) } : null;
+  }
+  function markerOf(r, g, b) {
+    for (const [name, [mr, mg, mb]] of MARKERS)
+      if (Math.abs(r - mr) <= 6 && Math.abs(g - mg) <= 6 && Math.abs(b - mb) <= 6) return name;
+    return null;
+  }
+
+  // the marker dots in each frame, then the dots painted over with the colours around them (in place)
+  function findMarkers(img, frames, label) {
+    const W = img.width, h = img.height, w = Math.floor(W / frames), px = img.data;
+    const at = new Map(), keyOf = (x, y) => y * W + x;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < W; x++) {
+        const o = (y * W + x) * 4;
+        if (px[o + 3] >= 128) { const m = markerOf(px[o], px[o + 1], px[o + 2]); if (m) at.set(keyOf(x, y), m); }
+      }
+    const out = Array.from({ length: frames }, () => ({}));
+    const seen = new Set();
+    for (const [k0, m] of at) {           // (scan order: y, then x: as the Python's sorted keys)
+      if (seen.has(k0)) continue;
+      const blob = [], todo = [k0];
+      seen.add(k0);
+      while (todo.length) {
+        const q = todo.pop(), qx = q % W, qy = Math.floor(q / W);
+        blob.push([qx, qy]);
+        for (let dx = -1; dx <= 1; dx++)
+          for (let dy = -1; dy <= 1; dy++) {
+            const nx = qx + dx, ny = qy + dy;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= h) continue;
+            const n = keyOf(nx, ny);
+            if (!seen.has(n) && at.get(n) === m) { seen.add(n); todo.push(n); }
+          }
+      }
+      let sx = 0, sy = 0;
+      for (const [x, y] of blob) { sx += x; sy += y; }
+      const cx = sx / blob.length, cy = sy / blob.length, f = Math.min(Math.floor(cx / w), frames - 1);
+      (out[f][m] = out[f][m] || []).push([cx - f * w, cy]);
+    }
+    out.forEach((d, f) => {
+      for (const m in d) {
+        const most = m === "eyes" ? 2 : 1;
+        if (d[m].length > most) throw new Error(`${label}: frame ${f + 1} has ${d[m].length} ${m} dots, at most ${most}`);
+      }
+    });
+    let left = new Map(at);               // paint the dots over: the commonest colour around each pixel
+    while (left.size) {
+      const done = new Map();
+      for (const k of left.keys()) {
+        const x = k % W, y = Math.floor(k / W), votes = new Map();
+        for (let dx = -1; dx <= 1; dx++)
+          for (let dy = -1; dy <= 1; dy++) {
+            const nx = x + dx, ny = y + dy;
+            if (left.has(keyOf(nx, ny)) || nx < 0 || ny < 0 || nx >= W || ny >= h) continue;
+            const o = (ny * W + nx) * 4;
+            const c = px[o + 3] >= 128 ? [px[o], px[o + 1], px[o + 2], px[o + 3]] : [0, 0, 0, 0], ck = c.join(",");
+            const v = votes.get(ck);
+            if (v) v.n++; else votes.set(ck, { c, n: 1 });
+          }
+        let best = null;                   // max by (count, alpha): the first of equals
+        for (const v of votes.values())
+          if (!best || v.n > best.n || (v.n === best.n && v.c[3] > best.c[3])) best = v;
+        if (best) done.set(k, best.c);
+      }
+      if (!done.size) for (const k of left.keys()) done.set(k, [0, 0, 0, 0]);
+      for (const [k, c] of done) { const o = k * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = c[3]; left.delete(k); }
+    }
+    return out;
+  }
+
+  function pointsOf(marks, frames, scale) {
+    let pivot = null, any = false;
+    const rows = [];
+    const sc = (p) => [pyRound(p[0] / scale), pyRound(p[1] / scale)];
+    for (let f = 0; f < frames; f++) {
+      const d = marks[f];
+      if (d.pivot && pivot === null) pivot = sc(d.pivot[0]);
+      const pts = Array.from({ length: 8 }, () => [NOPT, NOPT]);
+      const eyes = (d.eyes || []).slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      if (eyes.length === 2) { pts[0] = eyes[0]; pts[1] = eyes[1]; }
+      else if (eyes.length === 1) { pts[0] = eyes[0]; pts[1] = eyes[0]; }
+      [[2, "mouth"], [3, "head"], [4, "chin"], [5, "hand"], [6, "back"]].forEach(([i, m]) => { if (d[m]) pts[i] = d[m][0]; });
+      const r = pts.map((p) => (p[0] === NOPT ? [NOPT, NOPT] : sc(p)));
+      if (r.some((p) => p[0] !== NOPT)) any = true;
+      rows.push(r);
+    }
+    if (!any) return [pivot, null];
+    for (let f = 1; f < frames; f++) rows[f] = rows[f].map((p, i) => (p[0] === NOPT ? rows[0][i] : p));
+    return [pivot, rows];
+  }
+
+  function rleRow(px) {
+    const out = [];
+    let i = 0;
+    const n = px.length;
+    while (i < n) {
+      let j = i;
+      while (j < n && j - i < 128 && px[j] === px[i]) j++;
+      if (j - i >= 3) { out.push(0x80 | (j - i - 1), px[i]); i = j; continue; }
+      j = i;
+      while (j < n && j - i < 128 && !(j + 2 < n && px[j] === px[j + 1] && px[j + 1] === px[j + 2])) j++;
+      j = Math.max(j, i + 1);
+      out.push(j - i - 1);
+      for (let k = i; k < j; k++) out.push(px[k]);
+      i = j;
+    }
+    return out;
+  }
+
+  function cmpRGB(a, b) { return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; }
+
+  function medianCut(colours, n) {         // more than a palette's worth: n boxes, each its mean
+    let boxes = [colours.slice()];
+    while (boxes.length < n) {
+      let bi = -1, bc = 0, br = -1;
+      boxes.forEach((b, i) => {
+        if (b.length < 2) return;
+        for (let c = 0; c < 3; c++) {
+          let lo = 255, hi = 0;
+          for (const p of b) { lo = Math.min(lo, p[c]); hi = Math.max(hi, p[c]); }
+          if (hi - lo > br) { br = hi - lo; bi = i; bc = c; }
+        }
+      });
+      if (bi < 0) break;
+      const b = boxes[bi].sort((x, y) => x[bc] - y[bc]), mid = b.length >> 1;
+      boxes.splice(bi, 1, b.slice(0, mid), b.slice(mid));
+    }
+    const map = new Map();
+    for (const b of boxes) {
+      const m = [0, 1, 2].map((c) => Math.round(b.reduce((s, p) => s + p[c], 0) / b.length));
+      for (const p of b) map.set(p.join(","), m);
+    }
+    return map;
+  }
+
+  // one PNG -> a sprite. opts: pivot (theme.json's override), scale (draw_scale), resize(img, w, h) -> img
+  function sprite(img0, e, frames, opts = {}) {
+    const label = `${e.id}${frames > 1 ? "@" + frames : ""}.png`, scale = opts.scale || 1;
+    const img = { width: img0.width, height: img0.height, data: new Uint8ClampedArray(img0.data) };
+    if (img.width % frames) throw new Error(`${label}: ${img.width} px wide is not ${frames} frames of the same width`);
+    const marks = findMarkers(img, frames, label);
+    const [dotPivot, points] = pointsOf(marks, frames, scale);
+    let im = img;
+    if (scale > 1) {
+      if (img.width % (scale * frames) || img.height % scale)
+        throw new Error(`${label}: ${img.width} x ${img.height} does not divide by draw scale ${scale} (each frame)`);
+      if (!opts.resize) throw new Error(`${label}: drawn at ${scale}x, and nothing here can shrink it`);
+      im = opts.resize(img, img.width / scale, img.height / scale);
+    }
+    const W = im.width, h = im.height, w = W / frames;
+    const [mw, mh] = e.max;
+    if (w > mw || h > mh) throw new Error(`${label}: ${w} x ${h}, the most for ${e.id} is ${mw} x ${mh} (${e.about})`);
+    const [lo, hi] = framesRange(e);
+    if (frames < lo || frames > hi) throw new Error(`${label}: ${frames} frames; ${e.id} takes ${lo === hi ? lo : lo + " to " + hi}`);
+    const d = im.data, npx = W * h;
+    const seen = new Map();
+    for (let i = 0; i < npx; i++) if (d[i * 4 + 3] >= 128) { const k = d[i * 4] + "," + d[i * 4 + 1] + "," + d[i * 4 + 2]; if (!seen.has(k)) seen.set(k, [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]); }
+    let colours = [...seen.values()].sort(cmpRGB);
+    let remap = null;
+    if (colours.length > 255) {
+      remap = medianCut(colours, 255);
+      const s2 = new Map();
+      for (const c of remap.values()) s2.set(c.join(","), c);
+      colours = [...s2.values()].sort(cmpRGB);
+    }
+    const index = new Map(colours.map((c, i) => [c.join(","), i + 1]));
+    const pal = [0].concat(colours.map(([r, g, b]) => ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)));
+    const tint = !!e.tint, mask = new Uint8Array((pal.length + 7) >> 3);
+    if (tint) colours.forEach(([r, g, b], i) => { if (Math.max(r, g, b) - Math.min(r, g, b) <= 12) mask[(i + 1) >> 3] |= 1 << ((i + 1) & 7); });
+    const idx = new Uint8Array(npx);
+    for (let i = 0; i < npx; i++) {
+      if (d[i * 4 + 3] < 128) continue;
+      let k = d[i * 4] + "," + d[i * 4 + 1] + "," + d[i * 4 + 2];
+      if (remap) k = remap.get(k).join(",");
+      idx[i] = index.get(k);
+    }
+    const rows = [];
+    for (let f = 0; f < frames; f++)
+      for (let y = 0; y < h; y++) rows.push(rleRow(Array.from(idx.subarray(y * W + f * w, y * W + f * w + w))));
+    const pivot = opts.pivot || dotPivot || pivotOf(e.pivot, w, h);
+    return { id: e.id, w, h, frames, tint, pal, mask, rows, pivot, points,
+      colours: colours.length, reduced: !!remap, dots: points ? ["eye_l", "eye_r", "mouth", "head", "chin", "hand", "back"].filter((_, i) => points[0][i][0] !== NOPT) : [] };
+  }
+
+  function blob(packs) {                  // tools/theme_pack.py blob(): header, packs, sprites (by id), data
+    const nsp = packs.reduce((s, p) => s + p.sprites.length, 0);
+    const tableAt = 12, spritesAt = tableAt + 32 * packs.length, dataAt = spritesAt + 32 * nsp;
+    const data = [], table = [], entries = [];
+    const u16 = (a, v) => a.push(v & 255, v >> 8 & 255), i16 = (a, v) => u16(a, v & 0xffff);
+    const u32 = (a, v) => a.push(v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255);
+    const pad4 = () => { while (data.length % 4) data.push(0); };
+    for (const p of packs) {
+      const name = new TextEncoder().encode(p.name.toUpperCase()).slice(0, 19);
+      for (let i = 0; i < 20; i++) table.push(i < name.length ? name[i] : 0);
+      u16(table, p.sprites.length); u16(table, 0); u32(table, spritesAt + entries.length); u32(table, 0);
+      for (const s of p.sprites.slice().sort((a, b) => fnv1a(a.id) - fnv1a(b.id))) {
+        pad4();
+        const palOff = dataAt + data.length;
+        s.pal.forEach((c) => u16(data, c));
+        const maskOff = dataAt + data.length;
+        s.mask.forEach((b) => data.push(b));
+        pad4();
+        const rowsOff = dataAt + data.length;
+        let at = rowsOff + 4 * s.rows.length;
+        for (const r of s.rows) { u32(data, at); at += r.length; }
+        for (const r of s.rows) for (const b of r) data.push(b);
+        let ptsOff = 0;
+        if (s.points) {
+          pad4();
+          ptsOff = dataAt + data.length;
+          for (const fr of s.points) for (const [x, y] of fr) { i16(data, x); i16(data, y); }
+        }
+        u32(entries, fnv1a(s.id)); u16(entries, s.w); u16(entries, s.h); entries.push(s.frames, s.tint ? 1 : 0);
+        u16(entries, s.pal.length); i16(entries, s.pivot[0]); i16(entries, s.pivot[1]);
+        u32(entries, palOff); u32(entries, rowsOff); u32(entries, maskOff); u32(entries, ptsOff);
+      }
+    }
+    const head = [0x54, 0x48, 0x4d, 0x31];   // "THM1", version 2, packs, 0
+    u16(head, 2); u16(head, packs.length); u32(head, 0);
+    const out = head.concat(table, entries, data);
+    while (out.length % 4) out.push(0);
+    return Uint8Array.from(out);
+  }
+
+  // a .thm read back: its packs and sprites (the page's preview draws from this, as the FM-1 does)
+  function read(b) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    if (b.length < 12 || v.getUint32(0, true) !== 0x314d4854 || v.getUint16(4, true) !== 2) return null;
+    const packs = [];
+    for (let i = 0; i < v.getUint16(6, true); i++) {
+      const t = 12 + 32 * i, name = new TextDecoder().decode(b.subarray(t, t + 20)).replace(/\0.*$/, "");
+      const n = v.getUint16(t + 20, true), off = v.getUint32(t + 24, true), sprites = [];
+      for (let j = 0; j < n; j++) {
+        const o = off + 32 * j;
+        sprites.push({ id: v.getUint32(o, true), w: v.getUint16(o + 4, true), h: v.getUint16(o + 6, true), frames: b[o + 8],
+          tint: b[o + 9] & 1, npal: v.getUint16(o + 10, true), px: v.getInt16(o + 12, true), py: v.getInt16(o + 14, true),
+          pal: v.getUint32(o + 16, true), rows: v.getUint32(o + 20, true), mask: v.getUint32(o + 24, true), pts: v.getUint32(o + 28, true) });
+      }
+      packs.push({ name, sprites });
+    }
+    return packs;
+  }
+  // one frame of a sprite read back, as RGBA (tint: an RGB565 fur colour for the grey pixels, as art_tint)
+  function decode(b, s, frame = 0, tint = null) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out = new Uint8ClampedArray(s.w * s.h * 4);
+    const pal = [];
+    for (let i = 0; i < s.npal; i++) {
+      let c = v.getUint16(s.pal + 2 * i, true);
+      if (tint != null && s.tint && (b[s.mask + (i >> 3)] >> (i & 7) & 1)) {
+        const k = ((c >> 5) & 63) * 4;
+        const r = Math.min(31, Math.floor((tint >> 11) * k / 196)), g = Math.min(63, Math.floor(((tint >> 5) & 63) * k / 196)), bb = Math.min(31, Math.floor((tint & 31) * k / 196));
+        c = r << 11 | g << 5 | bb;
+      }
+      pal.push([(c >> 11) << 3, ((c >> 5) & 63) << 2, (c & 31) << 3]);
+    }
+    for (let y = 0; y < s.h; y++) {
+      let r = v.getUint32(s.rows + 4 * ((frame % s.frames) * s.h + y), true), n = 0;
+      while (n < s.w && r < b.length) {
+        const c = b[r++];
+        if (c & 0x80) { const val = b[r++]; for (let k = 0; k <= (c & 0x7f) && n < s.w; k++, n++) put(n, y, val); }
+        else for (let k = 0; k <= c && n < s.w; k++, n++) put(n, y, b[r++]);
+      }
+    }
+    function put(x, y, val) {
+      if (!val || val >= pal.length) return;
+      const o = (y * s.w + x) * 4;
+      out[o] = pal[val][0]; out[o + 1] = pal[val][1]; out[o + 2] = pal[val][2]; out[o + 3] = 255;
+    }
+    return out;
+  }
+
+  const ThemePack = { catalog, sprite, blob, read, decode, parseName, fnv1a, framesRange, MARKERS };
+  if (typeof module !== "undefined" && module.exports) module.exports = ThemePack;
+  else root.ThemePack = ThemePack;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+(function () {
+"use strict";
+// ---- base/web/fm1ports.js (MPL-2.0; see its header)
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 Charles Vestal
+// Copyright (C) 2026 Chris Farrell (the FM-1's usual port names, and other ports asked only once allowed: from
+//   fm-static, github.com/seajaysec/fm-static, by his permission under MPL-2.0: seajaysec/fm-static#1)
+//
+// Finding FM-1s on Web MIDI, one copy for every page: fm1-base's installer (through fm1ota.js) and backup page, and
+// the FM-1 Screen Reader's page (fm1-reader web/reader.js). fm1-reader keeps a copy of this file, made and checked by
+// its tools/sync_announce.sh: change it here.
+//
+// A port is asked who it is in one of two ways:
+//  - The screen reader's HELLO (fm1-reader PROTOCOL.md): F0 7D 53 52 01 01 F7. 7D is the ID for non-commercial use,
+//    which other gear ignores, so a HELLO goes to every port, ASK_TRIES times while the port stays plugged in. Every
+//    firmware on fm1-base answers it (device/announce.c) with its name and the link to its words file, whatever its
+//    port is called. M-VAVE's firmware and the update loader don't.
+//  - The update protocol's identity query (fm1ota.js handshake): M-VAVE's own SysEx, which the stock firmware and the
+//    loader answer too. It goes only to an askable port: one with a usual name (PORT_NAMES), one the user picked, or
+//    one that answered a HELLO.
+// A HELLO answer is told from the HELLO itself by the name in it: a loopback (macOS's IAC bus, a DAW's MIDI through)
+// sends the HELLO back as it went out, with no name.
+
+// port names asked without being picked (any case, part of the name). "FM1": the Open firmware's "FM1 Community"
+// The FM-1 firmwares of the family name their own port after themselves (an FM-1 running one shows as that name alone):
+// "optimist", "sloop", "melodee", "loom-8" / "loom8", as tools/fm1ports.py asks them too.
+const PORT_NAMES = ["fm-1", "fm1", "felucca", "ota", "composite", "sinco", "usb-midi", "optimist", "sloop", "melodee", "loom-8", "loom8"];
+function usualName(name, names = PORT_NAMES) {
+  const n = (name || "").toLowerCase();
+  return names.some((p) => n.includes(p));
+}
+
+// never a Bluetooth MIDI port: an FM-1 paired over Bluetooth shows one beside its USB port, an install or a backup over
+// it is not offered, and it answers nothing asked of it. bluetooth = true: a list the user picks from by hand (the mirror
+// page's two drop-downs) keeps them, after the others
+const IS_BLUETOOTH = (name) => /bluetooth/i.test(name || "");
+const livePorts = (map, bluetooth = false) => {
+  const live = [...map.values()].filter((p) => p.state !== "disconnected" && (bluetooth || !IS_BLUETOOTH(p.name)));
+  return bluetooth ? [...live.filter((p) => !IS_BLUETOOTH(p.name)), ...live.filter((p) => IS_BLUETOOTH(p.name))] : live;
+};
+
+// an input's output: the one with its name; else the only one with its name but for a number at the end (Windows
+// numbers each port); else the only output there is. null: none. A Bluetooth input (picked by hand) looks among the
+// Bluetooth outputs too
+function outputFor(access, input) {
+  const outs = livePorts(access.outputs, IS_BLUETOOTH(input.name));
+  const bare = (s) => (s || "").replace(/\s+\d+$/, "");
+  const same = outs.filter((o) => bare(o.name) === bare(input.name));
+  return outs.find((o) => o.name === input.name) || (same.length === 1 ? same[0] : null) ||
+    (outs.length === 1 ? outs[0] : null);
+}
+
+// every plugged-in input that has an output: [{ name, input, output }]
+function pairs(access) {
+  return livePorts(access.inputs).map((input) => ({ name: input.name || "", input, output: outputFor(access, input) }))
+    .filter((p) => p.output);
+}
+
+// ---------------------------------------------------------------- the screen reader's HELLO (fm1-reader PROTOCOL.md)
+const SR = [0x7D, 0x53, 0x52];
+const SR_HELLO = 1, SR_BYE = 2, SR_WHERE = 3, SR_SAY = 16, SR_VER = 1;
+const ASK_TRIES = 3;
+const srFrame = (cmd, ...args) => [0xF0, ...SR, cmd, ...args, 0xF7];
+const isSr = (d) => !!d && d[0] === 0xF0 && d[1] === SR[0] && d[2] === SR[1] && d[3] === SR[2];
+
+// a HELLO answer -> { name, words } (words: the https link to its words file, or ""), or null when it is none: a
+// HELLO sent back by a loopback has no name
+function srHello(d) {
+  if (!isSr(d) || d[4] !== SR_HELLO || d[d.length - 1] !== 0xF7) return null;
+  const [name = "", words = ""] = String.fromCharCode(...Array.from(d.slice(6, d.length - 1)).filter((b) => b < 128))
+    .split("\0");
+  if (!name) return null;
+  return { name, words: /^https:\/\/[^\s"']+\.json$/.test(words) ? words : "" };
+}
+
+// which outputs a HELLO goes to now: every output ASK_TRIES times after it appears, then only the ones that answered
+// (a reader keeps those listening). Other gear on the computer gets three short SysEx it ignores, not one every two
+// seconds. forget(id) when a port is unplugged or lost: it is asked again
+class Asking {
+  constructor(tries = ASK_TRIES) { this.tries = tries; this.n = new Map(); }
+  due(output, answered = false) {
+    const k = this.n.get(output.id) || 0;
+    if (!answered && k >= this.tries) return false;
+    this.n.set(output.id, k + 1);
+    return true;
+  }
+  forget(id) { this.n.delete(id); }
+  clear() { this.n.clear(); }
+}
+
+// one search: the port pairs that answer a HELLO -> [{ name, firmware, words, input, output }] (firmware: the name
+// and version it gives, e.g. "X0X 1.1"). Asks up to `tries` times, `ms` apart, stopping when every port has answered;
+// skip(name): ports not to ask. No BYE after it: a device stops by itself 5 s after the last HELLO, and a BYE would
+// also stop a reader page that is listening to it
+async function askAll(access, { ms = 500, tries = ASK_TRIES, skip = () => false } = {}) {
+  const ps = pairs(access).filter((p) => !skip(p.name));
+  const got = new Map();
+  const ears = ps.map((p) => [p, (e) => {
+    const h = srHello(e.data);
+    if (h && !got.has(p.input)) got.set(p.input, { name: p.name, firmware: h.name, words: h.words, input: p.input, output: p.output });
+  }]);
+  for (const [p, f] of ears) {
+    try { await p.input.open(); } catch (_) { /* taken: it answers nothing */ }
+    p.input.addEventListener("midimessage", f);
+  }
+  try {
+    for (let t = 0; t < tries && got.size < ps.length; t++) {
+      const sent = new Set();
+      for (const p of ps) {
+        if (got.has(p.input) || sent.has(p.output)) continue;
+        sent.add(p.output);
+        try { p.output.send(srFrame(SR_HELLO, SR_VER)); } catch (_) { /* unplugged */ }
+      }
+      await new Promise((r) => setTimeout(r, ms));
+    }
+  } finally {
+    for (const [p, f] of ears) p.input.removeEventListener("midimessage", f);
+  }
+  return [...got.values()];
+}
+
+// ---- base/web/companion/companion.js (MPL-2.0; see its header)
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 Henri David
+// Copyright (C) 2026 Charles Vestal (the commands' versions, finding FM-1s by web/fm1ports.js)
+// The companion services' client (docs/COMPANION.md, device/companion.c): what any fm1-base firmware built with
+// companion = true is and has, its files and its parameters, over a MIDI port pair (Web MIDI's, or the browser
+// emulator's: web/emu/parts/port_client.js). tools/fm1_companion.py is the same in Python.
+//   const c = new Companion(input, output);   // input: addEventListener("midimessage"), output: send(bytes)
+//   await c.hello(); await c.files(); await c.read(i, onProgress); await c.write(i, bytes, onProgress);
+//   await c.params(); await c.get(ids); await c.set(id, v); await c.watch(true); c.onchange = (id, v) => ...
+// One request at a time (the device keeps one frame): calls queue. A request not answered in `timeout` ms is sent
+// again, `tries` times in all. findCompanions asks only FM-1s (web/fm1ports.js: ports with an FM-1's usual names, the
+// emulator's, and the ones that answer the screen reader's HELLO), never other gear.
+
+const HELLO = 0x60, FILES = 0x61, PARAMS = 0x62;
+const SERVICES = ["capability query", "files", "parameters", "backup", "mirror", "screen reader",
+  "Bluetooth MIDI", "WiFi", "USB audio in", "USB audio out", "the app's own SysEx", "the app's own commands",
+  "the second core", "USB MIDI host", "Bluetooth audio", "crash history", "debug stats", "Bluetooth MIDI devices",
+  "the SD card", "USB disk mode", "a resource region", "velocity and pressure", "USB audio channels beyond two"];
+const STATUS = ["ok", "busy (the app plays: stop it first)", "no such file", "not allowed", "out of range",
+  "CRC-32 mismatch", "the flash refused", "out of order", "a malformed request", "an unknown operation"];
+const KINDS = ["other", "project", "preset", "sample", "bank", "pattern", "settings", "text", "log"];
+const F_READ = 1, F_WRITE = 2, F_DELETE = 4, F_PLAYING = 8;
+const OP = { list: 0, read: 1, sum: 2, begin: 3, data: 4, commit: 5, delete: 6 };
+const PQ = { info: 0, labels: 1, group: 2, get: 3, set: 4, watch: 5, changed: 6 };
+
+function pack7(data) {
+  const out = [];
+  let acc = 0, nb = 0;
+  for (const b of data) {
+    acc |= b << nb;
+    nb += 8;
+    while (nb >= 7) { out.push(acc & 0x7f); acc >>= 7; nb -= 7; }
+  }
+  if (nb) out.push(acc & 0x7f);
+  return out;
+}
+function unpack7(s) {
+  const out = [];
+  let acc = 0, nb = 0;
+  for (const b of s) {
+    acc |= (b & 0x7f) << nb;
+    nb += 7;
+    while (nb >= 8) { out.push(acc & 0xff); acc >>= 8; nb -= 8; }
+  }
+  return Uint8Array.from(out);
+}
+// the update's framing: F0 pack7(00 59 cmd len24 body ~sum8(body)) F7
+function frame(cmd, body = []) {
+  const n = body.length;
+  let s = 0;
+  for (const b of body) s += b;
+  return Uint8Array.from([0xf0, ...pack7([0, 0x59, cmd, n & 0xff, n >> 8 & 0xff, n >> 16 & 0xff, ...body, ~s & 0xff]), 0xf7]);
+}
+function decode(msg) {                 // -> { cmd, body } or null
+  if (msg.length < 3 || msg[0] !== 0xf0 || msg[msg.length - 1] !== 0xf7) return null;
+  const u = unpack7(msg.subarray(1, msg.length - 1));
+  if (u.length < 7 || u[0] !== 0 || u[1] !== 0x59) return null;
+  const n = u[3] | u[4] << 8 | u[5] << 16;
+  if (u.length < n + 7) return null;
+  let s = 0;
+  for (let i = 0; i < n; i++) s += u[6 + i];
+  if ((~s & 0xff) !== u[6 + n]) return null;
+  return { cmd: u[2], body: u.slice(6, 6 + n) };
+}
+
+const crcTable = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes, c = 0) {          // zlib's
+  c = ~c >>> 0;
+  for (const b of bytes) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+  return ~c >>> 0;
+}
+
+const le = {
+  u16: (b, o) => b[o] | b[o + 1] << 8,
+  u32: (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0,
+  i32: (b, o) => b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24,
+  p16: (v) => [v & 0xff, v >> 8 & 0xff],
+  p32: (v) => [v & 0xff, v >> 8 & 0xff, v >> 16 & 0xff, v >>> 24 & 0xff],
+};
+function strings(b, o, k) {                    // k NUL-terminated strings from b at o -> [[...], next]
+  const out = [];
+  for (let i = 0; i < k; i++) {
+    let z = o;
+    while (z < b.length && b[z]) z++;
+    out.push(new TextDecoder().decode(b.subarray(o, z)));
+    o = z + 1;
+  }
+  return [out, o];
+}
+
+class CompanionError extends Error {
+  constructor(code, msg) { super(msg); this.code = code; }
+}
+
+class Companion {
+  constructor(input, output, { timeout = 1000, tries = 3 } = {}) {
+    this.output = output;
+    this.timeout = timeout;
+    this.tries = tries;
+    this.waiting = null;                       // { cmd, match, resolve }
+    this.chain = Promise.resolve();
+    this.onchange = null;                      // (id, value): a watched parameter changed on the FM-1
+    this.listener = (e) => this.message(e.data);
+    input.addEventListener("midimessage", this.listener);
+    this.input = input;
+  }
+  close() { this.input.removeEventListener("midimessage", this.listener); }
+  message(data) {
+    const a = decode(data instanceof Uint8Array ? data : Uint8Array.from(data));
+    if (!a) return;
+    if (a.cmd === PARAMS && a.body[0] === PQ.changed) {
+      for (let k = 0; k < a.body[2]; k++) {
+        const o = 3 + 6 * k;
+        if (this.onchange) this.onchange(le.u16(a.body, o), le.i32(a.body, o + 2));
+      }
+      return;
+    }
+    const w = this.waiting;
+    if (w && a.cmd === w.cmd && (!w.match || w.match(a.body))) {
+      this.waiting = null;
+      w.resolve(a.body);
+    }
+  }
+  // one request -> its answer's body (queued behind the others)
+  request(cmd, body = [], match = null) {
+    const run = async () => {
+      for (let t = 0; t < this.tries; t++) {
+        const got = await new Promise((resolve) => {
+          this.waiting = { cmd, match, resolve };
+          this.output.send(frame(cmd, body));
+          setTimeout(() => { if (this.waiting && this.waiting.resolve === resolve) { this.waiting = null; resolve(null); } },
+            this.timeout);
+        });
+        if (got) return got;
+      }
+      throw new CompanionError("silent", `no answer to 0x${cmd.toString(16)}: no companion services, or it stopped answering`);
+    };
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => {});
+    return p;
+  }
+
+  async hello() {
+    const b = await this.request(HELLO);
+    const bits = le.u32(b, 1);
+    const [[identity, name, version, extras], at] = strings(b, 13, 4);
+    let backup = null;                          // protocol 2: the backup's format at the answer's end (an older answer has none)
+    const commands = {};                        // protocol 3: each command's version after it (0: not in this build)
+    if (b[0] >= 2 && b.length >= at + 7) {
+      const [[ext], next] = strings(b, at + 6, 1);
+      if (b[at] | b[at + 1] | b[at + 2] | b[at + 3])
+        backup = { magic: String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]), version: le.u16(b, at + 4), ext };
+      if (b[0] >= 3 && next < b.length)
+        for (let k = 0; k < b[next] && next + 2 + 2 * k < b.length; k++) commands[b[next + 1 + 2 * k]] = b[next + 2 + 2 * k];
+    }
+    return { backup, commands, version: b[0], bits, services: SERVICES.filter((_, i) => bits >> i & 1), readMax: le.u16(b, 5),
+      writeMax: le.u16(b, 7), files: le.u16(b, 9), params: le.u16(b, 11), identity, name, appVersion: version,
+      extras: Object.fromEntries(extras.split(";").filter(Boolean).map((kv) => kv.includes("=") ? kv.split(/=(.*)/s).slice(0, 2) : [kv, ""])) };
+  }
+
+  // ---------------------------------------------------------------- files
+  async fileOp(op, i, body = []) {             // -> [status, the answer after op, status, index]
+    const b = await this.request(FILES, [op, ...le.p16(i), ...body], (a) => a[0] === op && le.u16(a, 2) === i);
+    return [b[1], b.subarray(4)];
+  }
+  fail(st, what) {
+    throw new CompanionError(st === 1 ? "busy" : st === 2 ? "nofile" : "failed", `${what}: ${STATUS[st] || st}`);
+  }
+  async files() {
+    const out = [];
+    for (let i = 0, count = 1; i < count; i++) {
+      const [st, b] = await this.fileOp(OP.list, i);
+      count = le.u16(b, 0);
+      if (st) break;
+      const [[name]] = strings(b, 12, 1);
+      out.push({ index: i, name, kind: KINDS[b[2]] || String(b[2]), flags: b[3], size: le.u32(b, 4), room: le.u32(b, 8) });
+    }
+    return out;
+  }
+  async sum(i) {
+    const [st, b] = await this.fileOp(OP.sum, i);
+    if (st) this.fail(st, "sum");
+    return { size: le.u32(b, 0), crc: le.u32(b, 4) };
+  }
+  async read(i, onProgress) {                  // the whole file, checked against the FM-1's CRC-32 of it
+    const { size, crc } = await this.sum(i);
+    const data = new Uint8Array(size);
+    let at = 0;
+    while (at < size) {
+      const [st, b] = await this.fileOp(OP.read, i, [...le.p32(at), ...le.p16(256)]);
+      if (st) this.fail(st, `read at ${at}`);
+      if (b.length <= 4) throw new CompanionError("failed", `read at ${at}: nothing came`);
+      if (le.u32(b, 0) === at) { data.set(b.subarray(4), at); at += b.length - 4; }
+      if (onProgress) onProgress(at, size);
+    }
+    if (crc32(data) !== crc) throw new CompanionError("failed", "read: the CRC-32 differs from the FM-1's");
+    return data;
+  }
+  // the whole file: begin (resumes a write cut short), the data in order, commit -> where it resumed (0: from the start)
+  async write(i, data, onProgress, { chunk = 512, stopAfter = null } = {}) {
+    const crc = crc32(data);
+    let [st, b] = await this.fileOp(OP.begin, i, [...le.p32(data.length), ...le.p32(crc)]);
+    if (st) this.fail(st, "begin");
+    let next = le.u32(b, 0);
+    const resumed = next;
+    while (next < data.length) {
+      if (stopAfter !== null && next >= stopAfter) return resumed;
+      [st, b] = await this.fileOp(OP.data, i, [...le.p32(next), ...data.subarray(next, next + chunk)]);
+      if ((st && st !== 7) || b.length < 4) this.fail(st, `data at ${next}`);
+      next = le.u32(b, 0);
+      if (onProgress) onProgress(next, data.length);
+    }
+    [st] = await this.fileOp(OP.commit, i);
+    if (st) this.fail(st, "commit");
+    return resumed;
+  }
+  async remove(i) {
+    const [st] = await this.fileOp(OP.delete, i);
+    if (st) this.fail(st, "delete");
+  }
+
+  // ----------------------------------------------------------- parameters
+  async paramOp(op, body = []) {               // -> [status, the answer after op, status]
+    const b = await this.request(PARAMS, [op, ...body], (a) => a[0] === op);
+    return [b[1], b.subarray(2)];
+  }
+  async groups() {
+    const out = [];
+    for (let g = 0, count = 1; g < count; g++) {
+      const [st, b] = await this.paramOp(PQ.group, [g]);
+      count = b[1];
+      if (st) break;
+      out.push(strings(b, 2, 1)[0][0]);
+    }
+    return out;
+  }
+  async labels(i, total) {
+    const out = [];
+    while (out.length < total) {
+      const [st, b] = await this.paramOp(PQ.labels, [...le.p16(i), ...le.p16(out.length)]);
+      if (st || !b[4]) throw new CompanionError("failed", `labels of parameter ${i}: ${STATUS[st] || st}`);
+      out.push(...strings(b, 5, b[4])[0]);
+    }
+    return out;
+  }
+  async params() {                              // every parameter, described
+    const groups = await this.groups(), out = [];
+    for (let i = 0, count = 1; i < count; i++) {
+      const [st, b] = await this.paramOp(PQ.info, le.p16(i));
+      count = le.u16(b, 2);
+      if (st) break;
+      const nl = le.u16(b, 21), [[name, unit]] = strings(b, 23, 2);
+      out.push({ index: i, id: le.u16(b, 4), type: b[6] === 1 ? "enum" : "number", group: groups[b[7]] ?? String(b[7]),
+        flags: b[8], min: le.i32(b, 9), max: le.i32(b, 13), def: le.i32(b, 17), name, unit,
+        labels: nl ? await this.labels(i, nl) : [] });
+    }
+    return out;
+  }
+  async get(ids) {                              // -> Map(id -> value) for the ids the app has
+    const out = new Map();
+    for (let k = 0; k < ids.length; k += 32) {
+      const part = ids.slice(k, k + 32);
+      const [, b] = await this.paramOp(PQ.get, part.flatMap(le.p16));
+      for (let j = 0; j < b[0]; j++) out.set(le.u16(b, 1 + 6 * j), le.i32(b, 3 + 6 * j));
+    }
+    return out;
+  }
+  async set(id, value) {                        // -> the value now (clamped, or as the app took it)
+    const [st, b] = await this.paramOp(PQ.set, [...le.p16(id), ...le.p32(value)]);
+    if (st) throw new CompanionError(st === 2 ? "noparam" : "failed", `set ${id}: ${STATUS[st] || st}`);
+    return le.i32(b, 2);
+  }
+  async watch(on = true) {
+    const [, b] = await this.paramOp(PQ.watch, [on ? 1 : 0]);
+    return !!b[0];
+  }
+}
+
+// the ports of an access (Web MIDI's, the emulator's) that answer the capability query -> [{ name, input, output,
+// hello }], each probed in turn (wait ms for an answer). Only FM-1s are asked: ports with an FM-1's usual names
+// (fm1ports.js) and the emulator's first, then the others that answer the screen reader's HELLO (every fm1-base
+// firmware does; other gear ignores it). Never a Bluetooth port: an FM-1 paired over Bluetooth shows one beside its
+// USB port, and the companion answers over USB only
+const BLUETOOTH = /bluetooth/i;
+const isEmu = (p) => String(p.input.id || "").startsWith("fm1-emu-");
+async function findCompanions(access, wait = 400) {
+  const found = [];
+  const probe = async (p) => {
+    try { await p.input.open?.(); await p.output.open?.(); } catch (_) { return; }
+    const c = new Companion(p.input, p.output, { timeout: wait, tries: 1 });
+    try {
+      found.push({ name: p.name, input: p.input, output: p.output, hello: await c.hello() });
+    } catch (e) {
+      // (not an fm1-base firmware with companion services: left out)
+    } finally {
+      c.close();
+    }
+  };
+  const all = pairs(access).filter((p) => !BLUETOOTH.test(p.name));
+  const known = (p) => usualName(p.name) || isEmu(p);
+  for (const p of all.filter(known)) await probe(p);
+  if (!found.length) {
+    const heard = await askAll(access, { skip: (n) => BLUETOOTH.test(n) ||
+      all.some((p) => p.name === n && known(p)) });
+    for (const h of heard) await probe(h);
+  }
+  return found;
+}
+
+window.FM1Companion = { Companion, findCompanions, crc32, STATUS };
+})();
+
+</script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const CATALOG = ThemePack.catalog({"_comment":"Every sprite a theme pack may draw: the contract between the firmware and the art. tools/theme_pack.py checks each pack against it, and makes a blank template for each in themes/_templates/. Sizes are the most an image may be (w x h; a strip of frames is frames x w wide). pivot: the pixel of the image that sits on the anchor, by default (a pack's theme.json may move it). tint: grey pixels take the pet's fur colour. fallback: drawn when this one is missing (then the firmware's placeholder). A pack needs none of them: every one it leaves out stays a placeholder.","anchors":{"screen":"the image's top-left corner at the screen position given (pivot 0,0)","foot":"the pet's foot anchor: the middle of the ground under it (120,180 alone; 88,180 with a friend over)","eye":"the centre of each eye (16 px either side of the middle, 96 px above the foot); the right eye's image is drawn mirrored","pupil":"the eye's centre plus where it looks (up to 5 px each way)","mouth":"the middle of the top lip (58 px above the foot)","chin":"the middle under the bottom lip","head":"the top of the head, middle, where a hat's brim sits (92 px above the foot)","hand_l":"its left hand (52 px left, 40 px above the foot); hand_r is the same image mirrored","back":"the middle of its back (60 px above the foot): drawn behind the body","floor_l":"the room's left corner prop slot (8,128), bottom-left on the horizon","bubble":"the thought bubble's place (156,22)","bulb":"the inspiration bulb's place, by the head","gremlin":"a static gremlin's middle, on the floor","mug":"a diner mug's foot on the counter","pie":"the pie's middle, on the counter","hurdle":"a hurdle's foot on the floor","speaker":"your speaker's foot, on the floor at the front left (20,198)","note":"a note floating up from your speaker (or from the pet's mouth when you play its voice): its middle","badge":"an award's middle, in the trophy room's grid"},"sprites":[{"id":"room{0-7}.wall","max":[240,160],"anchor":"screen","pivot":[0,0],"frames":"1-8","about":"the room above the horizon (rooms: brand.json, in order). Frames play slowly (fog, rain, neon)."},{"id":"room{0-7}.floor","max":[240,80],"anchor":"screen","pivot":[0,0],"frames":"1-8","about":"the floor below the horizon, from y 160"},{"id":"room{0-7}.prop","max":[64,64],"anchor":"floor_l","pivot":"bottom-left","about":"the room's corner prop (the lamp, the jukebox...)"},{"id":"s{0-3}.egg","max":[96,112],"anchor":"foot","pivot":"bottom-centre","tint":true,"fallback":"egg","frames":"1-8","about":"an egg on the hatching screen (species: brand.json, in order). Frames: its wobble"},{"id":"egg","max":[96,112],"anchor":"foot","pivot":"bottom-centre","tint":true,"frames":"1-8","about":"any egg, in its species' colour"},{"id":"s{0-3}.body","max":[128,128],"anchor":"foot","pivot":"bottom-centre","tint":true,"fallback":"body","frames":"1-8","about":"a species' body, no face: shaggy fur, its own shape. Frames: its idle breathing. Squash and stretch scale it from the foot"},{"id":"s{0-3}.body.teen","max":[128,128],"anchor":"foot","pivot":"bottom-centre","tint":true,"fallback":"s{0-3}.body","frames":"1-8","about":"a teen's body"},{"id":"s{0-3}.body.adult","max":[128,128],"anchor":"foot","pivot":"bottom-centre","tint":true,"fallback":"s{0-3}.body.teen","frames":"1-8","about":"an adult's body"},{"id":"body","max":[128,128],"anchor":"foot","pivot":"bottom-centre","tint":true,"frames":"1-8","about":"any species' body: the one to draw first"},{"id":"eye","max":[32,32],"anchor":"eye","pivot":"centre","about":"a googly eye's white, no pupil"},{"id":"pupil","max":[16,16],"anchor":"pupil","pivot":"centre","about":"the pupil, drawn over the eye where it looks"},{"id":"eye.shut","max":[32,32],"anchor":"eye","pivot":"centre","about":"a closed eye (blinking, asleep)"},{"id":"mouth","max":[48,56],"anchor":"mouth","pivot":"top-centre","frames":"2-8","about":"the singing-O, closed to wide open: the voice's loudness picks the frame"},{"id":"metal{1-3}.face","max":[128,128],"anchor":"foot","pivot":"bottom-centre","about":"the Sickness over the body: 1 grunge, 2 thrash (wristbands), 3 overlord (corpse paint)"},{"id":"metal3.cape","max":[200,128],"anchor":"back","pivot":"centre","about":"the overlord's bat-wing cape, behind the body"},{"id":"p{1-7}.head","max":[64,48],"anchor":"head","pivot":"bottom-centre","about":"an adult's hat or hair (adults: brand.json personas, 1-7)"},{"id":"p{1-7}.eyes","max":[80,32],"anchor":"eye","pivot":"centre","about":"glasses, a visor: centred between the eyes"},{"id":"p{1-7}.chin","max":[48,32],"anchor":"chin","pivot":"top-centre","about":"a soul patch, a bow tie, a harmonica"},{"id":"p{1-7}.hand","max":[48,64],"anchor":"hand_l","pivot":"centre","about":"a mic, a handheld, a bracer"},{"id":"p{1-7}.back","max":[160,128],"anchor":"back","pivot":"centre","about":"headphones, wings: behind the body"},{"id":"gremlin","max":[32,32],"anchor":"gremlin","pivot":"centre","frames":"1-8","about":"a static gremlin, fizzing"},{"id":"ui.hud","max":[240,20],"anchor":"screen","pivot":[0,0],"about":"the top bar's background (the stats and the key are drawn on it)"},{"id":"ui.bubble","max":[72,48],"anchor":"bubble","pivot":[0,0],"about":"the thought bubble (the craving's words are drawn on it)"},{"id":"ui.bulb","max":[32,32],"anchor":"bulb","pivot":"centre","frames":"1-4","about":"a Strike of Inspiration"},{"id":"diner.counter","max":[240,72],"anchor":"screen","pivot":[0,0],"about":"the Corner Diner Booth's counter, from y 168"},{"id":"diner.mug","max":[32,32],"anchor":"mug","pivot":"bottom-centre","frames":"1-4","about":"a steaming mug"},{"id":"diner.pie","max":[32,32],"anchor":"pie","pivot":"centre","about":"a slice of modal pie"},{"id":"hurdle","max":[32,32],"anchor":"hurdle","pivot":"bottom-centre","about":"a Rhythm Hurdle"},{"id":"ui.speaker","max":[40,40],"anchor":"speaker","pivot":"bottom-centre","frames":"1-4","about":"your speaker, where your instrument sounds from. Frame 0 quiet; the last, loudest"},{"id":"ui.note","max":[16,16],"anchor":"note","pivot":"centre","frames":"1-4","about":"a note floating up as you play (a frame per note shape)"},{"id":"ui.award","max":[28,28],"anchor":"badge","pivot":"centre","frames":"1-32","about":"an award badge: frame N is award N (the guide lists them); unearned awards stay drawn as blanks"},{"id":"ui.trophy","max":[240,240],"anchor":"screen","pivot":"top-left","about":"the trophy room's background"}]});
+const ROOM = 16 * 4096 - 32;
+const FUR = 0xEC8E;                       // (a warm fur colour for the previews: the tinted parts show as they would)
+let files = new Map(), conf = {}, packed = null;
+
+function status(t, bad) { $("status").textContent = t; $("status").className = bad ? "bad" : ""; }
+async function pixels(file) {             // the PNG's own pixels: no colour management, no premultiplying
+  const bmp = await createImageBitmap(file, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext("2d", { colorSpace: "srgb" });
+  g.drawImage(bmp, 0, 0);
+  const d = g.getImageData(0, 0, bmp.width, bmp.height);
+  return { width: d.width, height: d.height, data: d.data };
+}
+function resize(img, w, h) {              // a drawing made bigger: down to the screen's pixels, smoothly
+  const src = new OffscreenCanvas(img.width, img.height);
+  src.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
+  const dst = new OffscreenCanvas(w, h), g = dst.getContext("2d");
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.drawImage(src, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h);
+  return { width: w, height: h, data: d.data };
+}
+async function add(list) {
+  for (const f of list) {
+    if (/\.json$/i.test(f.name)) {
+      try { conf = JSON.parse(await f.text()); } catch (e) { status(`${f.name}: not readable JSON (${e.message})`, true); continue; }
+      if (conf.name) $("name").value = String(conf.name).toUpperCase().slice(0, 19);
+      if (conf.draw_scale) $("scale").value = String(conf.draw_scale);
+    } else if (/\.png$/i.test(f.name)) files.set(f.name, f);
+  }
+  await rebuild();
+}
+async function rebuild() {
+  const tb = $("list").querySelector("tbody");
+  tb.innerHTML = "";
+  packed = null;
+  $("list").hidden = !files.size;
+  const sprites = [], scale = +$("scale").value;
+  let bad = 0;
+  for (const [fname, f] of [...files].sort()) {
+    const tr = document.createElement("tr"), n = ThemePack.parseName(fname);
+    const cell = (html) => { const td = document.createElement("td"); td.innerHTML = html; tr.appendChild(td); return td; };
+    const prev = cell(""), part = cell(""), size = cell(""), fr = cell(""), dots = cell(""), ok = cell("");
+    tb.appendChild(tr);
+    prev.textContent = fname;
+    if (!n || !CATALOG[n.id]) { part.innerHTML = `<span class="bad">no part called “${n ? n.id : fname}”</span>`; ok.innerHTML = '<span class="bad">left out</span>'; bad++; continue; }
+    part.textContent = n.id;
+    try {
+      const s = ThemePack.sprite(await pixels(f), CATALOG[n.id], n.frames, { scale, resize, pivot: (conf.pivots || {})[n.id] });
+      sprites.push(s);
+      size.textContent = `${s.w} × ${s.h}`;
+      fr.textContent = String(s.frames);
+      dots.textContent = s.dots.length ? s.dots.join(", ").replace(/eye_l, eye_r/, "eyes") : "none (the usual places)";
+      ok.innerHTML = '<span class="ok">ready</span>' + (s.reduced ? ` <span title="more than 255 colours">(colours reduced)</span>` : "");
+      s.cell = prev;
+    } catch (e) { ok.innerHTML = `<span class="bad">${e.message}</span>`; bad++; }
+  }
+  if (!sprites.length) { $("sizeRow").hidden = true; $("send").disabled = $("save").disabled = true; return; }
+  const name = ($("name").value || "MY THEME").trim() || "MY THEME";
+  packed = ThemePack.blob([{ name, sprites }]);
+  const back = ThemePack.read(packed)[0];
+  for (const s of sprites) {               // the preview: decoded from the packed theme, as the FM-1 will draw it
+    const r = back.sprites.find((x) => x.id === ThemePack.fnv1a(s.id)), c = document.createElement("canvas");
+    c.width = r.w; c.height = r.h;
+    c.getContext("2d").putImageData(new ImageData(ThemePack.decode(packed, r, 0, FUR), r.w, r.h), 0, 0);
+    const k = Math.max(1, Math.min(3, Math.floor(72 / Math.max(r.w, r.h))));
+    c.style.width = r.w * k + "px"; c.style.height = r.h * k + "px";
+    s.cell.textContent = ""; s.cell.appendChild(c);
+    s.cell.title = s.id;
+  }
+  const pct = Math.round(100 * packed.length / ROOM);
+  $("sizeRow").hidden = false;
+  $("meterBar").style.width = Math.min(100, pct) + "%";
+  $("meterText").textContent = `${(packed.length / 1024).toFixed(1)} KB of 64 KB (${pct}%)` + (bad ? ` · ${bad} left out` : "");
+  const fits = packed.length <= ROOM;
+  if (!fits) status("Too big for the FM-1's theme slot: fewer colours, frames or drawings.", true);
+  else status(`${sprites.length} drawing${sprites.length > 1 ? "s" : ""} ready.`);
+  $("send").disabled = $("save").disabled = !fits;
+}
+
+async function companion() {
+  if (!navigator.requestMIDIAccess) throw new Error("This browser can't talk to MIDI gear: use Chrome or Edge.");
+  const access = await navigator.requestMIDIAccess({ sysex: true });
+  status("Looking for the FM-1…");
+  const found = await FM1Companion.findCompanions(access);
+  const it = found.find((f) => f.hello.extras && f.hello.extras.theme) || found[0];
+  if (!it) throw new Error("No FM-1 with Ohmblobs answered. Is it plugged in and switched on, with Ohmblobs 0.11 or later?");
+  if (!(it.hello.extras && it.hello.extras.theme))
+    throw new Error(`${it.hello.name} ${it.hello.appVersion} answered, but it has no theme slot: install Ohmblobs 0.11 or later.`);
+  const c = new FM1Companion.Companion(it.input, it.output, { timeout: 2000 });
+  const list = await c.files();
+  const slot = list.find((f) => f.name === "mytheme.thm");
+  if (!slot) { c.close(); throw new Error("The FM-1 has no theme slot."); }
+  return { c, slot, it };
+}
+$("send").addEventListener("click", async () => {
+  if (!packed) return;
+  $("send").disabled = true; $("bar").hidden = false; $("bar").value = 0;
+  let c = null;
+  try {
+    const r = await companion(); c = r.c;
+    status(`Sending to ${r.it.hello.name} ${r.it.hello.appVersion}…`);
+    await c.write(r.slot.index, packed, (at, n) => { $("bar").value = Math.round(100 * at / n); });
+    status(`Sent! Your FM-1 is showing “${$("name").value.toUpperCase()}” now (SEL + SELECT switches looks).`);
+  } catch (e) {
+    status(e.code === "busy" ? "The FM-1 is in the middle of a game: finish or leave it (HOME), then send again." : (e.message || String(e)), true);
+  } finally { if (c) c.close(); $("send").disabled = !packed; $("bar").hidden = true; }
+});
+$("remove").addEventListener("click", async () => {
+  let c = null;
+  try {
+    const r = await companion(); c = r.c;
+    await c.remove(r.slot.index);
+    status("Removed. The FM-1 is back to its built-in looks.");
+  } catch (e) { status(e.message || String(e), true); } finally { if (c) c.close(); }
+});
+$("save").addEventListener("click", () => {
+  if (!packed) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([packed], { type: "application/octet-stream" }));
+  a.download = "mytheme.thm";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("drop").addEventListener("click", () => $("pick").click());
+$("drop").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("pick").click(); } });
+$("pick").addEventListener("change", () => { add([...$("pick").files]); $("pick").value = ""; });
+$("drop").addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("drop").addEventListener("drop", (e) => { e.preventDefault(); $("drop").classList.remove("over"); add([...e.dataTransfer.files]); });
+$("name").addEventListener("change", rebuild);
+$("scale").addEventListener("change", rebuild);
+$("clear").addEventListener("click", () => { files = new Map(); conf = {}; rebuild(); status(""); });
+</script>
+</body>
+</html>
