@@ -268,6 +268,10 @@ typedef struct {
     volatile uint8_t  st_section;      /* letter of the section singing (A=0), for tests */
     volatile int8_t   st_chord;        /* the chord now: its scale degree in the song's mode (with the section's shift) */
     volatile uint8_t  st_chord_n;      /* counts chord changes (a new chord: a new number) */
+    /* Bandleader: you hold the chords, it solos over them (set from the main loop) */
+    volatile uint16_t band_pcs;        /* the pitch classes you hold (0: not leading) */
+    volatile uint8_t  band_energy;     /* 0 long pads: spacious; 1; 2 rhythmic stabs: runs */
+    volatile uint8_t  mel_mute;        /* its tune rests (an answer is singing over the backing) */
     volatile uint8_t  st_beat;
 } PetSeq;
 
@@ -289,6 +293,9 @@ void     pet_seq_user_activity(PetSeq *s);   /* any key-bed note-on     */
 void     pet_seq_inspire_now(PetSeq *s);     /* debug / care triggers   */
 void     pet_seq_hush(PetSeq *s);            /* end a song now (idle)   */
 void     pet_seq_get_status(const PetSeq *s, PetSeqStatus *out);
+/* Bandleader: you hold a chord (its pitch classes, 0 to stop) and it solos over it. Main loop. */
+void     pet_seq_band(PetSeq *s, uint16_t pcs, uint8_t energy);
+void     pet_seq_mute_melody(PetSeq *s, int mute);
 uint16_t pet_seq_process(PetSeq *s, uint16_t nframes,
                          PetSeqEmitFn emit, void *ctx);         /* ISR   */
 

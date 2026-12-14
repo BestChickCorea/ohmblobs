@@ -1040,7 +1040,7 @@ static void trophy_room(void)
     for (i = 0; i < 4u; i++)                      /* the page tabs */
         box(60 + (int32_t)i * 32, 27, 24, 3, i == ui.page ? C_AMBER : RGB(90, 70, 60));
     if (ui.page == 0) {                            /* the awards */
-        uint32_t got = popcount(rec.awards);
+        uint32_t got = popcount(rec.awards) + popcount(rec.awards_hi);
         for (i = 0; i < A_COUNT; i++)
             badge(24 + (int32_t)(i % 7u) * 32, 50 + (int32_t)(i / 7u) * 28, i, has_award(i), i == ui.cursor);
         box(0, 190, 240, 50, mix(C_INK, RGB(0, 0, 0), 120));
@@ -1269,6 +1269,8 @@ static void draw(void)
         if (ui.mode == MODE_HOME) {                 /* talking: a little bubble by its head */
             if ((int32_t)(ui.now - ui.said_until[0]) < 0)
                 talk_bubble(res.fx + (int32_t)(40.0f * res.sx), res.fy - (int32_t)(100.0f * res.sy), ui.said[0]);
+            if (ui.jam == JAM_TRADE && ui.ph_n && (int32_t)(ui.now - ui.said_until[0]) >= 0)   /* listening */
+                talk_bubble(res.fx + (int32_t)(40.0f * res.sx), res.fy - (int32_t)(100.0f * res.sy), 1);
             if (ui.visitor && (int32_t)(ui.now - ui.said_until[1]) < 0)
                 talk_bubble(vis.fx + 24, vis.fy - 72, ui.said[1]);
         }

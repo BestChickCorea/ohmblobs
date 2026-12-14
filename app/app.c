@@ -93,24 +93,28 @@ typedef struct {
     uint8_t sandbox, pace, echo, tone;   /* the settings (0.7.0): Sandbox mode, pet time, the echo, your tone */
     int8_t friend_voice[4];              /* each friend's talking voice, -6..+6 (SEL + KNOB 3), 0.8.0 */
     uint8_t friend_look[4];              /* each friend's colour, 0 its own (KNOB 4) */
-    uint8_t musician, mixhelp, rec_pad[2];   /* 0.14.0: Musician mode (a setting now), the mix helper */
+    uint8_t musician, mixhelp, band_s, rec_pad;   /* 0.14.0: Musician mode (a setting now), the mix helper; band_s: Bandleader seconds */
     uint16_t snd_edited, rec_pad2;       /* which of the 16 Preset DNAs you've edited (a bit each) */
     uint8_t snd[ENGINE_COUNT * PV_PRESETS][PV_K_COUNT];   /* your edits: each one's knobs (SEL + GLO) */
     uint8_t mix_edited, mixk[PV_M_COUNT], rec_pad3;        /* 0.14.1: the mix's knobs, if you've changed them */
+    uint32_t awards_hi;                  /* 0.16.0: awards 32 and up */
 } rec_t;
 #define REC_SIZE_V1 172u                 /* before the settings */
 #define REC_SIZE_V2 176u                 /* before the friends' voices */
 #define REC_SIZE_V3 184u                 /* before Musician mode, the mix helper and your sound edits */
 #define REC_SIZE_V4 352u                 /* before the mix's knobs */
+#define REC_SIZE_V5 364u                 /* before awards 32 and up */
 PET_STATIC_ASSERT(sizeof(rec_t) <= 512, records_fit);
 PET_STATIC_ASSERT(REC_SIZE_V4 == REC_SIZE_V3 + 8u + ENGINE_COUNT * PV_PRESETS * PV_K_COUNT, records_sound_at_the_end);
-PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V4 + 2u + PV_M_COUNT, records_mix_at_the_end);
+PET_STATIC_ASSERT(REC_SIZE_V5 == REC_SIZE_V4 + 2u + PV_M_COUNT, records_mix_at_the_end);
+PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V5 + 4u, records_awards_hi_at_the_end);
 static rec_t rec;
 static uint8_t rec_dirty;
 
 enum { A_HATCH, A_MEAL, A_GOURMET, A_CHEF, A_BY_HEART, A_EARS, A_PITCH, A_HOPPER, A_SWEEP, A_GROUNDED, A_EAR_POP,
        A_GHOST, A_LULLABY, A_NEIGHBOUR, A_REGULAR, A_SOUVENIR, A_DUET, A_NOTES1K, A_NOTES10K, A_EXPLORER, A_TEEN,
-       A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_BIRDSONG, A_PEN_PAL, A_SILVER, A_GOLD, A_COUNT };
+       A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_BIRDSONG, A_PEN_PAL, A_SILVER, A_GOLD,
+       A_SMOOTH, A_TRADING, A_BANDLEADER, A_COUNT };
 typedef struct { const char *name, *how; uint8_t unlock; } award_t;   /* unlock: an instrument, 0xFF none */
 static const award_t AWARDS[A_COUNT] = {
     {"HATCHLING", "HATCH AN EGG", 0xFF},
@@ -143,6 +147,9 @@ static const award_t AWARDS[A_COUNT] = {
     {"PEN PAL", "ANSWER A POSTCARD IN ITS MODE", 0xFF},
     {"SILVER STAR", "BOUNCE: PLAY THE EXACT INTERVAL", 0xFF},
     {"GOLDEN EAR", "BOUNCE: PLAY BOTH NOTES EXACTLY", 0xFF},
+    {"SMOOTH LANDING", "STEP FROM A TENSION NOTE INTO THE CHORD", 0xFF},
+    {"TRADING FOURS", "TRADE 4 PHRASES IN A ROW (SEQ: TRADE)", 0xFF},
+    {"BANDLEADER", "LEAD IT WITH YOUR CHORDS (SEQ: BANDLEADER)", 0xFF},
 };
 #define INST_FREE 0x03u                  /* the upright piano and the kalimba: yours from the start */
 
@@ -213,12 +220,15 @@ static uint8_t scale_up(uint8_t note, uint32_t steps)   /* the note `steps` degr
     return (uint8_t)n;
 }
 
+static volatile uint32_t band_notes, band_in, mel_ons, mel_steps;   /* (tests) Bandleader: its notes, and how many were in your chord */
 static void seq_emit(void *ctx, const PetSeqEvent *e)
 {
     (void)ctx;
     switch (e->type) {
     case PET_EV_NOTE_ON:
         pv_note_on(e->lane, e->note, e->vel);
+        if (e->lane == PET_LANE_MELODY) mel_ons++;
+        if (e->lane == PET_LANE_MELODY && seq.band_pcs) { band_notes++; band_in += seq.band_pcs >> (e->note % 12u) & 1u; }
         if (e->lane == PET_LANE_MELODY) {
             sung_note = e->note;
             if (visitor_melodic)
@@ -284,6 +294,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 void app_panic(void) { post(EV_ALL_OFF, 0, 0); }
 
 /* ------------------------------------------------------------------ UI state --- */
+enum { JAM_OFF, JAM_DUET, JAM_TRADE, JAM_BAND, JAM_COUNT };   /* SEQ: what jamming with it means */
 enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP, MODE_TROPHY,
        MODE_SETTINGS, MODE_SOUND };
 static struct {
@@ -298,7 +309,16 @@ static struct {
     uint8_t day_root, day_mode;
     /* the knobs */
     uint16_t bpm;
-    uint8_t chaos, duet, frenzy, visitor;          /* visitor: 0 none, else SynthEngineType + 1 */
+    uint8_t chaos, jam, frenzy, visitor;           /* jam: SEQ (JAM_*); visitor: 0 none, else SynthEngineType + 1 */
+    /* trading phrases (0.16.0): your phrase as you play it, its answer as it plays it */
+    uint8_t ph_n, ph_note[8], ph_vel[8], ph_chord, ph_quick;
+    uint16_t ph_on[8], ph_len[8];
+    uint32_t ph_start, ph_last_off;
+    uint8_t ans_n, ans_i, ans_note[32], ans_on[32];
+    uint16_t ans_t[32];
+    uint32_t ans_start, trade_at, trades, trade_streak;
+    uint32_t band_hits[8], band_seen_at;   /* Bandleader: when your last chords began (how busy your comping is) */
+    uint8_t band_w;
     uint8_t leaning_was;                           /* the leaning at the last pet-hour */
     /* harmony (0.15.0): the chord you hold, the song's chord, the Target Star, the Cadence Cure */
     uint8_t chord_root, chord_q, chord_ok, chord_n_seen, star_pc, star_hit, tense_note;
@@ -422,8 +442,10 @@ static void habit(uint32_t h, uint32_t pts)
 static int busy(void) { return ui.mode >= MODE_FEED; }   /* an activity or sleep: the pet doesn't burst into song */
 
 /* ------------------------------------------------------------------ the sequencer's controls --- */
+static uint32_t seq_updates;             /* (tests) */
 static void seq_update(void)
 {
+    seq_updates++;
     PetSeqControl c;
     pet_seq_control_defaults(&c);
     c.bpm = ui.bpm;
@@ -435,7 +457,8 @@ static void seq_update(void)
     c.turing_len = 16;                   /* a phrase of two bars of 8ths, one of 16ths */
     c.growth = pet.stage == STAGE_ADULT ? 2u : (pet.stage == STAGE_TEEN ? 1u : 0u);
     c.run_mode = ui.mode == MODE_TANTRUM ||
-                         (ui.mode == MODE_DINER && ui.visitor == ENGINE_THUMP_DRUM + 1u)
+                         (ui.mode == MODE_DINER && ui.visitor == ENGINE_THUMP_DRUM + 1u) ||
+                         (ui.mode == MODE_HOME && ui.jam == JAM_BAND && seq.band_pcs)   /* you lead: it plays on */
                      ? PET_RUN_CONTINUOUS : PET_RUN_IDLE;
     c.resident = pet.engine;
     c.thump_present = pet.engine == ENGINE_THUMP_DRUM || ui.visitor == ENGINE_THUMP_DRUM + 1u;
@@ -543,7 +566,8 @@ static void rec_load(void)
     int n = plat_store_load(OBJ_RECORDS, &rec, sizeof rec), i;
     rec_was_old = n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2 || n == (int)REC_SIZE_V3;
     if (rec_was_old) rec_sound_defaults();
-    if (n == (int)REC_SIZE_V3 || n == (int)REC_SIZE_V4) { rec.mix_edited = 0; n = (int)sizeof rec; }
+    if (n == (int)REC_SIZE_V3 || n == (int)REC_SIZE_V4) { rec.mix_edited = 0; n = (int)REC_SIZE_V5; }
+    if (n == (int)REC_SIZE_V5) { rec.awards_hi = 0; n = (int)sizeof rec; }
     if (n == (int)REC_SIZE_V1) rec_settings_defaults();   /* records from before the settings: kept */
     if (n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2)
         for (i = 0; i < 4; i++) { rec.friend_voice[i] = 0; rec.friend_look[i] = 0; }
@@ -584,7 +608,7 @@ static void rec_save(void)
 }
 
 static uint32_t popcount(uint32_t x) { uint32_t n = 0; while (x) { n += x & 1u; x >>= 1; } return n; }
-static int has_award(uint32_t a) { return rec.awards >> a & 1u; }
+static int has_award(uint32_t a) { return a < 32u ? (int)(rec.awards >> a & 1u) : (int)(rec.awards_hi >> (a - 32u) & 1u); }
 
 static void say(uint32_t who, uint32_t syl, uint32_t contour);
 static void song_soon(uint32_t pct)      /* a happy moment: pct % of the time, it breaks into song shortly */
@@ -595,7 +619,8 @@ static void award(uint32_t a)            /* earned: said, saved, and anything it
 {
     char t[28] = "";
     if (a >= A_COUNT || has_award(a) || rec.sandbox) return;   /* (Sandbox mode: awards wait) */
-    rec.awards |= 1u << a;
+    if (a < 32u) rec.awards |= 1u << a;
+    else rec.awards_hi |= 1u << (a - 32u);
     if (pet.awards_life < 255u) pet.awards_life++;
     ui.award_new = (uint8_t)a;
     say(0, 3, PV_SAY_EXCITED);
@@ -1906,11 +1931,222 @@ static void harmony_key(int32_t note)    /* a note you play over its song: chord
                      (note - (int32_t)ui.tense_note <= 2 && (int32_t)ui.tense_note - note <= 2);
         ui.tense_at = 0;
         praise(smooth);                  /* from a tension note, a step into the chord: a Smooth Landing */
+        if (smooth) award(A_SMOOTH);
     } else {                             /* a tension note: up on its tiptoes, curious */
         ui.tiptoe_until = ui.now + 600u;
         ui.tense_at = ui.now ? ui.now : 1u;
         ui.tense_note = (uint8_t)note;
     }
+}
+
+/* ------------------------------------------------------------------ jamming (SEQ) --- */
+/* SEQ: off, Duet (a harmony to each note), Trade (call and response: play a phrase and pause; it answers, in the
+ * way of what it's growing into) and Bandleader (hold chords; it solos over them). And any time it sings, a short
+ * phrase and a pause may get a quick echo back. Traded phrases count toward its adult style. */
+static uint32_t beat_ms(void) { return (uint32_t)clamp((int32_t)(60000u / (ui.bpm ? ui.bpm : 92u)), 400, 900); }
+static void trade_reset(void)
+{
+    uint32_t i;
+    for (i = ui.ans_i; i < ui.ans_n; i++)   /* anything it's still singing: off */
+        if (!ui.ans_on[i]) post(EV_PET_OFF, ui.ans_note[i], 0);
+    ui.ans_n = ui.ans_i = 0;
+    ui.ph_n = 0;
+    ui.ph_chord = 0;
+}
+static void ans_add(int32_t note, int32_t at, int32_t len, int32_t vel)   /* a note of the answer (ms from its start) */
+{
+    if (ui.ans_n + 2u > 32u || note < 24 || note > 108) return;
+    if (len < 40) len = 40;
+    ui.ans_note[ui.ans_n] = (uint8_t)note; ui.ans_on[ui.ans_n] = (uint8_t)clamp(vel, 30, 120);
+    ui.ans_t[ui.ans_n++] = (uint16_t)clamp(at, 0, 65000);
+    ui.ans_note[ui.ans_n] = (uint8_t)note; ui.ans_on[ui.ans_n] = 0;
+    ui.ans_t[ui.ans_n++] = (uint16_t)clamp(at + len, 0, 65000);
+}
+static void ans_sort(void)
+{
+    uint32_t i, j;
+    for (i = 1; i < ui.ans_n; i++)
+        for (j = i; j > 0 && ui.ans_t[j - 1] > ui.ans_t[j]; j--) {
+            uint16_t t = ui.ans_t[j]; uint8_t n = ui.ans_note[j], o = ui.ans_on[j];
+            ui.ans_t[j] = ui.ans_t[j - 1]; ui.ans_note[j] = ui.ans_note[j - 1]; ui.ans_on[j] = ui.ans_on[j - 1];
+            ui.ans_t[j - 1] = t; ui.ans_note[j - 1] = n; ui.ans_on[j - 1] = o;
+        }
+}
+/* notes <-> degrees of the key it answers in (its song's, or the day's) */
+static uint8_t ans_root(void) { return seq.st_singing ? seq.st_root_pc : ui.day_root; }
+static PetMode ans_mode(void)
+{
+    uint8_t m = seq.st_singing ? seq.st_home_mode : ui.day_mode;
+    return (PetMode)(m < PET_MODE_COUNT ? m : PET_MODE_IONIAN);
+}
+static int32_t deg_of(int32_t note)      /* the nearest degree (from the root near middle C) */
+{
+    int32_t d, best = 0, bd = 999, base = 60 + ans_root();
+    for (d = -21; d <= 21; d++) {
+        int32_t n = pet_music_degree_to_note(&pet_scales[ans_mode()], (uint8_t)base, (int16_t)d), e = n - note;
+        if (e < 0) e = -e;
+        if (e < bd) { bd = e; best = d; }
+    }
+    return best;
+}
+static int32_t note_of(int32_t d) { return pet_music_degree_to_note(&pet_scales[ans_mode()], (uint8_t)(60 + ans_root()), (int16_t)d); }
+static void build_answer(int quick)
+{
+    int32_t i, n = ui.ph_n, d[8], on[8], len[8], vel[8], style;
+    uint32_t r = rnd();
+    for (i = 0; i < n; i++) { d[i] = deg_of(ui.ph_note[i]); on[i] = ui.ph_on[i]; len[i] = ui.ph_len[i] ? ui.ph_len[i] : 250; vel[i] = ui.ph_vel[i]; }
+    style = quick || pet.stage == STAGE_BABY ? -1 : pet.stage == STAGE_TEEN ? 0 : pet.persona;
+    ui.ans_n = ui.ans_i = 0;
+    if (style == -1) {                   /* a baby, or a quick echo: back as played (a baby sometimes slips) */
+        if (!quick && pet.stage == STAGE_BABY && (r & 3u) == 0u) d[(r >> 4) % (uint32_t)n] += (r & 16u) ? 1 : -1;
+    } else if (style == 0) {             /* a teen: moved up (a step or a third), or turned upside down */
+        if (ui.trades & 1u) for (i = 0; i < n; i++) d[i] = 2 * d[0] - d[i];
+        else for (i = 0; i < n; i++) d[i] += (r & 1u) ? 1 : 2;
+    }
+    if (style == 0 || style == GENRE_JAZZ_CAT || style == GENRE_JUNKYARD_FOLK || style == GENRE_CHIPTUNE ||
+        style == GENRE_VELVET_CROONER) {  /* a question gets an answer: if yours ended up in the air, it comes home */
+        int32_t last = ((d[n - 1] % 7) + 7) % 7;
+        if (last != 0 && last != 2 && last != 4) d[n - 1] = d[n - 1] - last + (last >= 4 ? 7 : 0);
+    }
+    for (i = 0; i < n; i++) {
+        int32_t note = note_of(d[i]), t = on[i], L = len[i], v = vel[i];
+        switch (style) {
+        case GENRE_JAZZ_CAT:             /* swung, with a chromatic step into each note */
+            t = t + (i & 1 ? 60 : 0);
+            if (i > 0) ans_add(note - 1, t - 90, 80, v - 20);
+            ans_add(note, t, L, v);
+            break;
+        case GENRE_BLACK_METAL: {        /* an octave down, tremolo-picked, ending on the flat 2 */
+            int32_t h, nt = note - 12 + (i == n - 1 ? 1 : 0);
+            for (h = 0; h < 4; h++) ans_add(nt, t + h * 60, 50, v);
+            break;
+        }
+        case GENRE_CLUB_DJ:              /* chops: your last two notes, stuttered */
+            if (i >= n - 2) { int32_t h; for (h = 0; h < 3; h++) ans_add(note, (i - (n - 2)) * 360 + h * 120, 90, v); }
+            break;
+        case GENRE_JUNKYARD_FOLK:        /* in thirds, with a lilt */
+            t = t * 9 / 8;
+            ans_add(note, t, L, v);
+            ans_add(note_of(d[i] + 2), t, L, v - 20);
+            break;
+        case GENRE_AMBIENT_SPACE:        /* stretched out, notes overlapping */
+            ans_add(note, t * 2, L * 3, v - 15);
+            break;
+        case GENRE_CHIPTUNE: {           /* each note a quick arpeggio */
+            int32_t h;
+            for (h = 0; h < 3; h++) ans_add(note_of(d[i] + 2 * h), t + h * 70, 65, v);
+            break;
+        }
+        case GENRE_VELVET_CROONER:       /* slower, every note held */
+            ans_add(note, t * 3 / 2, L * 2 + 200, v - 10);
+            break;
+        default: ans_add(note, t, L, v); break;
+        }
+    }
+    ans_sort();
+    ui.ans_start = ui.now + 220u;
+}
+static void trade_points(void)           /* what your phrase was like: a point toward that style */
+{
+    int32_t i, fast = 0, leap = 0, hold = 0, croon = 0, dark = 0, steady = 0;
+    for (i = 0; i < ui.ph_n; i++) {
+        if (i && ui.ph_on[i] - ui.ph_on[i - 1] < 130) fast = 1;
+        if (i) { int32_t iv = ui.ph_note[i] - ui.ph_note[i - 1]; if (iv == 5 || iv == -5 || iv == 7 || iv == -7) leap = 1; }
+        if (ui.ph_len[i] >= 1500u) hold = 1;
+        else if (ui.ph_len[i] >= 350u && pet_music_note_in_mode(ui.ph_note[i], ans_root(), ans_mode())) croon = 1;
+        if (pet.sickness >= 50u && (ui.ph_note[i] + 12u - ui.day_root) % 12u == 1u) dark = 1;   /* a flat 2 */
+    }
+    if (ui.ph_n >= 3) {                  /* the same note, evenly: a groove */
+        int32_t gap = ui.ph_on[1] - ui.ph_on[0], ok = gap > 60;
+        for (i = 1; i < ui.ph_n && ok; i++) {
+            int32_t g = ui.ph_on[i] - ui.ph_on[i - 1];
+            if (ui.ph_note[i] != ui.ph_note[0] || g * 10 < gap * 8 || g * 10 > gap * 12) ok = 0;
+        }
+        steady = ok;
+    }
+    if (ui.ph_chord) habit(H_JAZZ, 1);
+    if (fast) habit(H_CHIP, 1);
+    if (leap) habit(H_FOLK, 1);
+    if (hold) habit(H_AMBIENT, 1);
+    else if (croon) habit(H_VELVET, 1);
+    if (dark) habit(H_METAL, 1);
+    if (steady) habit(H_DJ, 1);
+    {                                    /* and the style its answer was in: what it's becoming */
+        uint8_t g = pet.stage == STAGE_ADULT ? pet.persona : leaning();
+        if (g != GENRE_NONE) habit((uint32_t)(g - 1u), 1);
+    }
+}
+static void trade_note_on(int32_t note, uint32_t held_n)
+{
+    if (ui.mode != MODE_HOME || ui.jam == JAM_BAND || ui.jam == JAM_DUET) return;
+    if (ui.ans_n) trade_reset();         /* you came in over its answer: it stops and listens */
+    if (ui.ph_n == 0) ui.ph_start = ui.now;
+    if (held_n >= 3u) ui.ph_chord = 1;
+    if (ui.ph_n >= 8u) return;
+    ui.ph_note[ui.ph_n] = (uint8_t)note;
+    ui.ph_vel[ui.ph_n] = 96;
+    ui.ph_on[ui.ph_n] = (uint16_t)clamp((int32_t)(ui.now - ui.ph_start), 0, 65000);
+    ui.ph_len[ui.ph_n] = 0;
+    ui.ph_n++;
+}
+static void trade_note_off(int32_t note)
+{
+    int32_t i;
+    for (i = (int32_t)ui.ph_n - 1; i >= 0; i--)
+        if (ui.ph_note[i] == (uint8_t)note && !ui.ph_len[i]) {
+            ui.ph_len[i] = (uint16_t)clamp((int32_t)(ui.now - ui.ph_start) - ui.ph_on[i], 1, 65000);
+            break;
+        }
+    ui.ph_last_off = ui.now;
+}
+static void trade_step(void)
+{
+    if (ui.mode != MODE_HOME) { if (ui.ans_n || ui.ph_n) trade_reset(); return; }
+    while (ui.ans_i < ui.ans_n && (int32_t)(ui.now - ui.ans_start) >= (int32_t)ui.ans_t[ui.ans_i]) {   /* its answer */
+        if (ui.ans_on[ui.ans_i]) post(EV_PET_ON, ui.ans_note[ui.ans_i], ui.ans_on[ui.ans_i]);
+        else post(EV_PET_OFF, ui.ans_note[ui.ans_i], 0);
+        ui.ans_i++;
+    }
+    if (ui.ans_n && ui.ans_i >= ui.ans_n) ui.ans_n = ui.ans_i = 0;
+    if (ui.ph_n && !ui.keys && ui.now - ui.ph_last_off >= beat_ms()) {   /* you paused: the phrase is done */
+        if (ui.ph_n >= 2u && ui.jam == JAM_TRADE) {
+            trade_points();
+            ui.trade_streak = ui.now - ui.trade_at < 12000u ? ui.trade_streak + 1u : 1u;
+            ui.trade_at = ui.now;
+            ui.trades++;
+            if (ui.trade_streak >= 4u) award(A_TRADING);
+            build_answer(0);
+        } else if (ui.ph_n >= 3u && ui.ph_n <= 5u && seq.st_singing && ui.jam == JAM_OFF && (rnd() & 1u))
+            build_answer(1);             /* playing over its song: now and then a quick echo */
+        ui.ph_n = 0;
+        ui.ph_chord = 0;
+    }
+}
+static void band_step(void)              /* Bandleader: your held chord, and how busy your comping is */
+{
+    uint32_t k, n = 0, busy = 0, i;
+    uint16_t pcs = 0;
+    static uint32_t prev_n, led_s;
+    if (ui.jam != JAM_BAND || ui.mode != MODE_HOME) { if (seq.band_pcs) { pet_seq_band(&seq, 0, 0); seq_update(); } return; }
+    for (k = 0; k < NKEYS; k++)
+        if (ui.keys >> k & 1u) { n++; pcs = (uint16_t)(pcs | 1u << ((uint32_t)key_note(k) % 12u)); }
+    if (n >= 2u) {
+        if (prev_n < 2u) {               /* a new stab or pad began */
+            ui.band_hits[ui.band_w++ % 8u] = ui.now;
+        }
+        ui.band_seen_at = ui.now;
+        for (i = 0; i < 8u; i++) if (ui.band_hits[i] && ui.now - ui.band_hits[i] < 2500u) busy++;
+        {
+            int was = seq.band_pcs != 0;
+            pet_seq_band(&seq, pcs, busy >= 4u ? 2u : (ui.now - ui.band_hits[(ui.band_w + 7u) % 8u] > 1500u ? 0u : 1u));
+            if (!was) seq_update();      /* it starts playing, and keeps on while you lead */
+        }
+        if ((led_s += 16u) >= 1000u) { led_s = 0; if (rec.band_s < 255u && ++rec.band_s >= 30u) award(A_BANDLEADER); rec_dirty = 1; }
+    } else if (seq.band_pcs && ui.now - ui.band_seen_at > 2000u) {   /* let go: back to its own songs */
+        pet_seq_band(&seq, 0, 0);
+        seq_update();
+    }
+    prev_n = n;
 }
 
 static void key_down(uint32_t k, uint32_t held_now)
@@ -1922,7 +2158,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     }
     post(EV_ON, (uint32_t)note, 100u);
     ui.key_sounding[k] = (uint8_t)note;
-    if (ui.duet && ui.mode == MODE_HOME) {   /* the duet: it sings a harmony to each note you play */
+    if (ui.jam == JAM_DUET && ui.mode == MODE_HOME) {   /* the duet: it sings a harmony to each note you play */
         ui.harm[k] = harmony_note((uint32_t)note);
         post(EV_PET_ON, ui.harm[k], 84u);
     }
@@ -1943,6 +2179,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     ui.look_y = 0.6f;
     habits_on_key(note, held_now);
     harmony_key(note);
+    trade_note_on(note, popcount(held_now));
     /* the lullaby: slow, low, legato */
     if (note < 60 && ui.last_note >= 0 && ui.last_note < 60 && ui.now - ui.last_on_at >= 350u &&
         ((ui.keys >> ui.last_key & 1u) || ui.now - ui.last_off_at < 150u))   /* still held (legato), or just let go */
@@ -1991,6 +2228,7 @@ static void key_up(uint32_t k)
     post(EV_OFF, note, 0);
     if (ui.harm[k]) { post(EV_PET_OFF, ui.harm[k], 0); ui.harm[k] = 0; }
     events_key(note, held, 0);
+    trade_note_off((int32_t)note);
     if (held >= 1500u) habit(H_AMBIENT, 2);  /* long pads */
     else if (held >= 350u && seq.st_singing && !(ui.keys & ~(1u << k)) &&
              pet_music_note_in_mode((uint8_t)note, seq.st_root_pc, (PetMode)seq.st_mode))
@@ -2220,7 +2458,8 @@ static void pressed(uint32_t b)
         post(EV_TONE, rec.tone, 0);
         post(EV_RAIN, 0, 0);
         art_select(pet.theme);
-        ui.visitor = ui.duet = ui.frenzy = ui.auto_visit = 0;
+        ui.visitor = ui.frenzy = ui.auto_visit = 0;
+        ui.jam = 0;
         post(EV_VISITOR, ENGINE_COUNT, 0);
         ui.ev = EV_NONE;
         ui.ev_at = ui.song_at = 0;
@@ -2278,12 +2517,16 @@ static void pressed(uint32_t b)
             rec.harmony = (uint8_t)((rec.harmony + 1u) % HARM_COUNT);
             rec_dirty = 1;
             ui.save_at = ui.now + 3000u;
-            ui.duet = 1;
+            ui.jam = JAM_DUET;
             app_say("DUET HARMONY", rec.harmony ? HARM_NAME[rec.harmony] : HARM_NAME[harmony_kind()]);
             break;
         }
-        ui.duet = (uint8_t)!ui.duet;
-        app_say("DUET", ui.duet ? HARM_NAME[harmony_kind()] : "OFF");
+        ui.jam = (uint8_t)((ui.jam + 1u) % JAM_COUNT);   /* off, duet, trade, bandleader */
+        trade_reset();
+        pet_seq_band(&seq, 0, 0);
+        app_say(ui.jam == JAM_DUET ? "DUET" : ui.jam == JAM_TRADE ? "TRADE" : ui.jam == JAM_BAND ? "BANDLEADER" : "JAMMING",
+                ui.jam == JAM_DUET ? HARM_NAME[harmony_kind()] : ui.jam == JAM_TRADE ? "PLAY A PHRASE, THEN LISTEN" :
+                ui.jam == JAM_BAND ? "HOLD CHORDS: IT SOLOS" : "OFF");
         break;
     case B_ENV: start_feed(); break;
     case B_LFO: start_bounce(); break;
@@ -2344,7 +2587,8 @@ static void pressed(uint32_t b)
             pet.theme = theme;
             pet.session_day = 1;
             ui.mode = MODE_HATCH;
-            ui.visitor = ui.duet = 0;
+            ui.visitor = 0;
+            ui.jam = 0;
             pet_save();
             seq_update();
             app_say("FRESH START", "CHOOSE AN EGG");
@@ -2451,7 +2695,7 @@ static void lights(void)
         if (ui.mode == MODE_BOUNCE && ui.octave)   /* the keys jumped: the octave button that way glows */
             dimb |= 1u << (ui.octave > 0 ? B_OCTUP : B_OCTDN);
         b = (ui.mode == MODE_BOUNCE && ui.octave ? 1u << (ui.octave > 0 ? B_OCTUP : B_OCTDN) : 0u) |
-            (ui.duet ? 1u << B_SEQ : 0u) | (ui.visitor ? 1u << B_ARP : 0u) | (ui.frenzy ? 1u << B_FX : 0u) |
+            (ui.jam ? 1u << B_SEQ : 0u) | (ui.visitor ? 1u << B_ARP : 0u) | (ui.frenzy ? 1u << B_FX : 0u) |
             (ui.mode == MODE_FEED || ui.mode == MODE_DINER ? 1u << B_ENV : 0u) | (ui.mode == MODE_BOUNCE ? 1u << B_LFO : 0u) |
             (ui.mode == MODE_HURDLE ? 1u << B_REC : 0u) | (seq.st_singing ? LED_PLAY_GREEN : 0u) |
             (pet_dirty ? 1u << B_SAVE : 0u);
@@ -2483,6 +2727,9 @@ void app_frame(void)
     ui.tick_at = ui.now;
     events_step();
     harmony_step();
+    trade_step();
+    band_step();
+    pet_seq_mute_melody(&seq, ui.ans_n > 0);   /* its answer, not its song's tune */
     switch (ui.mode) {
     case MODE_BOUNCE: bounce_step(); break;
     case MODE_HURDLE: hurdle_step(); break;
@@ -2498,7 +2745,7 @@ void app_frame(void)
     }
     {                                    /* the duet's minutes */
         static uint32_t duet_ms;
-        if (ui.duet && ui.mode == MODE_HOME && ui.keys) {
+        if (ui.jam == JAM_DUET && ui.mode == MODE_HOME && ui.keys) {
             if ((duet_ms += 16u) >= 1000u) {
                 duet_ms = 0;
                 rec.duet_s++;
@@ -2615,14 +2862,27 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "bpm")) *got = ui.bpm;
     else if (!strcmp(what, "themes")) *got = (int)art_count();
     else if (!strcmp(what, "user_theme")) *got = (int)art_user;
-    else if (!strcmp(what, "awards")) *got = (int)popcount(rec.awards);
+    else if (!strcmp(what, "awards")) *got = (int)(popcount(rec.awards) + popcount(rec.awards_hi));
     else if (!strncmp(what, "award", 5)) *got = has_award((uint32_t)atoi(what + 5));
     else if (!strcmp(what, "inst")) *got = rec.inst;
     else if (!strcmp(what, "notes")) *got = (int)rec.notes;
     else if (!strcmp(what, "hof")) *got = rec.hof_n;
     else if (!strcmp(what, "pets")) *got = rec.pets;
     else if (!strcmp(what, "page")) *got = ui.page;
-    else if (!strcmp(what, "duet")) *got = ui.duet;
+    else if (!strcmp(what, "duet")) *got = ui.jam == JAM_DUET;
+    else if (!strcmp(what, "jam")) *got = ui.jam;
+    else if (!strcmp(what, "trades")) *got = (int32_t)ui.trades;
+    else if (!strcmp(what, "answering")) *got = ui.ans_n > 0;
+    else if (!strcmp(what, "band")) *got = seq.band_pcs;
+    else if (!strcmp(what, "band_chord_pct")) *got = band_notes ? (int32_t)(band_in * 100u / band_notes) : -1;
+    else if (!strcmp(what, "band_notes")) *got = (int32_t)band_notes;
+    else if (!strcmp(what, "mel_mute")) *got = seq.mel_mute;
+    else if (!strcmp(what, "seq_updates")) *got = (int32_t)seq_updates;
+    else if (!strcmp(what, "mel_ons")) *got = (int32_t)mel_ons;
+    else if (!strcmp(what, "bar")) *got = (int32_t)seq.bar;
+    else if (!strcmp(what, "band_energy")) *got = seq.band_energy;
+    else if (!strcmp(what, "locked")) *got = seq.quiet_bars;
+    else if (!strcmp(what, "cadence")) *got = seq.cadence;
     else if (!strcmp(what, "event")) *got = ui.ev;
     else if (!strcmp(what, "musician")) *got = rec.musician;
     else if (!strcmp(what, "mixhelp")) *got = rec.mixhelp;

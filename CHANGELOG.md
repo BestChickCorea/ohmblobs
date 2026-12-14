@@ -16,6 +16,22 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-13
+
+Harmony, phase 2 of 4: jamming.
+- SEQ cycles Duet, Trade, Bandleader, off (it was the duet alone). SEL + SEQ still picks the duet's interval.
+- Trade (call and response): play a phrase (up to 8 notes) and pause a beat; it answers in your rhythm. A baby
+  echoes (sometimes a wrong note); a teen moves it up or flips it; an unresolved phrase gets an answer that comes
+  home; each adult answers its own way (jazz chromatic steps and swing, metal an octave down tremolo-picked to the
+  flat 2, DJ stutters, folk thirds, ambient stretched, chiptune arpeggios, crooner held). Its song's tune rests
+  while it answers; the backing plays on. Play over it and it stops to listen.
+- Traded phrases count toward adult styles: chords, fast runs, 4ths and 5ths, long holds, held notes in key, a
+  steady repeated note, the flat 2 while sick; plus a point toward its current leaning.
+- Bandleader: hold chords and it solos over them, mostly from your chord's notes with passing tones between; long
+  pads make it spacious, quick stabs make it busy, with runs up through your chord. It plays on while you lead.
+- Quick echoes: playing a short phrase over its song, then pausing, sometimes gets it echoed back.
+- Three new awards: Smooth Landing, Trading Fours, Bandleader (33 in all; there's room in the records for more).
+
 ## [0.15.0] - 2026-12-13
 
 Harmony, phase 1 of 4.

@@ -476,7 +476,8 @@ PET_RAM_FUNC static void turing_clock(PetSeq *s)
     else if (s->sec_flags & SEC_WILD) chaos = (uint8_t)(chaos < 40u ? 120u : (chaos > 85u ? 255u : chaos * 3u));
     else chaos = (uint8_t)(chaos / 4u);  /* a motif keeps its shape, so a section can come back */
     if (chaos < p->chaos_floor) chaos = p->chaos_floor;
-    if (is_locked(s) && !s->breaking) chaos = 0;
+    if (s->band_pcs && chaos < 70u) chaos = 70;   /* leading: it improvises, it doesn't lock to a loop */
+    if (is_locked(s) && !s->breaking && !s->band_pcs) chaos = 0;
 
     bit = (uint16_t)((s->reg >> (len - 1u)) & 1u);
     if (chaos && (uint8_t)(xorshift32(&s->rng) >> 24) < chaos) bit ^= 1u;
@@ -604,6 +605,38 @@ PET_RAM_FUNC static void step_bell(PetSeq *s)         /* Velvet 12/8 */
     s->arp_idx++;
 }
 
+/* Bandleader: strong steps (and 3 in 4 of the rest) take a note of your chord; the others a passing note of the
+ * scale. Long pads: fewer, longer notes; rhythmic stabs: busy, with little runs up through your chord. */
+PET_RAM_FUNC static void step_band(PetSeq *s)
+{
+    const PetSeqProfile *p = &s->live.prof;
+    uint16_t held = s->band_pcs, scale = 0, use;
+    uint8_t e = s->band_energy, pcs[12], n = 0, i, pc, root = p->root_pc;
+    int16_t note, base = (int16_t)(p->root_midi + 12 - (int16_t)root);   /* C of its melody octave */
+    uint16_t len;
+    if (s->run_left) {                   /* a run: up through your chord's notes */
+        for (i = 1; i <= 12u; i++)
+            if (held >> ((s->run_note + i) % 12u) & 1u) break;
+        s->run_note = (uint8_t)(s->run_note + i);
+        note_on(s, PET_LANE_MELODY, s->run_note, 88, 2);
+        s->run_left--;
+        return;
+    }
+    turing_clock(s);
+    if ((xorshift32(&s->rng) >> 24) >= (e == 0 ? 130u : e == 1 ? 190u : 250u)) return;   /* rest (by chance, not the register: its high bits can sit high) */
+    for (i = 0; i < p->scale.count; i++) scale = (uint16_t)(scale | 1u << ((root + p->scale.semis[i]) % 12u));
+    use = ((s->mel_step & 1u) == 0 || (s->reg & 3u) != 0) ? held : (uint16_t)(scale & ~held);
+    if (!use) use = held;
+    for (pc = 0; pc < 12u; pc++) if (use >> pc & 1u) pcs[n++] = pc;
+    if (!n) return;
+    pc = pcs[(s->reg >> 4) % n];
+    note = (int16_t)(base + pc + ((s->reg >> 10) & 1u ? 12 : 0));
+    len = (uint16_t)(e == 0 ? p->note_len * 3u + 2u : e == 1 ? p->note_len : 2u);
+    note_on(s, PET_LANE_MELODY, note, (uint8_t)(s->mel_step == 0 ? 108 : 90), len);
+    s->st_degree = (int8_t)pc;
+    if (e == 2 && (xorshift32(&s->rng) >> 24) < 40u) { s->run_left = 3; s->run_note = (uint8_t)note; }
+}
+
 PET_RAM_FUNC static void step_melody(PetSeq *s)
 {
     const PetSeqProfile *p = &s->live.prof;
@@ -621,6 +654,7 @@ PET_RAM_FUNC static void step_melody(PetSeq *s)
         }
         return;
     }
+    if (s->band_pcs) { step_band(s); return; }   /* you lead: it solos over your chords */
     if (f & PSF_OCT_BASS) {
         int16_t root = deg_note(s, -24, p->prog[s->prog_idx & 3u]);
         uint8_t odd = s->mel_step & 1u;
@@ -896,7 +930,7 @@ PET_RAM_FUNC static void pulse(PetSeq *s)
     if (s->singing) {
         uint8_t at = (s->mel_step & 1u) ? p->swing : 0;
         if (s->mel_phase == at && s->live.ctl.resident != ENGINE_THUMP_DRUM &&
-            !(s->sec_flags & SEC_DRUMS_ONLY))
+            !(s->sec_flags & SEC_DRUMS_ONLY) && !s->mel_mute)
             step_melody(s);
         if (p->drum_steps && s->drum_idx < p->drum_steps && !(s->sec_flags & SEC_NO_DRUMS) &&
             !(s->cadence && s->drum_idx > 0)) {    /* the last bar: one final hit */
@@ -1000,3 +1034,10 @@ uint16_t pet_seq_process(PetSeq *s, uint16_t nframes, PetSeqEmitFn emit, void *c
     s->st_beat    = s->beat_idx;
     return s->n_events;
 }
+
+void pet_seq_band(PetSeq *s, uint16_t pcs, uint8_t energy)
+{
+    s->band_energy = energy > 2u ? 2u : energy;
+    s->band_pcs = (uint16_t)(pcs & 0xFFFu);
+}
+void pet_seq_mute_melody(PetSeq *s, int mute) { s->mel_mute = mute ? 1u : 0u; }
