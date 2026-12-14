@@ -68,3 +68,80 @@ int pet_music_note_in_mode(uint8_t note, uint8_t root_pc, PetMode mode)
 {
     return (pet_music_pc_mask(root_pc, mode) >> (note % 12u)) & 1u;
 }
+
+/* ---- chords ------------------------------------------------------------- */
+uint8_t pet_degree_pc(uint8_t root_pc, PetMode mode, int16_t degree)
+{
+    const PetScale *sc = &pet_scales[mode < PET_MODE_COUNT ? mode : PET_MODE_IONIAN];
+    int16_t n = (int16_t)sc->count, d = (int16_t)(((degree % n) + n) % n);
+    return (uint8_t)((root_pc + sc->semis[d]) % 12u);
+}
+uint16_t pet_chord_in_mode(uint8_t root_pc, PetMode mode, int16_t degree, uint8_t notes)
+{
+    uint16_t m = 0;
+    uint8_t i;
+    for (i = 0; i < notes; i++) m = (uint16_t)(m | 1u << pet_degree_pc(root_pc, mode, (int16_t)(degree + 2 * i)));
+    return m;
+}
+int pet_pc_degree(uint8_t root_pc, PetMode mode, uint8_t pc)
+{
+    const PetScale *sc = &pet_scales[mode < PET_MODE_COUNT ? mode : PET_MODE_IONIAN];
+    uint8_t i;
+    for (i = 0; i < sc->count; i++)
+        if ((root_pc + sc->semis[i]) % 12u == pc % 12u) return i;
+    return -1;
+}
+
+static const uint16_t k_chord_shape[CHORD_QUALITY_COUNT] = {   /* intervals above the root, as bits */
+    [CHORD_MAJ] = 1u | 1u << 4 | 1u << 7,          [CHORD_MIN] = 1u | 1u << 3 | 1u << 7,
+    [CHORD_DIM] = 1u | 1u << 3 | 1u << 6,          [CHORD_AUG] = 1u | 1u << 4 | 1u << 8,
+    [CHORD_SUS2] = 1u | 1u << 2 | 1u << 7,         [CHORD_SUS4] = 1u | 1u << 5 | 1u << 7,
+    [CHORD_FIVE] = 1u | 1u << 7,
+    [CHORD_MAJ7] = 1u | 1u << 4 | 1u << 7 | 1u << 11, [CHORD_DOM7] = 1u | 1u << 4 | 1u << 7 | 1u << 10,
+    [CHORD_MIN7] = 1u | 1u << 3 | 1u << 7 | 1u << 10, [CHORD_HALFDIM7] = 1u | 1u << 3 | 1u << 6 | 1u << 10,
+    [CHORD_DIM7] = 1u | 1u << 3 | 1u << 6 | 1u << 9,  [CHORD_MINMAJ7] = 1u | 1u << 3 | 1u << 7 | 1u << 11,
+    [CHORD_7SUS4] = 1u | 1u << 5 | 1u << 7 | 1u << 10,
+    [CHORD_ADD9] = 1u | 1u << 2 | 1u << 4 | 1u << 7,
+    [CHORD_DOM9] = 1u | 1u << 2 | 1u << 4 | 1u << 7 | 1u << 10,
+    [CHORD_MAJ9] = 1u | 1u << 2 | 1u << 4 | 1u << 7 | 1u << 11,
+    [CHORD_MIN9] = 1u | 1u << 2 | 1u << 3 | 1u << 7 | 1u << 10,
+};
+static const char *const k_chord_suffix[CHORD_QUALITY_COUNT] = {
+    "", "m", "dim", "aug", "sus2", "sus4", "5", "maj7", "7", "m7", "m7b5", "dim7", "m(maj7)", "7sus4",
+    "add9", "9", "maj9", "m9" };
+/* Seventh chords played without their fifth still count (a "shell": root, 3rd, 7th) */
+static const uint16_t k_shell[CHORD_QUALITY_COUNT] = {
+    [CHORD_MAJ7] = 1u | 1u << 4 | 1u << 11, [CHORD_DOM7] = 1u | 1u << 4 | 1u << 10, [CHORD_MIN7] = 1u | 1u << 3 | 1u << 10 };
+
+static uint16_t rotate_down(uint16_t m, uint8_t by)   /* the mask, with pitch class "by" as 0 */
+{
+    by %= 12u;
+    return (uint16_t)(((m >> by) | (m << (12u - by))) & 0xFFFu);
+}
+int pet_chord_name(uint16_t pc_mask, uint8_t bass_pc, uint8_t *root, uint8_t *quality)
+{
+    int found = 0;
+    uint8_t r, q, pass;
+    pc_mask &= 0xFFFu;
+    if (!pc_mask) return 0;
+    for (pass = 0; pass < 2 && !found; pass++) {          /* first the bass as the root, then any */
+        for (r = 0; r < 12u && !found; r++) {
+            uint8_t rr = pass == 0 ? (uint8_t)(bass_pc % 12u) : r;
+            uint16_t rel;
+            if (!(pc_mask >> rr & 1u)) { if (pass == 0) break; continue; }
+            rel = rotate_down(pc_mask, rr);
+            for (q = 0; q < CHORD_QUALITY_COUNT; q++)
+                if (rel == k_chord_shape[q] || (k_shell[q] && rel == k_shell[q])) {
+                    *root = rr; *quality = q; found = 1; break;
+                }
+            if (pass == 0) break;
+        }
+    }
+    return found;
+}
+const char *pet_chord_suffix(uint8_t quality) { return quality < CHORD_QUALITY_COUNT ? k_chord_suffix[quality] : "?"; }
+int pet_chord_is_minorish(uint8_t q)
+{
+    return q == CHORD_MIN || q == CHORD_DIM || q == CHORD_MIN7 || q == CHORD_HALFDIM7 || q == CHORD_DIM7 ||
+           q == CHORD_MINMAJ7 || q == CHORD_MIN9;
+}

@@ -300,6 +300,10 @@ static struct {
     uint16_t bpm;
     uint8_t chaos, duet, frenzy, visitor;          /* visitor: 0 none, else SynthEngineType + 1 */
     uint8_t leaning_was;                           /* the leaning at the last pet-hour */
+    /* harmony (0.15.0): the chord you hold, the song's chord, the Target Star, the Cadence Cure */
+    uint8_t chord_root, chord_q, chord_ok, chord_n_seen, star_pc, star_hit, tense_note;
+    uint32_t chord_at, star_at, dom_at, tense_at, tiptoe_until, sparkle_at, sparkle_big, chime_off_at, praise_at;
+    uint16_t cure_h;                               /* the pet-hour (+1) of the last Cadence Cure */
     uint8_t persona_preview;                       /* K4: hear an adult persona before it evolves */
     int8_t octave;
     int32_t knob_turns;                            /* K1/K2 detents: the DJ habit */
@@ -550,7 +554,7 @@ static void rec_load(void)
     }
     if (rec.magic != REC_MAGIC || rec.hof_n > HOF_N) rec_defaults();
     if (rec.pace > 2u || rec.echo > 127u || rec.tone > 127u) rec_settings_defaults();
-    if (rec.musician > 1u || rec.mixhelp > 1u || rec.mix_edited > 1u) rec_sound_defaults();
+    if (rec.musician > 2u || rec.mixhelp > 1u || rec.mix_edited > 1u) rec_sound_defaults();
 }
 static void sound_apply(uint32_t slot)   /* your edits to one Preset DNA, into the voice (or its own, if none) */
 {
@@ -692,7 +696,8 @@ static void setting_say(void)
                 rec.sandbox ? "PREVIEWS BELOW; NO AWARDS" : "THE PET GROWS ON ITS OWN");
         break;
     case SET_PACE: app_say("PET TIME", PACE_NAME[rec.pace % 3u]); break;
-    case SET_MUSICIAN: app_say(rec.musician ? "MUSICIAN MODE: ON" : "MUSICIAN MODE: OFF", rec.musician ? "NO HINTS: PLAY BY EAR" : "KEYS LIT: THE NOTES TO PLAY"); break;
+    case SET_MUSICIAN: app_say(rec.musician == 1u ? "MUSICIAN MODE: DARK" : rec.musician == 2u ? "MUSICIAN MODE: SOFT" : "MUSICIAN MODE: OFF",
+                               rec.musician == 1u ? "NO KEYS LIT: ALL BY EAR" : rec.musician == 2u ? "ONLY HOME'S KEYS GLOW" : "KEYS LIT: THE NOTES TO PLAY"); break;
     case SET_MIX: app_say(rec.mixhelp ? "MIX HELPER: ON" : "MIX HELPER: OFF", rec.mixhelp ? "EVEN, SOFTER, YOU ON TOP" : "RAW: AS THE ENGINES MAKE IT"); break;
     case SET_SICK: {
         char t[8];
@@ -717,7 +722,8 @@ static void setting_change(int32_t d)
         if (!rec.sandbox) ui.persona_preview = 0;   /* (back to what it really is) */
         break;
     case SET_PACE: rec.pace = (uint8_t)((rec.pace + 3u + (d > 0 ? 1u : 2u)) % 3u); break;
-    case SET_MUSICIAN: rec.musician = (uint8_t)!rec.musician; break;
+    case SET_MUSICIAN: rec.musician = (uint8_t)(d > 0 ? (rec.musician == 0u ? 2u : rec.musician == 2u ? 1u : 0u)
+                                                     : (rec.musician == 0u ? 1u : rec.musician == 1u ? 2u : 0u)); break;   /* OFF, SOFT, DARK */
     case SET_MIX: rec.mixhelp = (uint8_t)!rec.mixhelp; pv_mix_help(rec.mixhelp); break;
     case SET_SICK: pet.sickness = stat_add(pet.sickness, d * 5); pet_dirty = 1; seq_update(); break;
     case SET_ADULT:
@@ -986,6 +992,7 @@ static void feed_note(uint32_t note)
         }
         ui.ate_at_h = pet.age_h;
         if (m == PET_MODE_PHRYGIAN || m == PET_MODE_LOCRIAN) { pet.sickness = stat_add(pet.sickness, 4); habit(H_METAL, 2); }
+        else if (m == PET_MODE_LYDIAN) pet.sickness = stat_add(pet.sickness, -3);   /* sweet meals soothe */
         else habit(m == PET_MODE_DORIAN ? H_JAZZ : H_FOLK, (uint32_t)score / 25u);
         go_home();
         pet_dirty = 1;
@@ -1779,6 +1786,133 @@ static void habits_on_key(int32_t note, uint32_t held_now)
     if (pet.sickness >= 50u && pet_music_note_in_mode((uint8_t)note, ui.day_root, PET_MODE_PHRYGIAN)) habit_key(H_METAL, 1);
 }
 
+/* ------------------------------------------------------------------ harmony --- */
+/* The chord you hold (a badge names it), the song's chord (Safe Islands: its notes light bright; Stepping Stones:
+ * the rest of the scale, dim; a baby sees only the pentatonic), the Target Star (a teen's 3rd, an adult's 7th,
+ * blinking as each chord arrives), and the Cadence Cure (V then I, in the Key of the Day: METAL -10, once an hour). */
+#define CHORD_SHOW_MS 1500u
+#define STAR_MS 900u
+static uint32_t pcs_keys(uint16_t pcs)   /* the keys whose notes are in these pitch classes */
+{
+    uint32_t m = 0, k;
+    for (k = 0; k < NKEYS; k++)
+        if (pcs >> ((uint32_t)key_note(k) % 12u) & 1u) m |= 1u << k;
+    return m;
+}
+static uint16_t song_chord_pcs(void)     /* the chord the song is on (0: none, or not a seven-note mode) */
+{
+    uint8_t mode = seq.st_home_mode;
+    if (!seq.st_singing || mode >= PET_MODE_COUNT || pet_scales[mode].count != 7u) return 0;
+    return pet_chord_in_mode(seq.st_root_pc, (PetMode)mode, seq.st_chord, pet.stage == STAGE_ADULT ? 4u : 3u);
+}
+static uint16_t stepping_pcs(void)       /* the song's scale; for a baby, its pentatonic (nothing harsh) */
+{
+    uint8_t mode = seq.st_home_mode, i;
+    uint16_t m = 0;
+    if (pet.stage != STAGE_BABY || mode > PET_MODE_LOCRIAN) return pet_music_pc_mask(seq.st_root_pc, (PetMode)mode);
+    {
+        static const uint8_t MAJ[5] = {0, 1, 2, 4, 5}, MIN[5] = {0, 2, 3, 4, 6};   /* degrees */
+        int bright = mode == PET_MODE_IONIAN || mode == PET_MODE_LYDIAN || mode == PET_MODE_MIXOLYDIAN;
+        for (i = 0; i < 5u; i++)
+            m = (uint16_t)(m | 1u << pet_degree_pc(seq.st_root_pc, (PetMode)mode, bright ? MAJ[i] : MIN[i]));
+    }
+    return m;
+}
+static int cure_ready(void) { return pet.sickness > 0u && ui.cure_h != (uint16_t)(pet.age_h + 1u); }
+static void chime(void)                  /* a little golden chime */
+{
+    post(EV_BIRD_ON, 96u, 70u);
+    ui.chime_off_at = ui.now + 220u;
+}
+static void praise(int big)              /* a sparkle; now and then a bit of joy */
+{
+    ui.sparkle_at = ui.now ? ui.now : 1u;
+    ui.sparkle_big = (uint32_t)big;
+    if (big && ui.now - ui.praise_at > 8000u) {
+        ui.praise_at = ui.now;
+        pet.happiness = stat_add(pet.happiness, 1);
+        pet_dirty = 1;
+    }
+}
+static void cadence_cure(void)
+{
+    if (ui.mode != MODE_HOME) return;
+    ui.bob = 1.0f;
+    if (cure_ready()) {
+        pet.sickness = stat_add(pet.sickness, -10);
+        pet.happiness = stat_add(pet.happiness, 4);
+        ui.cure_h = (uint16_t)(pet.age_h + 1u);
+        pet_dirty = 1;
+        seq_update();
+        praise(1);
+        chime();
+        app_say("AHH... HOME", "V TO I: THE METAL COOLS");
+    } else if (pet.sickness > 0u) app_say("SO MUCH CALMER", "ONE CURE AN HOUR");
+    else app_say("HOME!", "V TO I");
+}
+static void new_chord(uint8_t root, uint8_t q)   /* you've just made a chord */
+{
+    uint8_t dom = (uint8_t)((ui.day_root + 7u) % 12u);
+    (void)q;
+    if (root == dom) ui.dom_at = ui.now ? ui.now : 1u;
+    else if (root == ui.day_root && ui.dom_at && ui.now - ui.dom_at < 4000u) { ui.dom_at = 0; cadence_cure(); }
+}
+static void harmony_step(void)
+{
+    uint32_t n = 0, k, bass = 99;
+    uint16_t pcs = 0;
+    if (seq.st_singing && seq.st_chord_n != ui.chord_n_seen) {   /* the song moved to a new chord */
+        ui.chord_n_seen = seq.st_chord_n;
+        if (pet.stage >= STAGE_TEEN && song_chord_pcs()) {
+            ui.star_at = ui.now ? ui.now : 1u;
+            ui.star_hit = 0;
+            ui.star_pc = pet_degree_pc(seq.st_root_pc, (PetMode)seq.st_home_mode,
+                                       (int16_t)(seq.st_chord + (pet.stage == STAGE_ADULT ? 6 : 2)));
+        }
+    }
+    for (k = 0; k < NKEYS; k++)
+        if (ui.keys >> k & 1u) {
+            uint32_t note = (uint32_t)key_note(k);
+            n++;
+            pcs = (uint16_t)(pcs | 1u << (note % 12u));
+            if (bass == 99u || note < bass) bass = note;
+        }
+    if (n >= 2u) {
+        uint8_t r, q;
+        if (pet_chord_name(pcs, (uint8_t)(bass % 12u), &r, &q)) {
+            if (!ui.chord_ok || r != ui.chord_root || q != ui.chord_q || ui.now - ui.chord_at > CHORD_SHOW_MS) {
+                ui.chord_root = r; ui.chord_q = q; ui.chord_ok = 1;
+                new_chord(r, q);
+            }
+            ui.chord_at = ui.now;
+        }
+    }
+    if (ui.chord_ok && ui.now - ui.chord_at > CHORD_SHOW_MS) ui.chord_ok = 0;
+    if (ui.chime_off_at && (int32_t)(ui.now - ui.chime_off_at) >= 0) { post(EV_BIRD_OFF, 96u, 0); ui.chime_off_at = 0; }
+}
+static void harmony_key(int32_t note)    /* a note you play over its song: chord tones sparkle; tension leans in */
+{
+    uint16_t ch = song_chord_pcs();
+    uint32_t pc = (uint32_t)note % 12u;
+    if (ui.mode != MODE_HOME || !ch) return;
+    if (ui.star_at && ui.now - ui.star_at < STAR_MS && pc == ui.star_pc && !ui.star_hit) {   /* on the change */
+        ui.star_hit = 1;
+        chime();
+        praise(1);
+        return;
+    }
+    if (ch >> pc & 1u) {                 /* a Safe Island */
+        int smooth = ui.tense_at && ui.now - ui.tense_at < 900u &&
+                     (note - (int32_t)ui.tense_note <= 2 && (int32_t)ui.tense_note - note <= 2);
+        ui.tense_at = 0;
+        praise(smooth);                  /* from a tension note, a step into the chord: a Smooth Landing */
+    } else {                             /* a tension note: up on its tiptoes, curious */
+        ui.tiptoe_until = ui.now + 600u;
+        ui.tense_at = ui.now ? ui.now : 1u;
+        ui.tense_note = (uint8_t)note;
+    }
+}
+
 static void key_down(uint32_t k, uint32_t held_now)
 {
     int32_t note = key_note(k);
@@ -1808,6 +1942,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     ui.look_x = ((float)k - 13.0f) / 13.0f;   /* it looks at the key you play */
     ui.look_y = 0.6f;
     habits_on_key(note, held_now);
+    harmony_key(note);
     /* the lullaby: slow, low, legato */
     if (note < 60 && ui.last_note >= 0 && ui.last_note < 60 && ui.now - ui.last_on_at >= 350u &&
         ((ui.keys >> ui.last_key & 1u) || ui.now - ui.last_off_at < 150u))   /* still held (legato), or just let go */
@@ -2261,7 +2396,8 @@ static void lights(void)
     switch (ui.mode) {
     case MODE_FEED: if (!rec.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)FOODS[ui.food].mode); break;
     case MODE_DINER: if (!rec.musician) dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.day_mode) & ~0xFFFu; break;
-    case MODE_HOME:
+    case MODE_HOME: {
+        uint16_t ch;
         if (rec.musician) break;
         if (ui.ev == EVT_POSTCARD) {     /* a song request: only its mode's keys, the roots bright */
             uint32_t root = 0;
@@ -2269,8 +2405,24 @@ static void lights(void)
                 if ((uint32_t)(PET_KEY_LOWEST_NOTE + k) % 12u == ui.day_root) root |= 1u << k;
             dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.req_mode);
             lit |= dim & root;
+        } else if (pet.sickness >= 25u && cure_ready()) {   /* the Cadence Cure: V's keys, then I's */
+            uint16_t v = (uint16_t)(1u << (ui.day_root + 7u) % 12u | 1u << (ui.day_root + 11u) % 12u |
+                                    1u << (ui.day_root + 2u) % 12u);   /* a major V, whatever the mode */
+            uint16_t i = pet_chord_in_mode(ui.day_root, (PetMode)ui.day_mode, 0, 3);
+            dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.day_mode);
+            lit |= pcs_keys(ui.dom_at && ui.now - ui.dom_at < 4000u ? i : v);
+        } else if ((ch = song_chord_pcs()) != 0) {   /* Safe Islands bright, Stepping Stones dim */
+            uint32_t chk = pcs_keys(ch);
+            dim = pcs_keys(stepping_pcs()) & ~chk;
+            lit |= chk;
+            if (ui.star_at && ui.now - ui.star_at < STAR_MS && !ui.star_hit && pet.stage >= STAGE_TEEN) {
+                uint32_t star = pcs_keys((uint16_t)(1u << ui.star_pc));   /* the Target Star blinks */
+                if ((ui.now / 90u) & 1u) lit &= ~star;
+                else lit |= star;
+            }
         } else dim = pet_music_key_led_mask(seq.st_root_pc, (PetMode)seq.st_mode);
         break;
+    }
     case MODE_HURDLE: {                  /* the whole bed flashes on the beat */
         int32_t off = (int32_t)(ui.now - ui.beat0), p = (int32_t)ui.period, e = off - ((off + p / 2) / p) * p;
         if (off > -p / 2 && off < (int32_t)HURDLES * p && e > -70 && e < 70) lit |= (1u << NKEYS) - 1u;
@@ -2279,8 +2431,10 @@ static void lights(void)
     case MODE_TANTRUM: if ((ui.anim / 4u) & 1u) dim = (1u << NKEYS) - 1u; break;
     default: break;
     }
-    if (s >= 0 && (k = note_key(s)) >= 0 && !rec.musician && ui.mode != MODE_BOUNCE)
-        lit |= 1u << k;                  /* the note it sings now (not in Contour Bounce: that's by ear) */
+    if (s >= 0 && (k = note_key(s)) >= 0 && !rec.musician && ui.mode != MODE_BOUNCE && ui.mode != MODE_HOME)
+        lit |= 1u << k;                  /* the note it sings now (not at home: the chords light there; not in Bounce) */
+    if (rec.musician == 2u && (ui.mode == MODE_HOME || ui.mode == MODE_FEED || ui.mode == MODE_DINER))
+        dim |= pcs_keys((uint16_t)(1u << ui.day_root));   /* Musician mode, Soft: only home's keys, dim */
     if (ui.mode == MODE_HATCH) {
         dimb = 1u << B_PLAY;
         b = (ui.now / 500u & 1u) ? 1u << B_PLAY : 0u;
@@ -2328,6 +2482,7 @@ void app_frame(void)
     clock_step(ui.now - ui.tick_at);
     ui.tick_at = ui.now;
     events_step();
+    harmony_step();
     switch (ui.mode) {
     case MODE_BOUNCE: bounce_step(); break;
     case MODE_HURDLE: hurdle_step(); break;
@@ -2444,7 +2599,6 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "mode")) *got = ui.mode;
     else if (!strcmp(what, "hunger")) *got = pet.hunger;
     else if (!strcmp(what, "happiness")) *got = pet.happiness;
-    else if (!strcmp(what, "sickness")) *got = pet.sickness;
     else if (!strcmp(what, "gremlins")) *got = ui.gremlins;
     else if (!strcmp(what, "singing")) *got = seq.st_singing;
     else if (!strcmp(what, "seq_mode")) *got = seq.st_mode;
@@ -2472,6 +2626,19 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "event")) *got = ui.ev;
     else if (!strcmp(what, "musician")) *got = rec.musician;
     else if (!strcmp(what, "mixhelp")) *got = rec.mixhelp;
+    else if (!strcmp(what, "chord")) *got = ui.chord_ok ? (int32_t)(ui.chord_root * 100u + ui.chord_q) : -1;   /* root*100+quality */
+    else if (!strcmp(what, "day_root")) *got = ui.day_root;
+    else if (!strcmp(what, "day_mode")) *got = ui.day_mode;
+    else if (!strcmp(what, "sickness")) *got = pet.sickness;
+    else if (!strcmp(what, "safe_islands")) {   /* 1: the song's chord tones are lit, nothing else bright */
+        uint16_t ch = song_chord_pcs();
+        *got = ch && (lights_lit & ~ui.keys & pcs_keys(ch)) == pcs_keys(ch) ? 1 : 0;
+    }
+    else if (!strcmp(what, "cure_hint")) {      /* 1: V's keys lit; 2: I's */
+        uint16_t v = (uint16_t)(1u << (ui.day_root + 7u) % 12u | 1u << (ui.day_root + 11u) % 12u | 1u << (ui.day_root + 2u) % 12u);
+        uint16_t i = pet_chord_in_mode(ui.day_root, (PetMode)ui.day_mode, 0, 3);
+        *got = (lights_lit & pcs_keys(v)) == pcs_keys(v) ? 1 : (lights_lit & pcs_keys(i)) == pcs_keys(i) ? 2 : 0;
+    }
     else if (!strcmp(what, "snd_edited")) *got = rec.snd_edited;
     else if (!strcmp(what, "snd_slot")) *got = snd_slot;
     else if (!strcmp(what, "mix_edited")) *got = rec.mix_edited;

@@ -363,6 +363,44 @@ static void test_fatigue(void)
     }
 }
 
+/* Chords: named from pitch classes (the bass wins a tie), built from a mode's own notes */
+static uint16_t pcs(const int *n, int k) { uint16_t m = 0; for (int i = 0; i < k; i++) m |= (uint16_t)(1u << (n[i] % 12)); return m; }
+static int named(const int *n, int k, int want_root, int want_q)
+{
+    uint8_t r = 99, q = 99;
+    return pet_chord_name(pcs(n, k), (uint8_t)(n[0] % 12), &r, &q) && r == want_root && q == want_q;
+}
+static void test_chords(void)
+{
+    printf("[chords]\n");
+    { int n[] = {0, 4, 7};      CHECK(named(n, 3, 0, CHORD_MAJ), "C E G: C"); }
+    { int n[] = {4, 7, 12};     CHECK(named(n, 3, 0, CHORD_MAJ), "E G C (first inversion): still C"); }
+    { int n[] = {9, 12, 16, 19}; CHECK(named(n, 4, 9, CHORD_MIN7), "A C E G: Am7"); }
+    { int n[] = {7, 11, 14, 17}; CHECK(named(n, 4, 7, CHORD_DOM7), "G B D F: G7"); }
+    { int n[] = {11, 14, 17, 21}; CHECK(named(n, 4, 11, CHORD_HALFDIM7), "B D F A: Bm7b5"); }
+    { int n[] = {0, 3, 6, 9};   CHECK(named(n, 4, 0, CHORD_DIM7), "C Eb Gb A: Cdim7"); }
+    { int n[] = {0, 7};         CHECK(named(n, 2, 0, CHORD_FIVE), "C G: C5"); }
+    { int n[] = {0, 2, 7};      CHECK(named(n, 3, 0, CHORD_SUS2), "C D G over C: Csus2"); }
+    { int n[] = {0, 4, 11};     CHECK(named(n, 3, 0, CHORD_MAJ7), "C E B (a shell): Cmaj7"); }
+    { int n[] = {0, 1, 2};      uint8_t r, q; CHECK(!pet_chord_name(pcs(n, 3), 0, &r, &q), "C C# D: not a chord"); }
+    CHECK(pet_chord_in_mode(0, PET_MODE_DORIAN, 3, 3) == (1u << 5 | 1u << 9 | 1u << 0), "C Dorian's IV: F major");
+    CHECK(pet_chord_in_mode(0, PET_MODE_IONIAN, 4, 4) == (1u << 7 | 1u << 11 | 1u << 2 | 1u << 5), "C major's V7: G B D F");
+    CHECK(pet_pc_degree(0, PET_MODE_MIXOLYDIAN, 10) == 6 && pet_pc_degree(0, PET_MODE_IONIAN, 10) == -1, "Bb: Mixolydian's bVII, not in Ionian");
+    {   /* a baby's song walks its two chords (Dorian: i and IV) */
+        static PetSeq s; static Sink k; PetSeqControl c; int saw0 = 0, saw3 = 0, b;
+        memset(&k, 0, sizeof k); k.nframes = PET_AUDIO_BLOCK;
+        pet_seq_init(&s, 5); pet_seq_control_defaults(&c);
+        c.genre = GENRE_NONE; c.growth = 0; c.day_mode = PET_MODE_DORIAN; c.run_mode = PET_RUN_CONTINUOUS;
+        pet_seq_apply(&s, &c);
+        for (b = 0; b < 3000; b++) {
+            pet_seq_process(&s, PET_AUDIO_BLOCK, sink, &k);
+            if (s.st_chord == 0) saw0 = 1;
+            if (s.st_chord == 3) saw3 = 1;
+        }
+        CHECK(saw0 && saw3, "a baby's Dorian song: i and IV");
+    }
+}
+
 int main(void)
 {
     printf("sizeof(PetSeq)=%u bytes, sizeof(PetSeqShadow)=%u, sizeof(PetSeqEvent)=%u\n",
@@ -373,6 +411,7 @@ int main(void)
     test_lock();
     test_form();
     test_fatigue();
+    test_chords();
     test_inspiration();
     test_metal();
     test_frenzy_and_thump();

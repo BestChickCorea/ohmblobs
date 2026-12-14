@@ -1,0 +1,73 @@
+# Harmony: while it sings, the song's chord lights bright (Safe Islands); a chord you hold gets a name; and a
+# sick pet's keys show V then I: the Cadence Cure takes 10 METAL off, once a pet-hour. (The sim's day: C#.)
+wait 900
+tap PLAY
+wait 2400
+expect day_root 1
+tap PLAY
+wait 3000
+expect singing 1
+expect safe_islands 1
+shot harmony-islands.png
+tap PLAY
+wait 3000
+# a chord, named: C#, E, G# held (C# major or minor, by the day's mode; the root is C#)
+key 8 down
+key 12 down
+key 15 down
+wait 200
+expect chord 100
+shot harmony-badge.png
+key 8 up
+key 12 up
+key 15 up
+wait 2000
+# sick: Sandbox, METAL 50
+tap GLO
+turn SELECT 1
+turn PRESET 5
+turn SELECT 10
+tap HOME
+wait 300
+expect sickness 50
+expect cure_hint 1
+shot harmony-cure-v.png
+# V: G#, C, D#
+key 15 down
+key 19 down
+key 22 down
+wait 300
+expect chord 800
+key 15 up
+key 19 up
+key 22 up
+wait 200
+expect cure_hint 2
+# I: C#, E, G# (the day's own)
+key 8 down
+key 11 down
+key 15 down
+wait 300
+key 8 up
+key 11 up
+key 15 up
+wait 300
+expect sickness 40
+# again, the same hour: no more
+key 15 down
+key 19 down
+key 22 down
+wait 300
+key 15 up
+key 19 up
+key 22 up
+wait 200
+key 8 down
+key 11 down
+key 15 down
+wait 300
+key 8 up
+key 11 up
+key 15 up
+wait 300
+expect sickness 40

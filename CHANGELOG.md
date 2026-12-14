@@ -16,6 +16,24 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-13
+
+Harmony, phase 1 of 4.
+- Safe Islands and Stepping Stones: while it sings, the chord it's on lights bright and the rest of its scale dim,
+  moving with each change. A baby sees only the pentatonic. Its own sung notes no longer light the keys at home.
+- Babies and teens sing each mode's own chords (they used to stay on the root): a baby a two-chord vamp, a teen
+  four chords, around each mode's signature chord (Dorian's IV, Mixolydian's bVII, Lydian's II...). Adults' chords
+  are sevenths.
+- The Target Star (teens and adults): as each chord arrives, its 3rd (a teen's) or 7th (an adult's) blinks; hit it
+  on the change for a golden chime.
+- Landings: a chord tone sparkles; a tension note puts it on its tiptoes; stepping from there into the chord is a
+  Smooth Landing (a bigger sparkle, a little joy).
+- A chord badge names what you hold and where it sits in the day's key (F#m7 · iii7), inversions included.
+- The Cadence Cure: V then I in the Key of the Day takes 10 METAL off, once a pet-hour; while it's sick the V's keys
+  light, then the I's. Sweet (Lydian) meals take 3 off.
+- Musician mode has three levels: Off, Soft (only home's keys glow, dim) and Dark (as before). A pet with it on
+  keeps Dark.
+
 ## [0.14.1] - 2026-12-13
 
 - The mix helper no longer puts you on top: the pet doesn't step back when you play. Instead an evener brings the

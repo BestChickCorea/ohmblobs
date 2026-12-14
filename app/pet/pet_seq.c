@@ -279,6 +279,22 @@ static void resolve_profile(PetSeqShadow *sh, uint32_t *rng)
     p->chord_tones = d.chord_tones;
     pet_copy(p->prog, d.prog, sizeof p->prog);
     p->prog_bars   = d.prog_bars;
+    if (genre == GENRE_NONE && stage == METAL_COZY && mode <= PET_MODE_LOCRIAN) {
+        /* a baby or teen: each mode's own chords, around the one that makes it itself (scale degrees) */
+        static const int8_t baby[7][2] = {   /* a two-chord vamp */
+            {0, 3}, {0, 3}, {0, 1}, {0, 1}, {0, 6}, {0, 5}, {0, 1} };
+        static const int8_t teen[7][4] = {
+            {0, 5, 3, 4},   /* Ionian:     I  vi  IV  V    */
+            {0, 3, 6, 0},   /* Dorian:     i  IV  bVII i   */
+            {0, 1, 2, 1},   /* Phrygian:   i  bII bIII bII */
+            {0, 1, 4, 0},   /* Lydian:     I  II  V   I    */
+            {0, 6, 3, 0},   /* Mixolydian: I  bVII IV I    */
+            {0, 5, 2, 6},   /* Aeolian:    i  bVI bIII bVII */
+            {0, 1, 4, 1} }; /* Locrian:    i° bII bV  bII  */
+        uint8_t i;
+        for (i = 0; i < 4u; i++) p->prog[i] = c->growth == 0 ? baby[mode][i & 1u] : teen[mode][i];
+        p->prog_bars = 1;
+    }
     p->chaos_floor = d.chaos_floor;
     p->drive       = (uint8_t)stage;
     p->drum_step   = d.drum_step;
@@ -977,6 +993,10 @@ uint16_t pet_seq_process(PetSeq *s, uint16_t nframes, PetSeqEmitFn emit, void *c
     s->st_home_mode = s->live.prof.mode;
     s->st_bar_lo  = (uint16_t)s->bar;
     s->st_section = s->live.prof.form_len ? s->live.prof.form[s->sec].letter : 0;
+    {
+        int8_t ch = (int8_t)(s->live.prof.prog[s->prog_idx & 3u] + s->shift);
+        if (ch != s->st_chord) { s->st_chord = ch; s->st_chord_n++; }
+    }
     s->st_beat    = s->beat_idx;
     return s->n_events;
 }

@@ -571,6 +571,51 @@ static void hud(void)
     text(240 - 6 - text_w(&FONT_B, t), 2, &FONT_B, t, rec.musician ? C_NEON_B : C_AMBER);
 }
 
+static void chord_badge(void)            /* the chord you hold: its name, and where it sits in today's key */
+{
+    static const char *const ROMAN[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
+    char t[24] = "", r[12] = "";
+    int32_t w, deg;
+    if (!ui.chord_ok || rec.musician == 1u || ui.mode != MODE_HOME) return;
+    text_cat(t, NOTE_NAME[ui.chord_root % 12u]);
+    text_cat(t, pet_chord_suffix(ui.chord_q));
+    deg = pet_pc_degree(ui.day_root, (PetMode)ui.day_mode, ui.chord_root);
+    if (deg >= 0) {
+        const char *rn = ROMAN[deg], *p;
+        uint32_t n = 0;
+        int lower = pet_chord_is_minorish(ui.chord_q);
+        for (p = rn; *p && n < 5u; p++) r[n++] = lower ? (char)(*p - 'A' + 'a') : *p;
+        r[n] = 0;
+        switch (ui.chord_q) {
+        case CHORD_DIM: text_cat(r, "o"); break;
+        case CHORD_AUG: text_cat(r, "+"); break;
+        case CHORD_MAJ7: text_cat(r, "maj7"); break;
+        case CHORD_DOM7: case CHORD_MIN7: text_cat(r, "7"); break;
+        case CHORD_HALFDIM7: text_cat(r, "7b5"); break;
+        case CHORD_DIM7: text_cat(r, "o7"); break;
+        case CHORD_MAJ: case CHORD_MIN: break;
+        default: text_cat(r, pet_chord_suffix(ui.chord_q)); break;
+        }
+    }
+    w = text_w(&FONT_B, t) + (r[0] ? text_w(&FONT_XS, r) + 8 : 0) + 12;
+    box(240 - 4 - w, 23, w, 17, RGB(40, 28, 60));
+    box(240 - 4 - w, 23, w, 1, C_NEON_P);
+    text(240 - w + 2, 24, &FONT_B, t, C_CREAM);
+    if (r[0]) text(240 - 10 - text_w(&FONT_XS, r), 28, &FONT_XS, r, C_NEON_B);
+}
+
+static void star(int32_t cx, int32_t cy, int32_t r, uint16_t c);
+static void sparkles(int32_t x, int32_t y)   /* a chord tone landed (bigger: a Smooth Landing, the Target Star) */
+{
+    uint32_t t = ui.now - ui.sparkle_at;
+    int32_t r = ui.sparkle_big ? 6 : 4, i;
+    if (!ui.sparkle_at || t > 500u) return;
+    for (i = 0; i < (ui.sparkle_big ? 3 : 1); i++) {
+        int32_t dx = (int32_t)(hash(ui.sparkle_at + (uint32_t)i) % 50u) - 25, dy = -(int32_t)(t / 25u) - i * 8;
+        star(x + dx, y + dy, r - (int32_t)(t / 150u), ui.sparkle_big ? RGB(255, 220, 90) : RGB(220, 240, 255));
+    }
+}
+
 static void bubble(void)
 {
     char t[16] = "";
@@ -1076,7 +1121,7 @@ static void settings_screen(void)
     static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME", "MUSICIAN MODE", "MIX HELPER",
                                                  "PREVIEW: SICKNESS", "PREVIEW: ADULT", "ERASE EVERYTHING"};
     static const char *const ABOUT[SET_COUNT] = {"ON: THE PREVIEWS BELOW, AND SEL + PLAY", "HOW LONG A PET-HOUR LASTS",
-                                                 "HOW IT'S DRAWN (THEME PACKS)", "ON: NO KEYS LIT, NO NOTE NAMES",
+                                                 "HOW IT'S DRAWN (THEME PACKS)", "SOFT: ONLY HOME'S KEYS. DARK: NONE",
                                                  "A GENTLE COMPRESSOR, A SOFTER TOP,", "TRY ITS METAL STAGES",
                                                  "HEAR AN ADULT'S MUSIC", "THE PET, AWARDS, BESTS, HALL OF FAME"};
     static const char *const ABOUT2[SET_COUNT] = {"MAKES THINGS HAPPEN. AWARDS WAIT", "TEEN AT 16 HOURS, ADULT AT 40",
@@ -1098,7 +1143,7 @@ static void settings_screen(void)
         else if (id == SET_THEME) text_set(t, art_name(pet.theme));
         else if (id == SET_SICK) { int_text(pet.sickness, t); text_cat(t, "%"); }
         else if (id == SET_ADULT) text_set(t, pet.stage == STAGE_ADULT ? PERSONA[pet.persona] : PERSONA[ui.persona_preview]);
-        else if (id == SET_MUSICIAN) text_set(t, rec.musician ? "ON" : "OFF");
+        else if (id == SET_MUSICIAN) text_set(t, rec.musician == 1u ? "DARK" : rec.musician == 2u ? "SOFT" : "OFF");
         else if (id == SET_MIX) text_set(t, rec.mixhelp ? "ON" : "OFF");
         else text_set(t, armed ? "PRESS EDIT" : "");
         if (sel) box(4, y - 3, 232, 16, id == SET_ERASE && armed ? RGB(110, 20, 30) : RGB(60, 40, 30));
@@ -1192,6 +1237,10 @@ static void draw(void)
     vis.sy = 0.7f - (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.25f : 0.0f);
     vis.mouth = pv_vis_mouth() * 1.6f > 1.0f ? 1.0f : pv_vis_mouth() * 1.6f;
     res.sy -= 0.06f * ui.bob;                       /* a nod for each note you play: it's listening */
+    if ((int32_t)(ui.now - ui.tiptoe_until) < 0 && ui.mode == MODE_HOME) {   /* a tension note: up on its tiptoes */
+        res.fy -= 4;
+        res.sy += 0.05f;
+    }
     if (!ui.visitor && ui.mode != MODE_HATCH) res.fx += (int32_t)ui.wander;   /* it wanders about */
     for (strip = 0; strip < GFX_STRIP_COUNT; strip++) {
         sy = (int32_t)(strip * STRIP_H);
@@ -1215,6 +1264,7 @@ static void draw(void)
         if (ui.mode != MODE_HATCH && ui.diner < 0.5f && rec.inst != PV_SRC_ITS_VOICE) speaker();
         critter(&res);
         if (ui.mode != MODE_HATCH) flying_notes(res.fx, res.fy - (int32_t)(56.0f * res.sy));
+        if (ui.mode == MODE_HOME) sparkles(res.fx, res.fy - (int32_t)(90.0f * res.sy));
         if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);   /* in front of it all */
         if (ui.mode == MODE_HOME) {                 /* talking: a little bubble by its head */
             if ((int32_t)(ui.now - ui.said_until[0]) < 0)
@@ -1232,6 +1282,7 @@ static void draw(void)
         else if (ui.msg_until) caption();
         else if (ui.hint[0][0]) hint_band();
         hud();
+        chord_badge();
         if (rec.sandbox && ui.mode != MODE_HATCH) {  /* Sandbox mode: a tag under the HUD */
             box(2, 22, 50, 13, RGB(60, 20, 50));
             text(5, 21, &FONT_XS, "SANDBOX", C_NEON_P);

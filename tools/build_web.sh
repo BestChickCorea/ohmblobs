@@ -27,7 +27,7 @@ python3 base/tools/build.py app --host >/dev/null
 mkdir -p build/shots docs/img
 "app/build/host/${SLUG}_host" app/tests/screens.txt build/shots >/dev/null
 for f in build/shots/screen-*.png; do         # (not the ones other scripts make: bounce.txt's stars, awards.txt's, ...)
-    case "$(basename "$f")" in screen-bounce.png|screen-trophy.png|screen-you-play.png|screen-event-*|screen-settings.png|screen-sounds.png|screen-sounds-mix.png|screen-talk.png) continue ;; esac
+    case "$(basename "$f")" in screen-bounce.png|screen-trophy.png|screen-you-play.png|screen-event-*|screen-settings.png|screen-sounds.png|screen-sounds-mix.png|screen-harmony.png|screen-talk.png) continue ;; esac
     cp "$f" docs/img/
 done
 python3 tools/make_guide.py docs/guide.html "$OUT/$NAME Guide.html"

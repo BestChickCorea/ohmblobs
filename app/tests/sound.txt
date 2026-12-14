@@ -8,7 +8,7 @@ wait 100
 expect mode 9
 turn PRESET 3
 turn SELECT 1
-expect musician 1
+expect musician 2
 turn PRESET 1
 turn SELECT 1
 expect mixhelp 0
@@ -18,7 +18,7 @@ shot settings-glo.png
 tap GLO
 wait 100
 expect mode 1
-expect musician 1
+expect musician 2
 # your sounds: the pet's own Preset DNA first
 press SEL
 tap GLO

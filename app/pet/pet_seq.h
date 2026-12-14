@@ -266,6 +266,8 @@ typedef struct {
     volatile uint8_t  st_root_pc, st_mode, st_home_mode;   /* st_mode: this bar's; st_home_mode: the song's own */
     volatile uint16_t st_bar_lo;
     volatile uint8_t  st_section;      /* letter of the section singing (A=0), for tests */
+    volatile int8_t   st_chord;        /* the chord now: its scale degree in the song's mode (with the section's shift) */
+    volatile uint8_t  st_chord_n;      /* counts chord changes (a new chord: a new number) */
     volatile uint8_t  st_beat;
 } PetSeq;
 
