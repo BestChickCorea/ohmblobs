@@ -1,0 +1,208 @@
+# The Town Clock (SEL + REC): one fifth at a time to the firefly; three of them. Hopping all the way round
+# visits every key: Full Circle. (The sim's day: C#.)
+wait 900
+tap PLAY
+wait 2400
+press SEL
+tap REC
+release SEL
+wait 200
+expect mode 13
+expect clk_round 1
+shot clock.png
+key 3 down
+wait 120
+key 3 up
+wait 120
+key 10 down
+wait 120
+key 10 up
+wait 120
+key 5 down
+wait 120
+key 5 up
+wait 120
+key 0 down
+wait 120
+key 0 up
+wait 120
+key 7 down
+wait 120
+key 7 up
+wait 120
+key 2 down
+wait 120
+key 2 up
+wait 120
+key 9 down
+wait 120
+key 9 up
+wait 120
+key 4 down
+wait 120
+key 4 up
+wait 120
+key 11 down
+wait 120
+key 11 up
+wait 120
+key 6 down
+wait 120
+key 6 up
+wait 120
+key 1 down
+wait 120
+key 1 up
+wait 120
+key 8 down
+wait 120
+key 8 up
+wait 120
+key 3 down
+wait 120
+key 3 up
+wait 120
+key 10 down
+wait 120
+key 10 up
+wait 120
+key 5 down
+wait 120
+key 5 up
+wait 120
+key 0 down
+wait 120
+key 0 up
+wait 120
+key 7 down
+wait 120
+key 7 up
+wait 120
+key 2 down
+wait 120
+key 2 up
+wait 120
+key 9 down
+wait 120
+key 9 up
+wait 120
+key 4 down
+wait 120
+key 4 up
+wait 120
+key 11 down
+wait 120
+key 11 up
+wait 120
+key 6 down
+wait 120
+key 6 up
+wait 120
+key 1 down
+wait 120
+key 1 up
+wait 120
+key 8 down
+wait 120
+key 8 up
+wait 120
+key 3 down
+wait 120
+key 3 up
+wait 120
+key 10 down
+wait 120
+key 10 up
+wait 120
+key 5 down
+wait 120
+key 5 up
+wait 120
+key 0 down
+wait 120
+key 0 up
+wait 120
+key 7 down
+wait 120
+key 7 up
+wait 120
+key 2 down
+wait 120
+key 2 up
+wait 120
+key 9 down
+wait 120
+key 9 up
+wait 120
+key 4 down
+wait 120
+key 4 up
+wait 120
+key 11 down
+wait 120
+key 11 up
+wait 120
+key 6 down
+wait 120
+key 6 up
+wait 120
+key 1 down
+wait 120
+key 1 up
+wait 120
+key 8 down
+wait 120
+key 8 up
+wait 120
+key 3 down
+wait 120
+key 3 up
+wait 120
+key 10 down
+wait 120
+key 10 up
+wait 120
+key 5 down
+wait 120
+key 5 up
+wait 120
+key 0 down
+wait 120
+key 0 up
+wait 120
+key 7 down
+wait 120
+key 7 up
+wait 120
+key 2 down
+wait 120
+key 2 up
+wait 120
+key 9 down
+wait 120
+key 9 up
+wait 120
+key 4 down
+wait 120
+key 4 up
+wait 120
+key 11 down
+wait 120
+key 11 up
+wait 120
+key 6 down
+wait 120
+key 6 up
+wait 120
+key 1 down
+wait 120
+key 1 up
+wait 120
+key 8 down
+wait 120
+key 8 up
+wait 120
+wait 2000
+expect mode 1
+expect clock_seen 4095
+expect award36 1

@@ -16,6 +16,17 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-13
+
+Harmony, phase 4 of 4.
+- The Town Clock (SEL + REC): the twelve keys round a clock a fifth apart. It hops one fifth at a time (a 5th up:
+  clockwise; down: back) to a firefly a few stops away (farther as it grows); three fireflies. It drones each key it
+  reaches; the short way's hop lights up. Full Circle for reaching all twelve, over time.
+- Pivot Portals: now and then (always with SEL + ARP; not for a baby) a friend arrives humming a 5th up or down. A
+  chord both keys share, the new key's V, its I: and you're both in its key until it leaves. The keys light chord by
+  chord. Pivot Master.
+- Two more awards (38); the trophy room's awards sit a little closer to fit.
+
 ## [0.17.0] - 2026-12-13
 
 Harmony, phase 3 of 4.

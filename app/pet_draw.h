@@ -616,6 +616,42 @@ static void sparkles(int32_t x, int32_t y)   /* a chord tone landed (bigger: a S
     }
 }
 
+static void clock_ui(void)               /* the Town Clock: twelve keys, a fifth apart */
+{
+    uint32_t i;
+    int32_t cx = 120, cy = 104, r = 66;
+    disc(cx, cy, r + 14, mix(C_INK, RGB(0, 0, 0), 60));
+    disc(cx, cy, r + 12, RGB(60, 48, 80));
+    for (i = 0; i < 12u; i++) {
+        float a = (float)i * 0.5236f - 1.5708f;
+        int32_t x = cx + (int32_t)((float)r * fm_cosf(a)), y = cy + (int32_t)((float)r * fm_sinf(a));
+        uint8_t pc = (uint8_t)((i * 7u) % 12u);
+        int cur = pc == ui.clk_cur, tgt = pc == ui.clk_target && ui.clk_round, seen = rec.clock_seen >> pc & 1u;
+        if (tgt) disc(x, y, 12 + (int32_t)((ui.anim / 3u) % 3u), RGB(160, 150, 40));   /* the firefly's glow */
+        disc(x, y, cur ? 10 : 8, cur ? C_AMBER : seen ? RGB(110, 90, 140) : RGB(80, 68, 100));
+        text_c(x, y - 5, &FONT_XS, NOTE_NAME[pc], cur ? C_INK : C_CREAM);
+        if (tgt) {                                                    /* the firefly, hovering by it */
+            int32_t fx = x + 9, fy = y - 10 + (int32_t)((ui.anim / 4u) & 1u);
+            disc(fx, fy, 3, RGB(255, 245, 140));
+            disc(fx - 3, fy - 2, 2, RGB(220, 230, 255));
+        }
+    }
+    {                                                                 /* it, in the middle, looking at where it is */
+        float a = (float)clk_station(ui.clk_cur) * 0.5236f - 1.5708f;
+        int32_t ex = (int32_t)(3.0f * fm_cosf(a)), ey = (int32_t)(3.0f * fm_sinf(a));
+        disc(cx, cy, 18, RGB(150, 110, 200));
+        disc(cx - 6, cy - 3, 5, C_CREAM); disc(cx + 6, cy - 3, 5, C_CREAM);
+        disc(cx - 6 + ex, cy - 3 + ey, 2, C_INK); disc(cx + 6 + ex, cy - 3 + ey, 2, C_INK);
+        box(cx - 3, cy + 7, 6, 2, C_INK);
+    }
+    {
+        char t[12] = "";
+        int_text(ui.clk_round, t);
+        text_cat(t, " OF 3");
+        text(196, 172, &FONT_XS, t, C_CREAM);
+    }
+}
+
 static void walk_ui(void)                /* the path: five stones, where it is, where it's been */
 {
     uint32_t i;
@@ -1091,7 +1127,7 @@ static void trophy_room(void)
     if (ui.page == 0) {                            /* the awards */
         uint32_t got = popcount(rec.awards) + popcount(rec.awards_hi);
         for (i = 0; i < A_COUNT; i++)
-            badge(24 + (int32_t)(i % 7u) * 32, 50 + (int32_t)(i / 7u) * 28, i, has_award(i), i == ui.cursor);
+            badge(24 + (int32_t)(i % 7u) * 32, 48 + (int32_t)(i / 7u) * 24, i, has_award(i), i == ui.cursor);
         box(0, 190, 240, 50, mix(C_INK, RGB(0, 0, 0), 120));
         text_c(120, 192, &FONT_XS, AWARDS[ui.cursor % A_COUNT].name, has_award(ui.cursor % A_COUNT) ? C_AMBER : C_FOG);
         text_c(120, 205, &FONT_XS, AWARDS[ui.cursor % A_COUNT].how, C_CREAM);
@@ -1329,6 +1365,7 @@ static void draw(void)
         if (ui.mode == MODE_HOME || ui.mode == MODE_WALK || ui.mode == MODE_SANDWICH)
             sparkles(res.fx, res.fy - (int32_t)(90.0f * res.sy));
         if (ui.mode == MODE_WALK) walk_ui();
+        if (ui.mode == MODE_CLOCK) clock_ui();
         if (ui.mode == MODE_SANDWICH) sandwich_ui(res.fx, res.fy - (int32_t)(118.0f * res.sy));
         if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);   /* in front of it all */
         if (ui.mode == MODE_HOME) {                 /* talking: a little bubble by its head */

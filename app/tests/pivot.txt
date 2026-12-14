@@ -1,0 +1,65 @@
+# Pivot Portals: SEL + ARP brings a friend humming a 5th up or down; bridge with a chord both keys share, its V, its
+# I, and you're both in its key for the visit; goodbye, back home. A baby can't yet. (After the wait: F Ionian.)
+wait 900
+tap PLAY
+wait 2400
+press SEL
+tap ARP
+release SEL
+wait 200
+expect pivot 0
+wait 510000
+expect stage 2
+expect day_root 5
+press SEL
+tap ARP
+release SEL
+wait 300
+expect pivot 1
+shot pivot.png
+key 9 down
+key 12 down
+key 16 down
+wait 300
+key 9 up
+key 12 up
+key 16 up
+wait 400
+expect pivot 2
+key 12 down
+key 16 down
+key 19 down
+wait 300
+key 12 up
+key 16 up
+key 19 up
+wait 400
+key 5 down
+key 9 down
+key 12 down
+wait 300
+key 5 up
+key 9 up
+key 12 up
+wait 400
+key 2 down
+key 6 down
+key 9 down
+wait 300
+key 2 up
+key 6 up
+key 9 up
+wait 400
+key 7 down
+key 11 down
+key 14 down
+wait 300
+key 7 up
+key 11 up
+key 14 up
+wait 400
+expect pivot 4
+expect key_moved 1
+tap ARP
+wait 300
+expect key_moved 0

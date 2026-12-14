@@ -98,23 +98,27 @@ typedef struct {
     uint8_t snd[ENGINE_COUNT * PV_PRESETS][PV_K_COUNT];   /* your edits: each one's knobs (SEL + GLO) */
     uint8_t mix_edited, mixk[PV_M_COUNT], rec_pad3;        /* 0.14.1: the mix's knobs, if you've changed them */
     uint32_t awards_hi;                  /* 0.16.0: awards 32 and up */
+    uint16_t clock_seen, rec_pad4;       /* 0.18.0: the Town Clock's stations you've hopped to (a bit each) */
 } rec_t;
 #define REC_SIZE_V1 172u                 /* before the settings */
 #define REC_SIZE_V2 176u                 /* before the friends' voices */
 #define REC_SIZE_V3 184u                 /* before Musician mode, the mix helper and your sound edits */
 #define REC_SIZE_V4 352u                 /* before the mix's knobs */
 #define REC_SIZE_V5 364u                 /* before awards 32 and up */
+#define REC_SIZE_V6 368u                 /* before the Town Clock */
 PET_STATIC_ASSERT(sizeof(rec_t) <= 512, records_fit);
 PET_STATIC_ASSERT(REC_SIZE_V4 == REC_SIZE_V3 + 8u + ENGINE_COUNT * PV_PRESETS * PV_K_COUNT, records_sound_at_the_end);
 PET_STATIC_ASSERT(REC_SIZE_V5 == REC_SIZE_V4 + 2u + PV_M_COUNT, records_mix_at_the_end);
-PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V5 + 4u, records_awards_hi_at_the_end);
+PET_STATIC_ASSERT(REC_SIZE_V6 == REC_SIZE_V5 + 4u, records_awards_hi_at_the_end);
+PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V6 + 4u, records_clock_at_the_end);
 static rec_t rec;
 static uint8_t rec_dirty;
 
 enum { A_HATCH, A_MEAL, A_GOURMET, A_CHEF, A_BY_HEART, A_EARS, A_PITCH, A_HOPPER, A_SWEEP, A_GROUNDED, A_EAR_POP,
        A_GHOST, A_LULLABY, A_NEIGHBOUR, A_REGULAR, A_SOUVENIR, A_DUET, A_NOTES1K, A_NOTES10K, A_EXPLORER, A_TEEN,
        A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_BIRDSONG, A_PEN_PAL, A_SILVER, A_GOLD,
-       A_SMOOTH, A_TRADING, A_BANDLEADER, A_WALK, A_SANDWICH, A_BIRDER, A_COUNT };
+       A_SMOOTH, A_TRADING, A_BANDLEADER, A_WALK, A_SANDWICH, A_BIRDER,
+       A_FULL_CIRCLE, A_PIVOT, A_COUNT };
 typedef struct { const char *name, *how; uint8_t unlock; } award_t;   /* unlock: an instrument, 0xFF none */
 static const award_t AWARDS[A_COUNT] = {
     {"HATCHLING", "HATCH AN EGG", 0xFF},
@@ -153,6 +157,8 @@ static const award_t AWARDS[A_COUNT] = {
     {"OUT FOR A WALK", "WALK IT HOME (SEL + ENV)", 0xFF},
     {"CHORD SANDWICH", "5 OF 6 SANDWICHES (SEL + LFO)", 0xFF},
     {"BIRDER", "CALL ALL SIX BIRDS", 0xFF},
+    {"FULL CIRCLE", "VISIT ALL 12 KEYS OF THE TOWN CLOCK", 0xFF},
+    {"PIVOT MASTER", "BRIDGE INTO A FRIEND'S KEY", 0xFF},
 };
 #define INST_FREE 0x03u                  /* the upright piano and the kalimba: yours from the start */
 
@@ -299,7 +305,7 @@ void app_panic(void) { post(EV_ALL_OFF, 0, 0); }
 /* ------------------------------------------------------------------ UI state --- */
 enum { JAM_OFF, JAM_DUET, JAM_TRADE, JAM_BAND, JAM_COUNT };   /* SEQ: what jamming with it means */
 enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP, MODE_TROPHY,
-       MODE_SETTINGS, MODE_SOUND, MODE_WALK, MODE_SANDWICH };
+       MODE_SETTINGS, MODE_SOUND, MODE_WALK, MODE_SANDWICH, MODE_CLOCK };
 static struct {
     uint8_t mode, redraw;
     char msg[2][28];
@@ -328,6 +334,9 @@ static struct {
     uint8_t cb_n, cb_note[6];
     uint16_t cb_t[6];
     float lean;
+    /* the Town Clock and Pivot Portals (0.18.0) */
+    uint8_t clk_cur, clk_target, clk_round, clk_hops, clk_best, pivot, pivot_key, pivot_force, key_moved;
+    uint32_t clk_drone, clk_next_at;
     uint8_t leaning_was;                           /* the leaning at the last pet-hour */
     /* harmony (0.15.0): the chord you hold, the song's chord, the Target Star, the Cadence Cure */
     uint8_t chord_root, chord_q, chord_ok, chord_n_seen, star_pc, star_hit, tense_note;
@@ -458,7 +467,7 @@ static void seq_update(void)
     PetSeqControl c;
     pet_seq_control_defaults(&c);
     c.bpm = ui.bpm;
-    c.day_root_pc = ui.day_root;
+    c.day_root_pc = ui.key_moved ? ui.pivot_key : ui.day_root;   /* (a pivot into a friend's key, for the visit) */
     c.day_mode = ui.day_mode;
     c.genre = pet.stage == STAGE_ADULT ? pet.persona : ui.persona_preview;
     c.sickness = pet.sickness;
@@ -576,7 +585,8 @@ static void rec_load(void)
     rec_was_old = n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2 || n == (int)REC_SIZE_V3;
     if (rec_was_old) rec_sound_defaults();
     if (n == (int)REC_SIZE_V3 || n == (int)REC_SIZE_V4) { rec.mix_edited = 0; n = (int)REC_SIZE_V5; }
-    if (n == (int)REC_SIZE_V5) { rec.awards_hi = 0; n = (int)sizeof rec; }
+    if (n == (int)REC_SIZE_V5) { rec.awards_hi = 0; n = (int)REC_SIZE_V6; }
+    if (n == (int)REC_SIZE_V6) { rec.clock_seen = 0; n = (int)sizeof rec; }
     if (n == (int)REC_SIZE_V1) rec_settings_defaults();   /* records from before the settings: kept */
     if (n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2)
         for (i = 0; i < 4; i++) { rec.friend_voice[i] = 0; rec.friend_look[i] = 0; }
@@ -949,6 +959,7 @@ static void go_home(void)
     if (ui.holding[0]) { post(EV_HOLD_OFF, ui.holding[0], 0); post(EV_HOLD_OFF, ui.holding[1], 0); ui.holding[0] = 0; }
     if (ui.mode == MODE_WALK && ui.walk_bass) { post(EV_HOLD_OFF, ui.walk_bass, 0); ui.walk_bass = 0; ui.lean = 0; }
     if (ui.mode == MODE_SANDWICH && ui.sw_round && !ui.sw_next_at) sw_shell(0);
+    if (ui.mode == MODE_CLOCK && ui.clk_drone) { post(EV_HOLD_OFF, ui.clk_drone, 0); ui.clk_drone = 0; }
     ui.mode = MODE_HOME;
     hint(0, 0);
     seq_update();
@@ -1517,12 +1528,24 @@ static const char *const EVENT_NAME[EVT_COUNT] = {"", "A FRIEND DROPS BY", "RAIN
                                                   "A POSTCARD", "THE LIGHTS FLICKER", "HICCUPS"};
 static int has_view(void) { return pet.room == 0u || pet.room == 1u || pet.room == 2u || pet.room == 4u || pet.room == 5u; }
 
+static void pivot_start(void);
 static void friend_door(uint32_t next)   /* a friend at the door (next: species + 1), or none (0): goodbye */
 {
     ui.visitor = (uint8_t)next;
     ui.door = 1.0f;
     post(EV_VISITOR, next ? next - 1u : ENGINE_COUNT, 0);
+    if (ui.key_moved || ui.pivot) {      /* the friend in the other key has gone: back to our own key */
+        int moved = ui.key_moved;
+        ui.pivot = 0; ui.key_moved = 0;
+        hint(0, 0);
+        if (moved) seq_update();
+    }
     if (!next) return;
+    {   /* now and then (or always, with SEL + ARP) a friend arrives humming in a neighbouring key */
+        if (next != ENGINE_THUMP_DRUM + 1u && pet.stage != STAGE_BABY && (ui.pivot_force || rnd() % 100u < 35u))
+            pivot_start();
+        ui.pivot_force = 0;
+    }
     pet.friends_met |= (uint8_t)(1u << (next - 1u));
     pet_dirty = 1;
     if ((pet.friends_met | 1u << pet.engine) == (1u << ENGINE_COUNT) - 1u) award(A_NEIGHBOUR);
@@ -1901,10 +1924,12 @@ static void cadence_cure(void)
     } else if (pet.sickness > 0u) app_say("SO MUCH CALMER", "ONE CURE AN HOUR");
     else app_say("HOME!", "V TO I");
 }
-static void new_chord(uint8_t root, uint8_t q)   /* you've just made a chord */
+static void pivot_chord(uint8_t root, uint16_t pcs);
+static void new_chord(uint8_t root, uint8_t q, uint16_t pcs)   /* you've just made a chord */
 {
     uint8_t dom = (uint8_t)((ui.day_root + 7u) % 12u);
     (void)q;
+    pivot_chord(root, pcs);
     if (root == dom) ui.dom_at = ui.now ? ui.now : 1u;
     else if (root == ui.day_root && ui.dom_at && ui.now - ui.dom_at < 4000u) { ui.dom_at = 0; cadence_cure(); }
 }
@@ -1933,7 +1958,7 @@ static void harmony_step(void)
         if (pet_chord_name(pcs, (uint8_t)(bass % 12u), &r, &q)) {
             if (!ui.chord_ok || r != ui.chord_root || q != ui.chord_q || ui.now - ui.chord_at > CHORD_SHOW_MS) {
                 ui.chord_root = r; ui.chord_q = q; ui.chord_ok = 1;
-                new_chord(r, q);
+                new_chord(r, q, pcs);
             }
             ui.chord_at = ui.now;
         }
@@ -2414,6 +2439,161 @@ static void bird_answered(void)          /* (from the event: the called bird has
     if (rec.birds == 0x3Fu) award(A_BIRDER);
 }
 
+/* ------------------------------------------------------------------ the Town Clock (SEL + REC) --- */
+/* Twelve keys round a clock, a fifth apart (C at the top, G at one o'clock, F at eleven). It can only hop one fifth
+ * at a time: play the next root up a fifth to hop clockwise, down a fifth (up a fourth) to hop back. A firefly waits
+ * a few stops away; three fireflies. It drones each key it reaches. */
+static uint8_t clk_station(uint8_t pc) { return (uint8_t)((pc * 7u) % 12u); }   /* where a key sits (7 is its own inverse) */
+static void clk_drone(void)
+{
+    if (ui.clk_drone) post(EV_HOLD_OFF, ui.clk_drone, 0);
+    ui.clk_drone = 48u + ui.clk_cur;
+    post(EV_HOLD_ON, ui.clk_drone, 60u);
+}
+static int clk_dir(void)                 /* the shorter way to the firefly: +1 clockwise, -1 back */
+{
+    int32_t d = ((int32_t)clk_station(ui.clk_target) - (int32_t)clk_station(ui.clk_cur) + 12) % 12;
+    return d <= 6 ? 1 : -1;
+}
+static uint32_t clk_dist(void)
+{
+    int32_t d = ((int32_t)clk_station(ui.clk_target) - (int32_t)clk_station(ui.clk_cur) + 12) % 12;
+    return (uint32_t)(d <= 6 ? d : 12 - d);
+}
+static void clk_say(void)
+{
+    char t[28] = "";
+    uint8_t next = (uint8_t)((ui.clk_cur + (clk_dir() > 0 ? 7u : 5u)) % 12u);
+    if (!rec.musician) {
+        text_set(t, "HOP: ");
+        text_cat(t, NOTE_NAME[next]);
+        text_cat(t, clk_dir() > 0 ? " (UP A 5TH)" : " (DOWN A 5TH)");
+    } else text_set(t, "A 5TH AT A TIME");
+    hint("FIND THE FIREFLY", t);
+}
+static void clk_round(void)
+{
+    uint32_t lo = pet.stage == STAGE_BABY ? 1u : pet.stage == STAGE_TEEN ? 2u : 3u, span = pet.stage == STAGE_ADULT ? 3u : 2u;
+    uint32_t far = lo + rnd() % span;
+    int32_t st = (int32_t)clk_station(ui.clk_cur) + ((rnd() & 1u) ? (int32_t)far : -(int32_t)far);
+    st = (st + 12) % 12;
+    ui.clk_target = (uint8_t)((st * 7) % 12);   /* the key at that station */
+    ui.clk_best = (uint8_t)clk_dist();
+    ui.clk_hops = 0;
+    ui.clk_round++;
+    clk_say();
+}
+static void start_clock(void)
+{
+    ui.mode = MODE_CLOCK;
+    ui.clk_cur = ui.day_root;
+    ui.clk_round = 0;
+    ui.clk_drone = 0;
+    ui.clk_next_at = 0;
+    rec.clock_seen = (uint16_t)(rec.clock_seen | 1u << ui.clk_cur);
+    seq_update();
+    clk_drone();
+    app_say("THE TOWN CLOCK", "ONE 5TH AT A TIME");
+    clk_round();
+}
+static void clk_end(void)
+{
+    if (ui.clk_drone) { post(EV_HOLD_OFF, ui.clk_drone, 0); ui.clk_drone = 0; }
+    go_home();
+    pet.happiness = stat_add(pet.happiness, 6);
+    pet_dirty = 1;
+    song_soon(60);
+    app_say("BACK FROM TOWN", "THREE FIREFLIES");
+}
+static void clk_key(int32_t note)
+{
+    uint32_t pc = (uint32_t)note % 12u;
+    if (ui.mode != MODE_CLOCK || ui.clk_next_at) return;
+    if (pc == (ui.clk_cur + 7u) % 12u || pc == (ui.clk_cur + 5u) % 12u) {   /* a hop, one way or the other */
+        ui.clk_cur = (uint8_t)pc;
+        ui.clk_hops++;
+        ui.bob = 1.0f;
+        rec.clock_seen = (uint16_t)(rec.clock_seen | 1u << pc);
+        rec_dirty = 1;
+        if (rec.clock_seen == 0xFFFu) award(A_FULL_CIRCLE);
+        clk_drone();
+        if (pc == ui.clk_target) {       /* the firefly */
+            praise(ui.clk_hops <= ui.clk_best);
+            chime();
+            app_say("A FIREFLY!", ui.clk_hops <= ui.clk_best ? "THE SHORTEST WAY" : "GOT IT");
+            if (ui.clk_round >= 3u) ui.clk_next_at = ui.now + 1500u;
+            else clk_round();
+        } else clk_say();
+    } else ui.squash = 0.3f;             /* not a fifth away: it can't hop there */
+}
+static void town_clock_step(void)
+{
+    if (ui.mode == MODE_CLOCK && ui.clk_next_at && (int32_t)(ui.now - ui.clk_next_at) >= 0) { ui.clk_next_at = 0; clk_end(); }
+}
+
+/* ------------------------------------------------------------------ Pivot Portals --- */
+/* A friend arrives humming in a neighbouring key (a fifth up, or down). Bridge into it: a chord the two keys share
+ * (the pivot), then the new key's V, then its I. Then you're both in the friend's key for the rest of the visit. */
+static uint16_t pivot_common(void)       /* the first chord (a triad of the day's mode) both keys share, as pitch classes */
+{
+    int16_t d;
+    uint16_t a = pet_music_pc_mask(ui.day_root, (PetMode)ui.day_mode), b = pet_music_pc_mask(ui.pivot_key, (PetMode)ui.day_mode);
+    for (d = 1; d < 7; d++) {
+        uint16_t ch = pet_chord_in_mode(ui.day_root, (PetMode)ui.day_mode, d, 3);
+        if ((ch & a) == ch && (ch & b) == ch && pet_degree_pc(ui.day_root, (PetMode)ui.day_mode, d) != ui.pivot_key) return ch;
+    }
+    return 0;
+}
+static uint16_t pivot_v(void)            /* the new key's V, major */
+{
+    uint8_t r = (uint8_t)((ui.pivot_key + 7u) % 12u);
+    return (uint16_t)(1u << r | 1u << (r + 4u) % 12u | 1u << (r + 7u) % 12u);
+}
+static void pivot_say(void)
+{
+    char t[28] = "";
+    static const char *const STEP[3] = {"A CHORD YOU BOTH KNOW", "ITS KEY'S V", "ITS KEY'S I: HOME"};
+    if (ui.pivot < 1u || ui.pivot > 3u) return;
+    text_set(t, "BRIDGE: ");
+    text_cat(t, rec.musician ? "BY EAR" : STEP[ui.pivot - 1u]);
+    hint("A FRIEND'S KEY", t);
+}
+static void pivot_start(void)
+{
+    char t[28] = "";
+    ui.pivot_key = (uint8_t)((ui.day_root + ((rnd() & 1u) ? 7u : 5u)) % 12u);
+    ui.pivot = 1;
+    ui.key_moved = 0;
+    if (!pivot_common()) { ui.pivot = 0; return; }   /* (a mode with no shared chord there: no portal) */
+    post(EV_HOLD_ON, 60u + ui.pivot_key, 60u);       /* it hums its key */
+    post(EV_HOLD_OFF, 60u + ui.pivot_key, 0);
+    text_set(t, "IT HUMS IN ");
+    text_cat(t, NOTE_NAME[ui.pivot_key]);
+    app_say("A FRIEND'S KEY", t);
+    pivot_say();
+}
+static void pivot_chord(uint8_t root, uint16_t pcs)
+{
+    if (!ui.pivot || ui.pivot > 3u || ui.mode != MODE_HOME || !ui.visitor) return;
+    if (ui.pivot == 1u) {
+        uint16_t a = pet_music_pc_mask(ui.day_root, (PetMode)ui.day_mode), b = pet_music_pc_mask(ui.pivot_key, (PetMode)ui.day_mode);
+        if ((pcs & a) == pcs && (pcs & b) == pcs && root != ui.pivot_key) { ui.pivot = 2; pivot_say(); }
+    } else if (ui.pivot == 2u && root == (ui.pivot_key + 7u) % 12u) { ui.pivot = 3; pivot_say(); }
+    else if (ui.pivot == 3u && root == ui.pivot_key) {   /* home, in its key: the keys meet */
+        ui.pivot = 4;
+        ui.key_moved = 1;
+        seq_update();
+        praise(1);
+        chime();
+        hint(0, 0);
+        pet.happiness = stat_add(pet.happiness, 6);
+        pet_dirty = 1;
+        award(A_PIVOT);
+        song_soon(80);
+        app_say("THE KEYS MEET", "IN ITS KEY, FOR THE VISIT");
+    }
+}
+
 static void key_down(uint32_t k, uint32_t held_now)
 {
     int32_t note = key_note(k);
@@ -2447,6 +2627,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     trade_note_on(note, popcount(held_now));
     birds_key(note);
     if (ui.mode == MODE_SANDWICH) sw_key(note);
+    if (ui.mode == MODE_CLOCK) clk_key(note);
     /* the lullaby: slow, low, legato */
     if (note < 60 && ui.last_note >= 0 && ui.last_note < 60 && ui.now - ui.last_on_at >= 350u &&
         ((ui.keys >> ui.last_key & 1u) || ui.now - ui.last_off_at < 150u))   /* still held (legato), or just let go */
@@ -2798,9 +2979,20 @@ static void pressed(uint32_t b)
         break;
     case B_ENV: if (ui.btn >> B_SEL & 1u) start_walk(); else start_feed(); break;       /* SEL + ENV: the Walking Path */
     case B_LFO: if (ui.btn >> B_SEL & 1u) start_sandwich(); else start_bounce(); break; /* SEL + LFO: Chord Sandwiches */
-    case B_REC: start_hurdles(); break;
-    case B_ARP: {                        /* ring a friend from town (the others), or say goodbye */
+    case B_REC: if (ui.btn >> B_SEL & 1u) start_clock(); else start_hurdles(); break;   /* SEL + REC: the Town Clock */
+    case B_ARP: {                        /* ring a friend from town (the others), or say goodbye; SEL: one in another key */
         uint32_t next = ui.visitor;
+        if (ui.btn >> B_SEL & 1u) {
+            if (pet.stage == STAGE_BABY) { app_say("NOT YET", "A TEEN CAN MEET A FRIEND'S KEY"); break; }
+            next = 0;
+            do next = 1u + rnd() % ENGINE_COUNT; while (next == pet.engine + 1u || next == ENGINE_THUMP_DRUM + 1u);
+            if (ui.visitor) friend_door(0);
+            ui.auto_visit = 0;
+            ui.pivot_force = 1;
+            friend_door(next);
+            app_say("DING DONG!", "HUMMING IN ANOTHER KEY");
+            break;
+        }
         do next = (next + 1u) % (ENGINE_COUNT + 1u); while (next == pet.engine + 1u);
         ui.auto_visit = 0;
         friend_door(next);
@@ -2917,6 +3109,10 @@ static void lights(void)
                 if ((uint32_t)(PET_KEY_LOWEST_NOTE + k) % 12u == ui.day_root) root |= 1u << k;
             dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.req_mode);
             lit |= dim & root;
+        } else if (ui.pivot >= 1u && ui.pivot <= 3u && ui.visitor) {   /* a Pivot Portal: the bridge, chord by chord */
+            dim = pet_music_key_led_mask(ui.pivot_key, (PetMode)ui.day_mode);
+            lit |= pcs_keys(ui.pivot == 1u ? pivot_common() : ui.pivot == 2u ? pivot_v()
+                                               : pet_chord_in_mode(ui.pivot_key, (PetMode)ui.day_mode, 0, 3));
         } else if (pet.sickness >= 25u && cure_ready()) {   /* the Cadence Cure: V's keys, then I's */
             uint16_t v = (uint16_t)(1u << (ui.day_root + 7u) % 12u | 1u << (ui.day_root + 11u) % 12u |
                                     1u << (ui.day_root + 2u) % 12u);   /* a major V, whatever the mode */
@@ -2941,6 +3137,12 @@ static void lights(void)
         break;
     }
     case MODE_TANTRUM: if ((ui.anim / 4u) & 1u) dim = (1u << NKEYS) - 1u; break;
+    case MODE_CLOCK:                     /* the hop toward the firefly bright, the other way dim */
+        if (!rec.musician) {
+            lit |= pcs_keys((uint16_t)(1u << (ui.clk_cur + (clk_dir() > 0 ? 7u : 5u)) % 12u));
+            dim = pcs_keys((uint16_t)(1u << (ui.clk_cur + (clk_dir() > 0 ? 5u : 7u)) % 12u));
+        } else if (rec.musician == 2u) dim = pcs_keys((uint16_t)(1u << ui.clk_cur));
+        break;
     case MODE_WALK:                      /* the stop's chord bright, the day's scale dim */
         if (!rec.musician) { lit |= pcs_keys(walk_need()); dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.day_mode); }
         break;
@@ -3012,6 +3214,7 @@ void app_frame(void)
     walk_step();
     sandwich_step();
     birds_step();
+    town_clock_step();
     pet_seq_mute_melody(&seq, ui.ans_n > 0);   /* its answer, not its song's tune */
     switch (ui.mode) {
     case MODE_BOUNCE: bounce_step(); break;
@@ -3158,6 +3361,13 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "sw_round")) *got = ui.sw_round;
     else if (!strcmp(what, "sw_score")) *got = ui.sw_score;
     else if (!strcmp(what, "birds")) *got = rec.birds;
+    else if (!strcmp(what, "clk_round")) *got = ui.mode == MODE_CLOCK ? ui.clk_round : -1;
+    else if (!strcmp(what, "clock_seen")) *got = rec.clock_seen;
+    else if (!strcmp(what, "pivot")) *got = ui.pivot;
+    else if (!strcmp(what, "key_moved")) *got = ui.key_moved;
+    else if (!strcmp(what, "pivot_key")) *got = ui.pivot_key;
+    else if (!strcmp(what, "key_now")) *got = ui.key_moved ? ui.pivot_key : ui.day_root;
+    else if (!strcmp(what, "seq_root")) *got = seq.st_root_pc;
     else if (!strcmp(what, "trades")) *got = (int32_t)ui.trades;
     else if (!strcmp(what, "answering")) *got = ui.ans_n > 0;
     else if (!strcmp(what, "band")) *got = seq.band_pcs;
