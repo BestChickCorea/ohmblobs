@@ -117,8 +117,8 @@ code, kbd { background: var(--ohm-code); }
 </nav>
 <main>
 <h1>Ohmblobs</h1>
-<p class="lede">A cozy, slightly uncanny musical pet that lives inside the M-VAVE FM-1. You care for it by playing music, and it quietly trains your ear along the way. Guide for firmware 0.15.0.</p>
-<div class="note"><b>Prototype.</b> Ohmblobs 0.15.0 runs in the host simulator and the browser emulator, and builds for the FM-1; this is its first hardware test. Try it in the <a href="Ohmblobs Emulator.html">emulator</a>. It is unofficial: not made or endorsed by M-VAVE.</div>
+<p class="lede">A cozy, slightly uncanny musical pet that lives inside the M-VAVE FM-1. You care for it by playing music, and it quietly trains your ear along the way. Guide for firmware 0.16.0.</p>
+<div class="note"><b>Prototype.</b> Ohmblobs 0.16.0 runs in the host simulator and the browser emulator, and builds for the FM-1; this is its first hardware test. Try it in the <a href="Ohmblobs Emulator.html">emulator</a>. It is unofficial: not made or endorsed by M-VAVE.</div>
 
 <h2 id="start">Quick start</h2>
 <ol>
@@ -198,7 +198,13 @@ code, kbd { background: var(--ohm-code); }
 <p>Your keys and its voice are two different things. Your keys play <b>your instrument</b>, a little to the left, from the wooden speaker in the corner; sound lines and notes float from it as you play. It listens: its eyes follow your notes and it nods along. It sings from the middle, and only its own notes open its mouth.</p>
 <p><b>SEL + PRESETS</b> chooses what your keys play. You start with the upright piano and the kalimba; awards unlock five more. Choose <b>its voice</b> to play the pet itself: its mouth sings what you play and the notes float up from it. Raise an adult and that species' four voices are yours to play with any pet.</p>
 <p>Every minute or two it breaks into song on its own, and after something good (a tasty meal, an award, a bird's call echoed, a friend arriving, the morning) it often sings straight away. Between songs, they <b>talk</b>: little phrases of made-up syllables, in voices built from vowel sounds (a formant synth). Each species has its own pitch and accent. With a friend over they have side conversations, taking turns; a speech bubble shows whether it's a question, an exclamation or a grumble. Alone, it mutters now and then, and says "ooh?" when something happens. When you play, they hush and listen. </p>
-<p><b>SEQ</b> starts a duet: for every note you play, it sings a harmony in the scale it's singing, and the key it sings lights up so you can see the interval. It chooses the interval by what it has grown into (a third; a sixth for the Jazz Cat; a fifth for Black Metal and Chiptune; an octave for the Club DJ). <b>SEL + SEQ</b> picks one yourself: a third, a fifth, a sixth or an octave above.</p>
+<p><b>SEQ</b> is how you jam with it. Each press moves on: <b>Duet</b>, <b>Trade</b>, <b>Bandleader</b>, then off.</p>
+<ul>
+  <li><b>Duet</b>: for every note you play, it sings a harmony in the scale it's singing. It chooses the interval by what it has grown into (a third; a sixth for the Jazz Cat; a fifth for Black Metal and Chiptune; an octave for the Club DJ). <b>SEL + SEQ</b> picks one yourself: a third, a fifth, a sixth or an octave above.</li>
+  <li><b>Trade</b>: call and response. Play a short phrase (up to 8 notes) and pause for a beat; a "?" over its head means it's listening. Then it answers, keeping your rhythm. A baby echoes you (sometimes with a wrong note: it's learning); a teen moves your phrase up a step or a third, or turns it upside down; and if your phrase ended up in the air, its answer comes home. Each adult answers its own way: the Jazz Cat with a chromatic step into each note, swung; the Black Metal an octave down, tremolo-picked, ending on the flat 2; the Club DJ chopping your last two notes into a stutter; Junkyard Folk in thirds with a lilt; the Space Cadet stretched out and overlapping; Chiptune as quick arpeggios; the Velvet Crooner slower, every note held. Play over its answer and it stops to listen. Its song keeps the backing going underneath. Every phrase you trade counts toward who it grows into (chords: the Jazz Cat; fast runs: Chiptune; leaps of a 4th or 5th: Junkyard Folk; long holds: the Space Cadet; held notes in key: the Velvet Crooner; a steady repeated note: the Club DJ; the flat 2 while it's sick: the Black Metal), and a little toward what it's already leaning to. Four trades in a row: <b>Trading Fours</b>.</li>
+  <li><b>Bandleader</b>: you play the chords; it solos over them. Hold a chord (two notes or more) and it starts to play, taking its notes mostly from your chord, with passing notes of the scale between. How you comp sets its mood: long held pads, and it plays slow and spacious; quick rhythmic stabs, and it gets busy, with little runs up through your chord. Let go and it goes back to its own songs. Lead it for half a minute, all told: <b>Bandleader</b>.</li>
+</ul>
+<p>And whenever it sings, play a short phrase over it and pause: now and then it echoes it back.</p>
 
 <h2 id="harmony">Chords and the keys</h2>
 <p>While it sings, the keys show its <b>chords</b>. The notes of the chord it's on light bright: <b>Safe Islands</b>, notes that always sound right just then. The rest of its scale glows dim: <b>Stepping Stones</b>, fine on the way somewhere. The lights move with every chord change, so you learn to follow the changes rather than noodle on one scale. A baby's songs walk two chords and only show their pentatonic (five notes, nothing harsh); a teen's walk four. They stay in the mode: Dorian's i and its bright IV, Mixolydian's I and bVII, Lydian's I and II, and so on, each mode's songs built around the chord that makes it itself.</p>
@@ -352,7 +358,7 @@ code, kbd { background: var(--ohm-code); }
     <tr><td><b>KNOB 4</b></td><td></td><td>A visiting friend's colour. <b>SEL +</b>: the misty echo</td></tr>
     <tr><td><b>PLAY/STOP</b></td><td>Hatch</td><td>Ask for a song</td></tr>
     <tr><td><b>ENV · LFO · REC</b></td><td></td><td>Feed (the diner with a friend over) · Contour Bounce · Rhythm Hurdles. Press again, or HOME, to stop</td></tr>
-    <tr><td><b>ARP · FX · SEQ</b></td><td></td><td>Ring a friend · Thump's frenzy · Duet: it sings a harmony to every note you play. <b>SEL + SEQ</b>: the interval</td></tr>
+    <tr><td><b>ARP · FX · SEQ</b></td><td></td><td>Ring a friend · Thump's frenzy · Jamming: Duet, Trade, Bandleader, off. <b>SEL + SEQ</b>: the duet's interval</td></tr>
     <tr><td><b>GLO</b></td><td></td><td>The settings (Musician mode, the mix helper, Sandbox mode, ...). <b>SEL +</b>: your sounds</td></tr>
     <tr><td><b>SAVE · HOME</b></td><td></td><td>Tuck it in · say the Key of the Day (and, until it grows up, which adult it is leaning toward). <b>SEL + HOME</b>: the trophy room</td></tr>
         <tr><td><b>EDIT</b></td><td></td><td>Say what it is. <b>SEL + EDIT</b>: Fresh Start, a new egg</td></tr>
@@ -395,7 +401,7 @@ code, kbd { background: var(--ohm-code); }
   <li>The names (its own, the four species, the town, the rooms and the adults) are working names.</li>
 </ul>
 <footer>
-  Ohmblobs 0.15.0 · built 13 Dec 2026 from 98c5990 · An unofficial firmware for the M-VAVE FM-1, not made or endorsed by M-VAVE.
+  Ohmblobs 0.16.0 · built 13 Dec 2026 from ec53229 · An unofficial firmware for the M-VAVE FM-1, not made or endorsed by M-VAVE.
   Built on fm1-base and felucca-bsp (MPL-2.0); hardware facts from the <a href="https://fm1-dev.github.io/wiki/">fm1-dev wiki</a> (CC BY-SA 4.0). This guide's layout is Subtract 101's.
 </footer>
 </main>
