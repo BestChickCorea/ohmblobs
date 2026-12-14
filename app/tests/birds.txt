@@ -1,0 +1,63 @@
+# Calling birds: a bird's call, alone, brings that bird to the window to answer it. (Daytime in the sim.)
+wait 900
+tap PLAY
+wait 2400
+wait 1500
+key 19 down
+wait 200
+key 19 up
+key 17 down
+wait 200
+key 17 up
+wait 1200
+expect event 3
+shot bird-called.png
+wait 2500
+expect birds 1
+wait 1500
+key 17 down
+wait 200
+key 17 up
+key 24 down
+wait 200
+key 24 up
+wait 1200
+wait 2500
+expect birds 17
+wait 1500
+key 10 down
+wait 100
+key 10 up
+wait 100
+key 10 down
+wait 100
+key 10 up
+wait 100
+key 10 down
+wait 100
+key 10 up
+wait 100
+key 10 down
+wait 100
+key 10 up
+wait 100
+wait 1200
+wait 3500
+expect birds 21
+# an owl in the daytime: it doesn't come
+wait 1500
+key 7 down
+wait 300
+key 7 up
+key 4 down
+wait 300
+key 4 up
+wait 1500
+expect birds 21
+press SEL
+tap HOME
+release SEL
+wait 200
+turn SELECT -1
+wait 100
+shot field-guide.png

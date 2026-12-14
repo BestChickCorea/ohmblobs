@@ -93,7 +93,7 @@ typedef struct {
     uint8_t sandbox, pace, echo, tone;   /* the settings (0.7.0): Sandbox mode, pet time, the echo, your tone */
     int8_t friend_voice[4];              /* each friend's talking voice, -6..+6 (SEL + KNOB 3), 0.8.0 */
     uint8_t friend_look[4];              /* each friend's colour, 0 its own (KNOB 4) */
-    uint8_t musician, mixhelp, band_s, rec_pad;   /* 0.14.0: Musician mode (a setting now), the mix helper; band_s: Bandleader seconds */
+    uint8_t musician, mixhelp, band_s, birds;     /* 0.14.0: Musician mode (a setting now), the mix helper; band_s: Bandleader seconds; birds: the ones you've called (0.17.0) */
     uint16_t snd_edited, rec_pad2;       /* which of the 16 Preset DNAs you've edited (a bit each) */
     uint8_t snd[ENGINE_COUNT * PV_PRESETS][PV_K_COUNT];   /* your edits: each one's knobs (SEL + GLO) */
     uint8_t mix_edited, mixk[PV_M_COUNT], rec_pad3;        /* 0.14.1: the mix's knobs, if you've changed them */
@@ -114,7 +114,7 @@ static uint8_t rec_dirty;
 enum { A_HATCH, A_MEAL, A_GOURMET, A_CHEF, A_BY_HEART, A_EARS, A_PITCH, A_HOPPER, A_SWEEP, A_GROUNDED, A_EAR_POP,
        A_GHOST, A_LULLABY, A_NEIGHBOUR, A_REGULAR, A_SOUVENIR, A_DUET, A_NOTES1K, A_NOTES10K, A_EXPLORER, A_TEEN,
        A_ADULT, A_OVERLORD, A_GENRES, A_COLLECTOR, A_WEEK, A_BIRDSONG, A_PEN_PAL, A_SILVER, A_GOLD,
-       A_SMOOTH, A_TRADING, A_BANDLEADER, A_COUNT };
+       A_SMOOTH, A_TRADING, A_BANDLEADER, A_WALK, A_SANDWICH, A_BIRDER, A_COUNT };
 typedef struct { const char *name, *how; uint8_t unlock; } award_t;   /* unlock: an instrument, 0xFF none */
 static const award_t AWARDS[A_COUNT] = {
     {"HATCHLING", "HATCH AN EGG", 0xFF},
@@ -150,6 +150,9 @@ static const award_t AWARDS[A_COUNT] = {
     {"SMOOTH LANDING", "STEP FROM A TENSION NOTE INTO THE CHORD", 0xFF},
     {"TRADING FOURS", "TRADE 4 PHRASES IN A ROW (SEQ: TRADE)", 0xFF},
     {"BANDLEADER", "LEAD IT WITH YOUR CHORDS (SEQ: BANDLEADER)", 0xFF},
+    {"OUT FOR A WALK", "WALK IT HOME (SEL + ENV)", 0xFF},
+    {"CHORD SANDWICH", "5 OF 6 SANDWICHES (SEL + LFO)", 0xFF},
+    {"BIRDER", "CALL ALL SIX BIRDS", 0xFF},
 };
 #define INST_FREE 0x03u                  /* the upright piano and the kalimba: yours from the start */
 
@@ -296,7 +299,7 @@ void app_panic(void) { post(EV_ALL_OFF, 0, 0); }
 /* ------------------------------------------------------------------ UI state --- */
 enum { JAM_OFF, JAM_DUET, JAM_TRADE, JAM_BAND, JAM_COUNT };   /* SEQ: what jamming with it means */
 enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, MODE_TANTRUM, MODE_SLEEP, MODE_TROPHY,
-       MODE_SETTINGS, MODE_SOUND };
+       MODE_SETTINGS, MODE_SOUND, MODE_WALK, MODE_SANDWICH };
 static struct {
     uint8_t mode, redraw;
     char msg[2][28];
@@ -319,6 +322,12 @@ static struct {
     uint32_t ans_start, trade_at, trades, trade_streak;
     uint32_t band_hits[8], band_seen_at;   /* Bandleader: when your last chords began (how busy your comping is) */
     uint8_t band_w;
+    /* the Walking Path, Chord Sandwiches, calling birds (0.17.0) */
+    uint8_t walk_step, walk_deg[5], walk_armed, walk_miss, sw_round, sw_root, sw_want, sw_score, sw_first, bird_called;
+    uint32_t walk_bass, walk_bad_at, sw_next_at, sw_fill_off_at, cb_last_on, cb_last_off;
+    uint8_t cb_n, cb_note[6];
+    uint16_t cb_t[6];
+    float lean;
     uint8_t leaning_was;                           /* the leaning at the last pet-hour */
     /* harmony (0.15.0): the chord you hold, the song's chord, the Target Star, the Cadence Cure */
     uint8_t chord_root, chord_q, chord_ok, chord_n_seen, star_pc, star_hit, tense_note;
@@ -683,7 +692,7 @@ static void source_name(uint32_t src, char *t)
     }
 }
 
-static const char *const PAGE_NAME[4] = {"AWARDS", "PERSONAL BESTS", "HALL OF FAME", "INSTRUMENTS"};
+static const char *const PAGE_NAME[5] = {"AWARDS", "PERSONAL BESTS", "HALL OF FAME", "INSTRUMENTS", "FIELD GUIDE"};
 static void trophy_say(void)             /* the trophy room, read aloud (and captioned): the page, the item */
 {
     char t[28] = "";
@@ -698,6 +707,10 @@ static void trophy_say(void)             /* the trophy room, read aloud (and cap
         int_text((int32_t)n, t);
         text_cat(t, " TO PLAY: SEL+PRESETS");
         app_say(PAGE_NAME[3], t);
+    } else if (ui.page == 4) {
+        int_text((int32_t)popcount(rec.birds), t);
+        text_cat(t, " OF 6 BIRDS CALLED");
+        app_say(PAGE_NAME[4], t);
     } else {
         text_set(t, "TURN SELECT: MORE");
         app_say(PAGE_NAME[ui.page], t);
@@ -923,6 +936,9 @@ void app_init(void)
     seq_update();
 }
 
+static void sw_shell(int on);
+static void bird_answered(void);
+static const char *bird_name(void);
 static void go_home(void)
 {
     if (ui.mode == MODE_BOUNCE) {        /* a game left early: its two notes end, the keys come back */
@@ -931,6 +947,8 @@ static void go_home(void)
         if (ui.phase == 3u) post(EV_PET_OFF, ui.taps[1], 0);
     }
     if (ui.holding[0]) { post(EV_HOLD_OFF, ui.holding[0], 0); post(EV_HOLD_OFF, ui.holding[1], 0); ui.holding[0] = 0; }
+    if (ui.mode == MODE_WALK && ui.walk_bass) { post(EV_HOLD_OFF, ui.walk_bass, 0); ui.walk_bass = 0; ui.lean = 0; }
+    if (ui.mode == MODE_SANDWICH && ui.sw_round && !ui.sw_next_at) sw_shell(0);
     ui.mode = MODE_HOME;
     hint(0, 0);
     seq_update();
@@ -1709,6 +1727,14 @@ static void events_step(void)            /* every frame */
                 ui.call_t = ui.now;
             }
         }
+        if (ui.bird_called && ui.call_phase >= ui.call_n * 2u) {   /* a bird you called: it answered */
+            char t[24] = "";
+            text_set(t, bird_name());
+            text_cat(t, "!");
+            bird_answered();
+            event_end(t, "IT ANSWERED YOUR CALL");
+            break;
+        }
         if ((int32_t)(ui.now - ui.ev_until) >= 0) event_end(ui.ev == EVT_OWL ? "WHOO..." : "IT FLEW OFF", "MAYBE NEXT TIME");
         break;
     case EVT_HICCUPS:
@@ -2149,6 +2175,245 @@ static void band_step(void)              /* Bandleader: your held chord, and how
     prev_n = n;
 }
 
+/* ------------------------------------------------------------------ the Walking Path (SEL + ENV) --- */
+/* It sets off on a walk: home (I), then wandering (IV) or daydreaming (vi), on tiptoes waiting (V), and home (I).
+ * Each stop's chord walks it on; it hums the stop's bass note, and its body shows the chord's pull. A baby needs
+ * only two notes (the root and the third); a teen or adult, the whole chord. */
+static uint16_t walk_need(void)
+{
+    uint8_t d = ui.walk_deg[ui.walk_step % 5u];
+    uint16_t full = pet_chord_in_mode(ui.day_root, (PetMode)ui.day_mode, d, 3);
+    if (pet.stage == STAGE_BABY) return (uint16_t)(1u << pet_degree_pc(ui.day_root, (PetMode)ui.day_mode, d) |
+                                                    1u << pet_degree_pc(ui.day_root, (PetMode)ui.day_mode, d + 2));
+    return full;
+}
+static const char *walk_name(uint8_t d)  /* where it is: the chord's pull, not its name */
+{
+    return d == 0 ? "HOME" : d == 3 ? "WANDERING" : d == 4 ? "WAITING ON TIPTOES" : d == 5 ? "DAYDREAMING" : "";
+}
+static void walk_hum(void)               /* it hums the stop's root, low */
+{
+    if (ui.walk_bass) post(EV_HOLD_OFF, ui.walk_bass, 0);
+    ui.walk_bass = 36u + pet_degree_pc(ui.day_root, (PetMode)ui.day_mode, ui.walk_deg[ui.walk_step % 5u]);
+    post(EV_HOLD_ON, ui.walk_bass, 64u);
+}
+static void walk_say(void)
+{
+    char t[28] = "";
+    static const char *const RN[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
+    uint8_t d = ui.walk_deg[ui.walk_step % 5u];
+    if (!rec.musician) {                 /* (Musician mode: by ear and by its pose) */
+        uint8_t r, q;
+        text_set(t, "PLAY ");
+        text_cat(t, RN[d]);
+        if (pet_chord_name(pet_chord_in_mode(ui.day_root, (PetMode)ui.day_mode, d, 3), pet_degree_pc(ui.day_root, (PetMode)ui.day_mode, d), &r, &q)) {
+            text_cat(t, ": ");
+            text_cat(t, NOTE_NAME[r]);
+            text_cat(t, pet_chord_suffix(q));
+        }
+    } else text_set(t, "PLAY ITS CHORD");
+    hint(walk_name(d), t);
+}
+static void start_walk(void)
+{
+    uint8_t a = (rnd() & 1u) ? 3u : 5u;
+    ui.walk_deg[0] = 0; ui.walk_deg[1] = a; ui.walk_deg[2] = a == 3u ? 5u : 3u; ui.walk_deg[3] = 4; ui.walk_deg[4] = 0;
+    ui.walk_step = 1;                    /* (it starts at home: the first stop is the next) */
+    ui.walk_armed = 1;
+    ui.walk_miss = 0;
+    ui.walk_bass = 0;
+    ui.mode = MODE_WALK;
+    seq_update();
+    walk_hum();
+    walk_say();
+    app_say("A WALK", "PLAY EACH STOP'S CHORD");
+}
+static void walk_end(int done)
+{
+    if (ui.walk_bass) { post(EV_HOLD_OFF, ui.walk_bass, 0); ui.walk_bass = 0; }
+    ui.lean = 0;
+    go_home();
+    if (!done) return;
+    pet.happiness = stat_add(pet.happiness, ui.walk_miss ? 4 : 8);
+    pet_dirty = 1;
+    award(A_WALK);
+    song_soon(70);
+    app_say("HOME AGAIN", ui.walk_miss ? "A NICE WALK" : "NOT ONE WRONG TURN");
+}
+static void walk_step(void)
+{
+    uint32_t k, n = 0;
+    uint16_t held = 0, need;
+    uint8_t d;
+    if (ui.mode != MODE_WALK) return;
+    d = ui.walk_deg[ui.walk_step % 5u];
+    ui.look_x = d == 3u ? 0.9f : 0.0f;   /* its pose: the chord's pull */
+    ui.look_y = d == 5u ? -0.9f : 0.3f;
+    ui.lean += ((d == 3u ? 10.0f : 0.0f) - ui.lean) * 0.1f;
+    if (d == 4u) ui.tiptoe_until = ui.now + 100u;
+    for (k = 0; k < NKEYS; k++)
+        if (ui.keys >> k & 1u) { n++; held = (uint16_t)(held | 1u << ((uint32_t)key_note(k) % 12u)); }
+    if (!n) { ui.walk_armed = 1; return; }
+    need = walk_need();
+    if (ui.walk_armed && (held & need) == need) {   /* that's the chord: on to the next stop */
+        ui.walk_armed = 0;
+        praise(1);
+        if (++ui.walk_step >= 5u) { walk_end(1); return; }
+        walk_hum();
+        walk_say();
+    } else if (ui.walk_armed && n >= 2u && !ui.walk_bad_at) ui.walk_bad_at = ui.now;
+    if (ui.walk_bad_at && ui.now - ui.walk_bad_at > 700u) {   /* a chord held a while, not this one */
+        ui.walk_bad_at = 0;
+        if (ui.walk_armed) { ui.walk_miss++; ui.squash = 0.4f; }
+    }
+}
+
+/* ------------------------------------------------------------------ Chord Sandwiches (SEL + LFO) --- */
+/* It (or a friend) holds a shell: a root and its fifth. Its face says what the middle should be: sunny (a major
+ * third), rainy (a minor third), and as it grows, funky (a flat seven), dreamy (a major seven), curious (a fourth).
+ * One key fills the sandwich, and one semitone changes the whole mood. Six sandwiches. */
+static const uint8_t SW_IV[5] = {4, 3, 10, 11, 5};
+static const char *const SW_MOOD[5] = {"SUNNY", "RAINY", "FUNKY", "DREAMY", "CURIOUS"};
+static uint32_t sw_moods(void) { return pet.stage == STAGE_BABY ? 2u : pet.stage == STAGE_TEEN ? 3u : 5u; }
+static void sw_shell(int on)
+{
+    uint32_t r = 48u + ui.sw_root;
+    if (on) { post(EV_HOLD_ON, r, 70u); post(EV_HOLD_ON, r + 7u, 60u); }
+    else { post(EV_HOLD_OFF, r, 0); post(EV_HOLD_OFF, r + 7u, 0); }
+}
+static void sw_next(void)
+{
+    char t[28] = "";
+    if (ui.sw_round) sw_shell(0);
+    if (ui.sw_round >= 6u) {             /* six: done */
+        go_home();
+        pet.happiness = stat_add(pet.happiness, (int32_t)ui.sw_score * 2);
+        pet_dirty = 1;
+        if (ui.sw_score >= 5u) award(A_SANDWICH);
+        int_text(ui.sw_score, t);
+        text_cat(t, " OF 6 ON THE FIRST BITE");
+        app_say("ALL EATEN", t);
+        return;
+    }
+    ui.sw_round++;
+    ui.sw_root = pet_degree_pc(ui.day_root, (PetMode)ui.day_mode, (int16_t)(rnd() % 7u));
+    ui.sw_want = (uint8_t)(rnd() % sw_moods());
+    ui.sw_first = 1;
+    sw_shell(1);
+    text_set(t, "MAKE IT ");
+    text_cat(t, SW_MOOD[ui.sw_want]);
+    hint(t, rec.musician ? "ONE KEY: THE FILLING" : "ONE OF THE LIT KEYS");
+}
+static void start_sandwich(void)
+{
+    ui.mode = MODE_SANDWICH;
+    ui.sw_round = 0;
+    ui.sw_score = 0;
+    ui.sw_next_at = 0;
+    seq_update();
+    app_say("CHORD SANDWICHES", "A ROOT, A FIFTH: YOU FILL IT");
+    sw_next();
+}
+static void sw_key(int32_t note)
+{
+    uint32_t rel = ((uint32_t)note + 12u - ui.sw_root) % 12u, i;
+    if (ui.mode != MODE_SANDWICH || ui.sw_next_at) return;
+    if (rel == SW_IV[ui.sw_want]) {      /* filled: the whole chord, in its mood */
+        if (ui.sw_first) ui.sw_score++;
+        post(EV_PET_ON, 60u + ui.sw_root + rel, 80u);
+        ui.sw_fill_off_at = ui.now + 900u;
+        praise(1);
+        app_say(SW_MOOD[ui.sw_want], "THAT'S THE ONE");
+        ui.sw_next_at = ui.now + 1400u;
+        return;
+    }
+    ui.sw_first = 0;
+    for (i = 0; i < sw_moods(); i++)
+        if (rel == SW_IV[i]) { app_say("THAT'S", SW_MOOD[i]); return; }   /* another mood: hear the difference */
+    ui.squash = 0.4f;
+    app_say("HMM?", "NOT A FILLING");
+}
+static void sandwich_step(void)
+{
+    if (ui.sw_fill_off_at && (int32_t)(ui.now - ui.sw_fill_off_at) >= 0) {
+        post(EV_PET_OFF, 60u + ui.sw_root + SW_IV[ui.sw_want], 0);
+        ui.sw_fill_off_at = 0;
+    }
+    if (ui.mode != MODE_SANDWICH) return;
+    if (ui.sw_next_at && (int32_t)(ui.now - ui.sw_next_at) >= 0) { ui.sw_next_at = 0; sw_next(); }
+}
+
+/* ------------------------------------------------------------------ calling birds --- */
+/* Play a bird's call, alone (a breath of quiet before and after), and that bird comes to the window and answers.
+ * Calls are shapes, so any key works: only the intervals (and for some, the register) matter. */
+typedef struct { const char *name, *call; uint8_t n; int8_t iv[3]; uint8_t reg, night, fast; } bird_t;   /* reg: 1 high, 2 low */
+static const bird_t BIRDS[6] = {
+    {"CHICKADEE", "HIGH: A NOTE, A STEP DOWN", 1, {-2}, 1, 0, 0},
+    {"MOURNING DOVE", "UP A 4TH, BACK, AND AGAIN", 3, {5, -5, 0}, 0, 0, 0},
+    {"STELLER'S JAY", "ONE NOTE, FOUR TIMES, QUICK", 3, {0, 0, 0}, 0, 0, 1},
+    {"OWL", "LOW: DOWN A MINOR 3RD (NIGHT)", 1, {-3}, 2, 1, 0},
+    {"CARDINAL", "HIGH: UP A 5TH", 1, {7}, 1, 0, 0},
+    {"LOON", "UP AN OCTAVE (NIGHT)", 1, {12}, 0, 1, 0},
+};
+static void birds_key(int32_t note)
+{
+    if (ui.mode != MODE_HOME || ui.ev || ui.jam == JAM_TRADE) { ui.cb_n = 0; return; }
+    if (ui.cb_n && ui.now - ui.cb_last_on > 1200u) ui.cb_n = 0;   /* a new phrase */
+    if (!ui.cb_n && ui.cb_last_off && ui.now - ui.cb_last_off < 700u && ui.keys) return;   /* (not after a run of notes) */
+    if (ui.cb_n >= 6u) { ui.cb_n = 6u; return; }
+    if (!ui.cb_n) ui.cb_t[0] = 0;
+    ui.cb_note[ui.cb_n] = (uint8_t)note;
+    ui.cb_t[ui.cb_n] = (uint16_t)clamp(ui.cb_n ? (int32_t)(ui.now - ui.cb_last_on) : 0, 0, 65000);
+    ui.cb_n++;
+    ui.cb_last_on = ui.now;
+}
+static void birds_step(void)
+{
+    uint32_t b, i;
+    if (!ui.cb_n || ui.keys || ui.now - ui.cb_last_on < 900u) return;
+    for (b = 0; b < 6u; b++) {           /* which call was that? */
+        const bird_t *d = &BIRDS[b];
+        int ok = ui.cb_n == d->n + 1u;
+        for (i = 0; ok && i < d->n; i++) {
+            if ((int32_t)ui.cb_note[i + 1] - (int32_t)ui.cb_note[i] != d->iv[i]) ok = 0;
+            if (d->fast && ui.cb_t[i + 1] > 280u) ok = 0;
+        }
+        for (i = 0; ok && i < ui.cb_n; i++) {
+            if (d->reg == 1u && ui.cb_note[i] < 70u) ok = 0;
+            if (d->reg == 2u && ui.cb_note[i] > 62u) ok = 0;
+        }
+        if (!ok) continue;
+        ui.cb_n = 0;
+        if (!has_view()) { app_say("NO WINDOW HERE", "TRY ANOTHER ROOM"); return; }
+        if (d->night && !night()) { app_say("IT'S DAYTIME", "THAT ONE COMES AT NIGHT"); return; }
+        event_start(b == 3u ? EVT_OWL : EVT_BIRD);
+        {                                /* it answers with your call, in its own register */
+            int32_t base = ui.cb_note[0];
+            while (b != 3u && base < 72) base += 12;
+            while (b == 3u && base > 60) base -= 12;
+            ui.call[0] = (uint8_t)base;
+            for (i = 0; i < d->n; i++) ui.call[i + 1] = (uint8_t)clamp((int32_t)ui.call[i] + d->iv[i], 24, 108);
+            ui.call_n = (uint8_t)(d->n + 1u);
+            ui.bird_called = (uint8_t)(b + 1u);
+            call_sing();
+            hint(d->name, "IT HEARD YOUR CALL");
+        }
+        return;
+    }
+    ui.cb_n = 0;
+}
+static const char *bird_name(void) { return ui.bird_called ? BIRDS[(ui.bird_called - 1u) % 6u].name : ""; }
+static void bird_answered(void)          /* (from the event: the called bird has sung its answer) */
+{
+    uint32_t b = ui.bird_called - 1u;
+    ui.bird_called = 0;
+    rec.birds = (uint8_t)(rec.birds | 1u << b);
+    rec_dirty = 1;
+    pet.happiness = stat_add(pet.happiness, 4);
+    pet_dirty = 1;
+    if (rec.birds == 0x3Fu) award(A_BIRDER);
+}
+
 static void key_down(uint32_t k, uint32_t held_now)
 {
     int32_t note = key_note(k);
@@ -2180,6 +2445,8 @@ static void key_down(uint32_t k, uint32_t held_now)
     habits_on_key(note, held_now);
     harmony_key(note);
     trade_note_on(note, popcount(held_now));
+    birds_key(note);
+    if (ui.mode == MODE_SANDWICH) sw_key(note);
     /* the lullaby: slow, low, legato */
     if (note < 60 && ui.last_note >= 0 && ui.last_note < 60 && ui.now - ui.last_on_at >= 350u &&
         ((ui.keys >> ui.last_key & 1u) || ui.now - ui.last_off_at < 150u))   /* still held (legato), or just let go */
@@ -2229,6 +2496,7 @@ static void key_up(uint32_t k)
     if (ui.harm[k]) { post(EV_PET_OFF, ui.harm[k], 0); ui.harm[k] = 0; }
     events_key(note, held, 0);
     trade_note_off((int32_t)note);
+    ui.cb_last_off = ui.now;
     if (held >= 1500u) habit(H_AMBIENT, 2);  /* long pads */
     else if (held >= 350u && seq.st_singing && !(ui.keys & ~(1u << k)) &&
              pet_music_note_in_mode((uint8_t)note, seq.st_root_pc, (PetMode)seq.st_mode))
@@ -2292,7 +2560,7 @@ static void turned(uint32_t enc, int32_t d)
         return;
     }
     if (ui.mode == MODE_TROPHY) {        /* SELECT: the page; PRESETS: the award or instrument */
-        if (enc == EN_SELECT) { ui.page = (uint8_t)((ui.page + 4u + (d > 0 ? 1u : 3u)) % 4u); ui.cursor = 0; }
+        if (enc == EN_SELECT) { ui.page = (uint8_t)((ui.page + 5u + (d > 0 ? 1u : 4u)) % 5u); ui.cursor = 0; }
         else if (enc == EN_PRESET) ui.cursor = (uint8_t)clamp(ui.cursor + d, 0, ui.page == 0 ? A_COUNT - 1 : 31);
         trophy_say();
         return;
@@ -2528,8 +2796,8 @@ static void pressed(uint32_t b)
                 ui.jam == JAM_DUET ? HARM_NAME[harmony_kind()] : ui.jam == JAM_TRADE ? "PLAY A PHRASE, THEN LISTEN" :
                 ui.jam == JAM_BAND ? "HOLD CHORDS: IT SOLOS" : "OFF");
         break;
-    case B_ENV: start_feed(); break;
-    case B_LFO: start_bounce(); break;
+    case B_ENV: if (ui.btn >> B_SEL & 1u) start_walk(); else start_feed(); break;       /* SEL + ENV: the Walking Path */
+    case B_LFO: if (ui.btn >> B_SEL & 1u) start_sandwich(); else start_bounce(); break; /* SEL + LFO: Chord Sandwiches */
     case B_REC: start_hurdles(); break;
     case B_ARP: {                        /* ring a friend from town (the others), or say goodbye */
         uint32_t next = ui.visitor;
@@ -2673,11 +2941,23 @@ static void lights(void)
         break;
     }
     case MODE_TANTRUM: if ((ui.anim / 4u) & 1u) dim = (1u << NKEYS) - 1u; break;
+    case MODE_WALK:                      /* the stop's chord bright, the day's scale dim */
+        if (!rec.musician) { lit |= pcs_keys(walk_need()); dim = pet_music_key_led_mask(ui.day_root, (PetMode)ui.day_mode); }
+        break;
+    case MODE_SANDWICH:                  /* the bread bright (root, fifth), the fillings it might want dim */
+        if (!rec.musician && ui.sw_round) {
+            uint16_t f = 0;
+            uint32_t i;
+            for (i = 0; i < sw_moods(); i++) f = (uint16_t)(f | 1u << (ui.sw_root + SW_IV[i]) % 12u);
+            lit |= pcs_keys((uint16_t)(1u << ui.sw_root | 1u << (ui.sw_root + 7u) % 12u));
+            dim = pcs_keys(f);
+        }
+        break;
     default: break;
     }
     if (s >= 0 && (k = note_key(s)) >= 0 && !rec.musician && ui.mode != MODE_BOUNCE && ui.mode != MODE_HOME)
         lit |= 1u << k;                  /* the note it sings now (not at home: the chords light there; not in Bounce) */
-    if (rec.musician == 2u && (ui.mode == MODE_HOME || ui.mode == MODE_FEED || ui.mode == MODE_DINER))
+    if (rec.musician == 2u && (ui.mode == MODE_HOME || ui.mode == MODE_FEED || ui.mode == MODE_DINER || ui.mode == MODE_WALK))
         dim |= pcs_keys((uint16_t)(1u << ui.day_root));   /* Musician mode, Soft: only home's keys, dim */
     if (ui.mode == MODE_HATCH) {
         dimb = 1u << B_PLAY;
@@ -2729,6 +3009,9 @@ void app_frame(void)
     harmony_step();
     trade_step();
     band_step();
+    walk_step();
+    sandwich_step();
+    birds_step();
     pet_seq_mute_melody(&seq, ui.ans_n > 0);   /* its answer, not its song's tune */
     switch (ui.mode) {
     case MODE_BOUNCE: bounce_step(); break;
@@ -2871,6 +3154,10 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "page")) *got = ui.page;
     else if (!strcmp(what, "duet")) *got = ui.jam == JAM_DUET;
     else if (!strcmp(what, "jam")) *got = ui.jam;
+    else if (!strcmp(what, "walk_step")) *got = ui.mode == MODE_WALK ? ui.walk_step : -1;
+    else if (!strcmp(what, "sw_round")) *got = ui.sw_round;
+    else if (!strcmp(what, "sw_score")) *got = ui.sw_score;
+    else if (!strcmp(what, "birds")) *got = rec.birds;
     else if (!strcmp(what, "trades")) *got = (int32_t)ui.trades;
     else if (!strcmp(what, "answering")) *got = ui.ans_n > 0;
     else if (!strcmp(what, "band")) *got = seq.band_pcs;

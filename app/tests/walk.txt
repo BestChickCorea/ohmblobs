@@ -1,0 +1,66 @@
+# The Walking Path (SEL + ENV): each stop's chord walks it on: home, wandering (IV) or daydreaming (vi), tiptoes (V), home.
+# (The sim's day: C# Dorian.)
+wait 900
+tap PLAY
+wait 2400
+press SEL
+tap ENV
+release SEL
+wait 200
+expect mode 11
+expect walk_step 1
+shot walk.png
+key 1 down
+key 5 down
+key 8 down
+wait 300
+key 1 up
+key 5 up
+key 8 up
+wait 300
+key 5 down
+key 8 down
+key 11 down
+wait 300
+key 5 up
+key 8 up
+key 11 up
+wait 300
+key 1 down
+key 5 down
+key 8 down
+wait 300
+key 1 up
+key 5 up
+key 8 up
+wait 300
+key 5 down
+key 8 down
+key 11 down
+wait 300
+key 5 up
+key 8 up
+key 11 up
+wait 300
+expect walk_step 3
+shot walk-tiptoe.png
+key 3 down
+key 6 down
+key 10 down
+wait 300
+key 3 up
+key 6 up
+key 10 up
+wait 300
+expect walk_step 4
+key 8 down
+key 11 down
+key 15 down
+wait 300
+key 8 up
+key 11 up
+key 15 up
+wait 300
+wait 300
+expect mode 1
+expect award33 1

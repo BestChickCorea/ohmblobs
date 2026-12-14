@@ -16,6 +16,21 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-13
+
+Harmony, phase 3 of 4.
+- The Walking Path (SEL + ENV): five stops, I, IV or vi, the other, V, I, each walked on by its chord. Its pose is the
+  chord's pull (home, leaning out, gazing up, on tiptoes until I); it hums each root. A baby needs the root and
+  third; a teen or adult the triad. Out for a Walk.
+- Chord Sandwiches (SEL + LFO): a root and fifth held; its mood over its head (sunny, rainy, and as it grows funky,
+  dreamy, curious) names the filling (major 3rd, minor 3rd, b7, maj7, 4th). A wrong filling tells you the mood you
+  made. Six rounds; Chord Sandwich for five on the first bite.
+- Calling birds: play a bird's call alone at a window and it comes and answers: chickadee, mourning dove, Steller's
+  jay, owl (night), cardinal, loon (night). Calls are interval shapes in any key. A field guide page in the trophy
+  room; Birder for all six. A called bird looks like itself.
+- Three more awards (36).
+- The settings' mix helper text describes the evener, not the old step-back.
+
 ## [0.16.0] - 2026-12-13
 
 Harmony, phase 2 of 4: jamming.

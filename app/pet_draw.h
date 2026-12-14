@@ -616,6 +616,50 @@ static void sparkles(int32_t x, int32_t y)   /* a chord tone landed (bigger: a S
     }
 }
 
+static void walk_ui(void)                /* the path: five stones, where it is, where it's been */
+{
+    uint32_t i;
+    for (i = 0; i < 5u; i++) {
+        int32_t x = 24 + (int32_t)i * 48;
+        int cur = i == ui.walk_step, done = i < ui.walk_step;
+        if (i < 4u) box(x + 6, 192, 36, 2, done ? C_AMBER : RGB(90, 80, 70));
+        disc(x, 193, cur ? 6 : 4, cur ? C_AMBER : done ? RGB(200, 160, 90) : RGB(110, 100, 90));
+    }
+}
+
+static void sandwich_ui(int32_t x, int32_t y)   /* the mood it wants, over its head; the sandwich below it */
+{
+    uint32_t m = ui.sw_want % 5u, i;
+    if (!ui.sw_round) return;
+    switch (m) {
+    case 0: disc(x, y, 9, RGB(255, 210, 80));                                   /* sunny */
+            for (i = 0; i < 8u; i++) {
+                float a = (float)i * 0.785f;
+                disc(x + (int32_t)(14.0f * fm_cosf(a)), y + (int32_t)(14.0f * fm_sinf(a)), 2, RGB(255, 210, 80));
+            }
+            break;
+    case 1: ellipse(x, y, 13, 7, RGB(150, 160, 180)); disc(x - 7, y - 4, 6, RGB(150, 160, 180));   /* rainy */
+            for (i = 0; i < 4u; i++) box(x - 9 + (int32_t)i * 6, y + 9 + (int32_t)((ui.anim + i * 5u) % 8u), 1, 4, RGB(110, 170, 240));
+            break;
+    case 2: box(x - 12, y - 2, 10, 5, C_INK); box(x + 2, y - 2, 10, 5, C_INK); box(x - 2, y - 1, 4, 1, C_INK);   /* funky */
+            text_c(x + 16 + (int32_t)((ui.anim / 4u) & 2u), y - 14, &FONT_XS, "~", C_NEON_P);
+            break;
+    case 3: disc(x, y, 8, RGB(240, 236, 200)); disc(x + 4, y - 3, 7, mix(C_INK, RGB(0, 0, 0), 60));   /* dreamy */
+            star(x - 12, y - 8, 3, RGB(255, 240, 160)); star(x + 13, y + 6, 2, RGB(255, 240, 160));
+            break;
+    default: text_c(x, y - 10, &FONT_B, "?", C_CREAM); break;                  /* curious */
+    }
+    box(170, 150, 56, 5, RGB(220, 180, 120));                                   /* bread, a filling-shaped gap, bread */
+    box(173, 155, 50, 4, ui.sw_next_at ? RGB(120, 190, 90) : RGB(60, 40, 30));
+    box(170, 159, 56, 5, RGB(220, 180, 120));
+    {
+        char t[12] = "";
+        int_text(ui.sw_round, t);
+        text_cat(t, " OF 6");
+        text(176, 167, &FONT_XS, t, C_CREAM);
+    }
+}
+
 static void bubble(void)
 {
     char t[16] = "";
@@ -937,8 +981,13 @@ static void event_draw(void)
             box(bx - 1, by - 10 + (open ? 1 : 0), 2, 2 + (open ? 1 : 0), RGB(230, 170, 60));
         } else {
             int32_t hop = (int32_t)((ui.anim / 6u) & 1u);
-            ellipse(bx, by - 5 - hop, 6, 5, RGB(70, 110, 170));      /* a Steller's jay, roughly */
-            disc(bx + 5, by - 10 - hop, 4, RGB(50, 70, 120));
+            static const uint16_t BODY[6] = {RGB(150, 150, 150), RGB(190, 170, 150), RGB(70, 110, 170), 0,
+                                             RGB(200, 40, 40), RGB(40, 40, 50)};
+            static const uint16_t HEAD[6] = {RGB(30, 30, 30), RGB(170, 150, 130), RGB(50, 70, 120), 0,
+                                             RGB(170, 30, 30), RGB(20, 20, 30)};
+            uint32_t kind = ui.bird_called ? (ui.bird_called - 1u) % 6u : 2u;   /* a called bird, or the jay */
+            ellipse(bx, by - 5 - hop, 6, 5, BODY[kind]);                /* a Steller's jay, roughly (or who you called) */
+            disc(bx + 5, by - 10 - hop, 4, HEAD[kind]);
             tri_up(bx + 5, by - 18 - hop, 2, 5, RGB(30, 40, 80));
             disc(bx + 6, by - 11 - hop, 1, C_CREAM);
             box(bx + 9, by - 10 - hop + (open ? -1 : 0), 3, open ? 3 : 1, RGB(40, 40, 40));
@@ -1037,8 +1086,8 @@ static void trophy_room(void)
     uint32_t i;
     trophy_room_bg();
     text_c(120, 1, &FONT_B, "TROPHY ROOM", C_AMBER);
-    for (i = 0; i < 4u; i++)                      /* the page tabs */
-        box(60 + (int32_t)i * 32, 27, 24, 3, i == ui.page ? C_AMBER : RGB(90, 70, 60));
+    for (i = 0; i < 5u; i++)                      /* the page tabs */
+        box(44 + (int32_t)i * 32, 27, 24, 3, i == ui.page ? C_AMBER : RGB(90, 70, 60));
     if (ui.page == 0) {                            /* the awards */
         uint32_t got = popcount(rec.awards) + popcount(rec.awards_hi);
         for (i = 0; i < A_COUNT; i++)
@@ -1096,6 +1145,18 @@ static void trophy_room(void)
         }
         if (!shown) text_c(120, 110, &FONT_XS, "NO PETS YET", C_FOG);
         text_c(120, 228, &FONT_XS, "A PET JOINS THE HALL AT A FRESH START", C_FOG);
+    } else if (ui.page == 4) {                     /* the field guide: the birds you can call */
+        text_c(120, 38, &FONT_XS, "THE FIELD GUIDE: CALL THEM AT A WINDOW", C_AMBER);
+        for (i = 0; i < 6u; i++) {
+            int32_t y = 56 + (int32_t)i * 24;
+            int got = rec.birds >> i & 1u;
+            text(10, y, &FONT_XS, BIRDS[i].name, got ? C_CREAM : C_FOG);
+            if (got) text(220, y, &FONT_XS, "*", C_NEON_B);
+            text(18, y + 10, &FONT_XS, rec.musician == 1u && !got ? "? (MUSICIAN MODE: BY EAR)" : BIRDS[i].call,
+                 got ? C_NEON_B : RGB(150, 120, 100));
+        }
+        text_c(120, 214, &FONT_XS, "ANY KEY: ONLY THE SHAPE MATTERS", C_FOG);
+        text_c(120, 228, &FONT_XS, "A BREATH OF QUIET BEFORE AND AFTER", C_FOG);
     } else {                                       /* instruments: yours, its voice, voices you've raised */
         text_c(120, 38, &FONT_XS, "WHAT YOUR KEYS PLAY", C_AMBER);
         for (i = 0; i < PV_INSTRUMENTS + 1u; i++) {
@@ -1126,7 +1187,7 @@ static void settings_screen(void)
                                                  "HEAR AN ADULT'S MUSIC", "THE PET, AWARDS, BESTS, HALL OF FAME"};
     static const char *const ABOUT2[SET_COUNT] = {"MAKES THINGS HAPPEN. AWARDS WAIT", "TEEN AT 16 HOURS, ADULT AT 40",
                                                   "ALSO SEL + SELECT, ANY TIME", "PLAY BY EAR (A BONUS IN BOUNCE)",
-                                                  "AND THE PET STEPS BACK WHEN YOU PLAY", "(IT STAYS WHERE YOU LEAVE IT)",
+                                                  "AND AN EVENER: IT AND YOU, EVEN", "(IT STAYS WHERE YOU LEAVE IT)",
                                                   "(BACK TO ITS OWN WHEN SANDBOX IS OFF)",
                                                   "AND SETTINGS. TURN SELECT, THEN EDIT"};
     uint32_t i, n = set_count(), cur = set_row(ui.cursor);
@@ -1237,7 +1298,8 @@ static void draw(void)
     vis.sy = 0.7f - (ui.visitor == ENGINE_THUMP_DRUM + 1u ? sq * 0.25f : 0.0f);
     vis.mouth = pv_vis_mouth() * 1.6f > 1.0f ? 1.0f : pv_vis_mouth() * 1.6f;
     res.sy -= 0.06f * ui.bob;                       /* a nod for each note you play: it's listening */
-    if ((int32_t)(ui.now - ui.tiptoe_until) < 0 && ui.mode == MODE_HOME) {   /* a tension note: up on its tiptoes */
+    if (ui.mode == MODE_WALK) res.fx += (int32_t)ui.lean;          /* wandering: leaning out toward the trees */
+    if ((int32_t)(ui.now - ui.tiptoe_until) < 0 && (ui.mode == MODE_HOME || ui.mode == MODE_WALK)) {   /* up on its tiptoes */
         res.fy -= 4;
         res.sy += 0.05f;
     }
@@ -1264,7 +1326,10 @@ static void draw(void)
         if (ui.mode != MODE_HATCH && ui.diner < 0.5f && rec.inst != PV_SRC_ITS_VOICE) speaker();
         critter(&res);
         if (ui.mode != MODE_HATCH) flying_notes(res.fx, res.fy - (int32_t)(56.0f * res.sy));
-        if (ui.mode == MODE_HOME) sparkles(res.fx, res.fy - (int32_t)(90.0f * res.sy));
+        if (ui.mode == MODE_HOME || ui.mode == MODE_WALK || ui.mode == MODE_SANDWICH)
+            sparkles(res.fx, res.fy - (int32_t)(90.0f * res.sy));
+        if (ui.mode == MODE_WALK) walk_ui();
+        if (ui.mode == MODE_SANDWICH) sandwich_ui(res.fx, res.fy - (int32_t)(118.0f * res.sy));
         if (ui.mode == MODE_HOME) for (int32_t g = 0; g < (int32_t)ui.gremlins; g++) gremlin(g);   /* in front of it all */
         if (ui.mode == MODE_HOME) {                 /* talking: a little bubble by its head */
             if ((int32_t)(ui.now - ui.said_until[0]) < 0)
