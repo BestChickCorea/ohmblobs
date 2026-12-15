@@ -2004,14 +2004,47 @@ static void trade_reset(void)
     ui.ph_n = 0;
     ui.ph_chord = 0;
 }
+static uint32_t ans_poly_max, answers;  /* (tests) the most answer notes it held at once; answers sung */
+static uint8_t an_n, an_note[16], an_vel[16];   /* the answer's notes, before they become on/off events */
+static int32_t an_at[16], an_end[16];
 static void ans_add(int32_t note, int32_t at, int32_t len, int32_t vel)   /* a note of the answer (ms from its start) */
 {
-    if (ui.ans_n + 2u > 32u || note < 24 || note > 108) return;
+    if (an_n >= 16u || note < 24 || note > 108) return;
     if (len < 40) len = 40;
-    ui.ans_note[ui.ans_n] = (uint8_t)note; ui.ans_on[ui.ans_n] = (uint8_t)clamp(vel, 30, 120);
-    ui.ans_t[ui.ans_n++] = (uint16_t)clamp(at, 0, 65000);
-    ui.ans_note[ui.ans_n] = (uint8_t)note; ui.ans_on[ui.ans_n] = 0;
-    ui.ans_t[ui.ans_n++] = (uint16_t)clamp(at + len, 0, 65000);
+    an_note[an_n] = (uint8_t)note; an_vel[an_n] = (uint8_t)clamp(vel, 30, 120);
+    an_at[an_n] = clamp(at, 0, 60000); an_end[an_n] = clamp(at + len, 0, 65000);
+    an_n++;
+}
+static void ans_events(void)             /* the notes, at most 2 at once (a third ends the oldest), as on/off events */
+{
+    uint32_t i, j, k;
+    for (i = 1; i < an_n; i++)           /* by start */
+        for (j = i; j > 0 && an_at[j - 1] > an_at[j]; j--) {
+            int32_t t; uint8_t b;
+            t = an_at[j]; an_at[j] = an_at[j - 1]; an_at[j - 1] = t;
+            t = an_end[j]; an_end[j] = an_end[j - 1]; an_end[j - 1] = t;
+            b = an_note[j]; an_note[j] = an_note[j - 1]; an_note[j - 1] = b;
+            b = an_vel[j]; an_vel[j] = an_vel[j - 1]; an_vel[j - 1] = b;
+        }
+    for (i = 0; i < an_n; i++) {
+        uint32_t sounding = 0, oldest = 99;
+        for (j = 0; j < i; j++)
+            if (an_end[j] > an_at[i]) { sounding++; if (oldest == 99u) oldest = j; }
+        if (sounding >= 2u) an_end[oldest] = an_at[i];   /* its voice goes to the new note */
+        for (j = 0; j < i; j++)          /* the same note again: the old one ends first */
+            if (an_note[j] == an_note[i] && an_end[j] > an_at[i]) an_end[j] = an_at[i];
+    }
+    for (i = 0; i < an_n; i++) {         /* (how many at once, now: for the tests) */
+        uint32_t c = 1;
+        for (k = 0; k < an_n; k++) if (k != i && an_at[k] <= an_at[i] && an_end[k] > an_at[i]) c++;
+        if (c > ans_poly_max) ans_poly_max = c;
+    }
+    ui.ans_n = ui.ans_i = 0;
+    for (i = 0; i < an_n && ui.ans_n + 2u <= 32u; i++) {
+        ui.ans_note[ui.ans_n] = an_note[i]; ui.ans_on[ui.ans_n] = an_vel[i]; ui.ans_t[ui.ans_n++] = (uint16_t)an_at[i];
+        ui.ans_note[ui.ans_n] = an_note[i]; ui.ans_on[ui.ans_n] = 0; ui.ans_t[ui.ans_n++] = (uint16_t)an_end[i];
+    }
+    an_n = 0;
 }
 static void ans_sort(void)
 {
@@ -2047,7 +2080,9 @@ static void build_answer(int quick)
     uint32_t r = rnd();
     for (i = 0; i < n; i++) { d[i] = deg_of(ui.ph_note[i]); on[i] = ui.ph_on[i]; len[i] = ui.ph_len[i] ? ui.ph_len[i] : 250; vel[i] = ui.ph_vel[i]; }
     style = quick || pet.stage == STAGE_BABY ? -1 : pet.stage == STAGE_TEEN ? 0 : pet.persona;
+    if (!quick && rec.sandbox && ui.persona_preview) style = ui.persona_preview;   /* Sandbox: Preview: Adult answers too */
     ui.ans_n = ui.ans_i = 0;
+    an_n = 0;
     if (style == -1) {                   /* a baby, or a quick echo: back as played (a baby sometimes slips) */
         if (!quick && pet.stage == STAGE_BABY && (r & 3u) == 0u) d[(r >> 4) % (uint32_t)n] += (r & 16u) ? 1 : -1;
     } else if (style == 0) {             /* a teen: moved up (a step or a third), or turned upside down */
@@ -2094,7 +2129,9 @@ static void build_answer(int quick)
         default: ans_add(note, t, L, v); break;
         }
     }
+    ans_events();
     ans_sort();
+    answers++;
     ui.ans_start = ui.now + 220u;
 }
 static void trade_points(void)           /* what your phrase was like: a point toward that style */
@@ -2153,10 +2190,15 @@ static void trade_note_off(int32_t note)
 static void trade_step(void)
 {
     if (ui.mode != MODE_HOME) { if (ui.ans_n || ui.ph_n) trade_reset(); return; }
-    while (ui.ans_i < ui.ans_n && (int32_t)(ui.now - ui.ans_start) >= (int32_t)ui.ans_t[ui.ans_i]) {   /* its answer */
-        if (ui.ans_on[ui.ans_i]) post(EV_PET_ON, ui.ans_note[ui.ans_i], ui.ans_on[ui.ans_i]);
-        else post(EV_PET_OFF, ui.ans_note[ui.ans_i], 0);
-        ui.ans_i++;
+    {
+        uint32_t posted = 0;
+        while (ui.ans_i < ui.ans_n && (int32_t)(ui.now - ui.ans_start) >= (int32_t)ui.ans_t[ui.ans_i] &&
+               posted < 6u && kring_w - kring_r < RING - 16u) {   /* its answer (a few a frame, room left in the queue) */
+            posted++;
+            if (ui.ans_on[ui.ans_i]) post(EV_PET_ON, ui.ans_note[ui.ans_i], ui.ans_on[ui.ans_i]);
+            else post(EV_PET_OFF, ui.ans_note[ui.ans_i], 0);
+            ui.ans_i++;
+        }
     }
     if (ui.ans_n && ui.ans_i >= ui.ans_n) ui.ans_n = ui.ans_i = 0;
     if (ui.ph_n && !ui.keys && ui.now - ui.ph_last_off >= beat_ms()) {   /* you paused: the phrase is done */
@@ -3370,6 +3412,9 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "seq_root")) *got = seq.st_root_pc;
     else if (!strcmp(what, "trades")) *got = (int32_t)ui.trades;
     else if (!strcmp(what, "answering")) *got = ui.ans_n > 0;
+    else if (!strcmp(what, "ans_poly_max")) *got = (int32_t)ans_poly_max;
+    else if (!strcmp(what, "answers")) *got = (int32_t)answers;
+    else if (!strcmp(what, "ring_used")) *got = (int32_t)(kring_w - kring_r);
     else if (!strcmp(what, "band")) *got = seq.band_pcs;
     else if (!strcmp(what, "band_chord_pct")) *got = band_notes ? (int32_t)(band_in * 100u / band_notes) : -1;
     else if (!strcmp(what, "band_notes")) *got = (int32_t)band_notes;

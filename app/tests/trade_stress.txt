@@ -1,0 +1,401 @@
+# A stress test of Trade answers: every adult's way (Sandbox: Preview: Adult answers too), a busy phrase each time.
+# Its answer holds at most two notes at once, the cue queue never fills, and every answer finishes.
+wait 900
+tap PLAY
+wait 2400
+tap GLO
+turn SELECT 1
+tap HOME
+wait 200
+tap SEQ
+tap SEQ
+expect jam 2
+tap PLAY
+wait 2000
+tap GLO
+turn PRESET 6
+turn SELECT 1
+tap HOME
+wait 300
+key 0 down
+wait 60
+key 0 up
+wait 20
+key 4 down
+wait 60
+key 4 up
+wait 20
+key 7 down
+wait 60
+key 7 up
+wait 20
+key 12 down
+wait 60
+key 12 up
+wait 20
+key 16 down
+wait 60
+key 16 up
+wait 20
+key 19 down
+wait 60
+key 19 up
+wait 20
+key 24 down
+wait 60
+key 24 up
+wait 20
+key 26 down
+wait 60
+key 26 up
+wait 20
+wait 1500
+expect answers 1
+wait 6000
+expect answering 0
+key 0 down
+key 4 down
+key 7 down
+wait 900
+key 0 up
+key 4 up
+key 7 up
+key 12 down
+wait 1700
+key 12 up
+wait 1500
+wait 9000
+expect answering 0
+expect ring_used <8
+tap GLO
+turn PRESET 6
+turn SELECT 1
+tap HOME
+wait 300
+key 0 down
+wait 60
+key 0 up
+wait 20
+key 4 down
+wait 60
+key 4 up
+wait 20
+key 7 down
+wait 60
+key 7 up
+wait 20
+key 12 down
+wait 60
+key 12 up
+wait 20
+key 16 down
+wait 60
+key 16 up
+wait 20
+key 19 down
+wait 60
+key 19 up
+wait 20
+key 24 down
+wait 60
+key 24 up
+wait 20
+key 26 down
+wait 60
+key 26 up
+wait 20
+wait 1500
+expect answers 3
+wait 6000
+expect answering 0
+key 0 down
+key 4 down
+key 7 down
+wait 900
+key 0 up
+key 4 up
+key 7 up
+key 12 down
+wait 1700
+key 12 up
+wait 1500
+wait 9000
+expect answering 0
+expect ring_used <8
+tap GLO
+turn PRESET 6
+turn SELECT 1
+tap HOME
+wait 300
+key 0 down
+wait 60
+key 0 up
+wait 20
+key 4 down
+wait 60
+key 4 up
+wait 20
+key 7 down
+wait 60
+key 7 up
+wait 20
+key 12 down
+wait 60
+key 12 up
+wait 20
+key 16 down
+wait 60
+key 16 up
+wait 20
+key 19 down
+wait 60
+key 19 up
+wait 20
+key 24 down
+wait 60
+key 24 up
+wait 20
+key 26 down
+wait 60
+key 26 up
+wait 20
+wait 1500
+expect answers 5
+wait 6000
+expect answering 0
+key 0 down
+key 4 down
+key 7 down
+wait 900
+key 0 up
+key 4 up
+key 7 up
+key 12 down
+wait 1700
+key 12 up
+wait 1500
+wait 9000
+expect answering 0
+expect ring_used <8
+tap GLO
+turn PRESET 6
+turn SELECT 1
+tap HOME
+wait 300
+key 0 down
+wait 60
+key 0 up
+wait 20
+key 4 down
+wait 60
+key 4 up
+wait 20
+key 7 down
+wait 60
+key 7 up
+wait 20
+key 12 down
+wait 60
+key 12 up
+wait 20
+key 16 down
+wait 60
+key 16 up
+wait 20
+key 19 down
+wait 60
+key 19 up
+wait 20
+key 24 down
+wait 60
+key 24 up
+wait 20
+key 26 down
+wait 60
+key 26 up
+wait 20
+wait 1500
+expect answers 7
+wait 6000
+expect answering 0
+key 0 down
+key 4 down
+key 7 down
+wait 900
+key 0 up
+key 4 up
+key 7 up
+key 12 down
+wait 1700
+key 12 up
+wait 1500
+wait 9000
+expect answering 0
+expect ring_used <8
+tap GLO
+turn PRESET 6
+turn SELECT 1
+tap HOME
+wait 300
+key 0 down
+wait 60
+key 0 up
+wait 20
+key 4 down
+wait 60
+key 4 up
+wait 20
+key 7 down
+wait 60
+key 7 up
+wait 20
+key 12 down
+wait 60
+key 12 up
+wait 20
+key 16 down
+wait 60
+key 16 up
+wait 20
+key 19 down
+wait 60
+key 19 up
+wait 20
+key 24 down
+wait 60
+key 24 up
+wait 20
+key 26 down
+wait 60
+key 26 up
+wait 20
+wait 1500
+expect answers 9
+wait 6000
+expect answering 0
+key 0 down
+key 4 down
+key 7 down
+wait 900
+key 0 up
+key 4 up
+key 7 up
+key 12 down
+wait 1700
+key 12 up
+wait 1500
+wait 9000
+expect answering 0
+expect ring_used <8
+tap GLO
+turn PRESET 6
+turn SELECT 1
+tap HOME
+wait 300
+key 0 down
+wait 60
+key 0 up
+wait 20
+key 4 down
+wait 60
+key 4 up
+wait 20
+key 7 down
+wait 60
+key 7 up
+wait 20
+key 12 down
+wait 60
+key 12 up
+wait 20
+key 16 down
+wait 60
+key 16 up
+wait 20
+key 19 down
+wait 60
+key 19 up
+wait 20
+key 24 down
+wait 60
+key 24 up
+wait 20
+key 26 down
+wait 60
+key 26 up
+wait 20
+wait 1500
+expect answers 11
+wait 6000
+expect answering 0
+key 0 down
+key 4 down
+key 7 down
+wait 900
+key 0 up
+key 4 up
+key 7 up
+key 12 down
+wait 1700
+key 12 up
+wait 1500
+wait 9000
+expect answering 0
+expect ring_used <8
+tap GLO
+turn PRESET 6
+turn SELECT 1
+tap HOME
+wait 300
+key 0 down
+wait 60
+key 0 up
+wait 20
+key 4 down
+wait 60
+key 4 up
+wait 20
+key 7 down
+wait 60
+key 7 up
+wait 20
+key 12 down
+wait 60
+key 12 up
+wait 20
+key 16 down
+wait 60
+key 16 up
+wait 20
+key 19 down
+wait 60
+key 19 up
+wait 20
+key 24 down
+wait 60
+key 24 up
+wait 20
+key 26 down
+wait 60
+key 26 up
+wait 20
+wait 1500
+expect answers 13
+wait 6000
+expect answering 0
+key 0 down
+key 4 down
+key 7 down
+wait 900
+key 0 up
+key 4 up
+key 7 up
+key 12 down
+wait 1700
+key 12 up
+wait 1500
+wait 9000
+expect answering 0
+expect ring_used <8
+expect answers 14
+expect ans_poly_max <3

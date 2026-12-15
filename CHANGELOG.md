@@ -16,6 +16,17 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-14
+
+- Trade answers no longer pile up voices. Some adults' answers (the Crooner's held notes, the Space Cadet's stretched
+  ones, folk's thirds) could hold every note of your phrase at once, on top of its backing and your own notes: more
+  than the synth's voices, and likely more than the FM-1 could render in time, which starves the screen (a freeze, a
+  flicker). An answer now holds at most two notes at once (a third note ends the oldest), and its cues go out a few
+  a frame, never into a nearly full queue.
+- Decaying filter and follower values in the mix are set to zero once tiny (very small floats can be slow).
+- Sandbox: Preview: Adult now answers trades in that adult's way too (to try them all).
+- A stress test runs every adult's answer to busy phrases.
+
 ## [0.18.0] - 2026-12-13
 
 Harmony, phase 4 of 4.

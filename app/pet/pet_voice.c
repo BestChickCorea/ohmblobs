@@ -607,6 +607,16 @@ static inline float drum_sample(drum_t *d)
 
 void pv_render(float *l, float *r, uint32_t n)
 {
+    /* tiny leftovers of decaying filters and followers: to zero (denormal floats can be very slow) */
+    if (fm_fabsf(lvl_pet) < 1e-12f) lvl_pet = 0.0f;
+    if (fm_fabsf(lvl_you) < 1e-12f) lvl_you = 0.0f;
+    if (fm_fabsf(comp_env) < 1e-12f) comp_env = 0.0f;
+    if (fm_fabsf(air_l) < 1e-12f) air_l = 0.0f;
+    if (fm_fabsf(air_r) < 1e-12f) air_r = 0.0f;
+    if (fm_fabsf(dc_l) < 1e-12f) dc_l = 0.0f;
+    if (fm_fabsf(dc_r) < 1e-12f) dc_r = 0.0f;
+    if (fm_fabsf(dcx_l) < 1e-12f) dcx_l = 0.0f;
+    if (fm_fabsf(dcx_r) < 1e-12f) dcx_r = 0.0f;
     uint32_t i, k;
     float peak = 0.0f, ppeak = 0.0f, vpeak = 0.0f, g_drive = 1.0f + drive * drive * 2.5f;
     if (chip) chip = chip > n ? chip - n : 0;
