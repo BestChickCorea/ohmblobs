@@ -266,6 +266,7 @@ PET_RAM_FUNC static void seq_emit(void *ctx, const PetSeqEvent *e)
 }
 
 /* The audio path, from RAM (PET_RAM_FUNC): the cues, the sequencer, the voices, the output. */
+PET_INLINE float clamp_r(float x, float lim) { return x > lim ? lim : x < -lim ? -lim : x; }   /* (RAM code: no fm_clampf) */
 static uint32_t cue_q8[4] = {0u, 110u, 180u, 256u};   /* Cue Volume: off, quiet, medium, full (x/256) */
 static volatile uint32_t mute_blocks;    /* (load shedding: blocks to render as silence after repeated late ones) */
 PET_RAM_FUNC static void audio_block(int32_t *lr, uint32_t n, uint32_t master_q12)
@@ -302,14 +303,15 @@ PET_RAM_FUNC static void audio_block(int32_t *lr, uint32_t n, uint32_t master_q1
         pv_render(buf_l, buf_r, c);
         for (i = 0; i < c; i++) {
             gain_now += (gain - gain_now) * 0.004f;          /* MASTER without a click */
-            lr[2u * (done + i)] = (int32_t)fm_clampf(buf_l[i] * gain_now, -8388000.0f, 8388000.0f);
-            lr[2u * (done + i) + 1u] = (int32_t)fm_clampf(buf_r[i] * gain_now, -8388000.0f, 8388000.0f);
+            lr[2u * (done + i)] = (int32_t)clamp_r(buf_l[i] * gain_now, 8388000.0f);
+            lr[2u * (done + i) + 1u] = (int32_t)clamp_r(buf_r[i] * gain_now, 8388000.0f);
         }
         done += c;
     }
     if (mute_blocks) {                   /* over budget again and again: silence a moment, to catch up */
         mute_blocks--;
-        for (i = 0; i < 2u * n; i++) lr[i] = 0;
+        volatile int32_t *z = lr;         /* (volatile: a plain loop could become a call to memset, in flash) */
+        for (i = 0; i < 2u * n; i++) z[i] = 0;
     }
 }
 
