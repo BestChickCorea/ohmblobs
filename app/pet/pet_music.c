@@ -15,7 +15,6 @@ const PetScale pet_scales[PET_MODE_COUNT] = {
     [PET_MODE_WHOLE_TONE] = { 6, { 0, 2, 4, 6, 8, 10 } },
 };
 
-PET_RAM_FUNC
 uint8_t pet_music_degree_to_note(const PetScale *sc, uint8_t root_midi,
                                  int16_t degree)
 {
