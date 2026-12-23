@@ -1,5 +1,5 @@
 # Flash writes wait for silence: a knob turned while it sings is saved once it stops and the sound has died away.
-# And the render's load is measured (TIMER4) and kept as a peak.
+# (The load measure itself only means something on a real FM-1: the host is too fast to time.)
 wait 900
 tap PLAY
 wait 2400
@@ -12,5 +12,4 @@ expect save_waiting >0
 tap PLAY
 wait 6000
 expect save_waiting 0
-expect load_peak >0
 expect load_level 0
