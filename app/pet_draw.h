@@ -738,8 +738,16 @@ static void gremlin(int32_t i)
     if (!rec.musician) text_c(x, y - 22, &FONT_XS, NOTE_NAME[ui.gremlin_note[i]], RGB(200, 255, 120));
 }
 
-static void caption(void)
+static void caption(void)                 /* big while a knob turns (1.5 s from the last detent) or with Large Text on */
 {
+    int zoom = ui.zoom_until && (int32_t)(ui.now - ui.zoom_until) < 0;
+    if (zoom || rec.big_text) {
+        const felucca_font_t *f = text_w(&FONT_M, ui.msg[1]) <= 236 ? &FONT_M : &FONT_B;
+        box(0, 184, 240, 56, mix(C_INK, RGB(0, 0, 0), 140));
+        text_c(120, 186, &FONT_B, ui.msg[0], C_AMBER);
+        text_c(120, f == &FONT_M ? 206 : 212, f, ui.msg[1], C_CREAM);
+        return;
+    }
     box(0, 202, 240, 38, mix(C_INK, RGB(0, 0, 0), 120));
     text_c(120, 203, &FONT_B, ui.msg[0], C_AMBER);
     text_c(120, 224, &FONT_XS, ui.msg[1], C_CREAM);
@@ -747,6 +755,12 @@ static void caption(void)
 
 static void hint_band(void)               /* the activity's standing instruction */
 {
+    if (rec.big_text) {
+        box(0, 198, 240, 42, mix(C_INK, RGB(0, 0, 0), 140));
+        text_c(120, 200, &FONT_B, ui.hint[0], C_AMBER);
+        text_c(120, 220, text_w(&FONT_B, ui.hint[1]) <= 236 ? &FONT_B : &FONT_XS, ui.hint[1], C_CREAM);
+        return;
+    }
     box(0, 212, 240, 28, mix(C_INK, RGB(0, 0, 0), 120));
     text_c(120, 213, &FONT_XS, ui.hint[0], C_AMBER);
     text_c(120, 226, &FONT_XS, ui.hint[1], C_CREAM);
@@ -974,7 +988,7 @@ static void weather_draw(void)            /* outside, by KNOB 3: fog, rain or sn
 static int lights_dip(void)               /* the flicker's three short dips, then steady */
 {
     uint32_t t = ui.now - ui.ev_t0;
-    return ui.ev == EVT_FLICKER && ((t > 200u && t < 320u) || (t > 700u && t < 760u) || (t > 1300u && t < 1500u));
+    return !rec.calm && ui.ev == EVT_FLICKER && ((t > 200u && t < 320u) || (t > 700u && t < 760u) || (t > 1300u && t < 1500u));
 }
 static void bulb_flicker(void)            /* the lights flicker: a bare bulb on its cord, stuttering, a spark or two */
 {
@@ -985,7 +999,7 @@ static void bulb_flicker(void)            /* the lights flicker: a bare bulb on 
     box(bx - 3, by - 7, 7, 4, RGB(110, 100, 90));
     disc(bx, by, 6, on ? RGB(255, 236, 150) : RGB(90, 84, 70));
     if (on) disc(bx - 2, by - 2, 2, RGB(255, 255, 230));
-    if (!on && (t / 40u) & 1u) {                                    /* a spark */
+    if (!on && !rec.calm && (t / 40u) & 1u) {                       /* a spark */
         box(bx + 7, by - 3, 3, 1, C_AMBER);
         box(bx + 9, by - 5, 1, 3, C_AMBER);
     }
@@ -1216,24 +1230,30 @@ static void trophy_room(void)
 static void settings_screen(void)
 {
     static const char *const LABEL[SET_COUNT] = {"SANDBOX MODE", "PET TIME", "THEME", "MUSICIAN MODE", "MIX HELPER",
-                                                 "PREVIEW: SICKNESS", "PREVIEW: ADULT", "ERASE EVERYTHING"};
+                                                 "LARGE TEXT", "CALM MOTION", "CUE VOLUME", "PREVIEW: SICKNESS", "PREVIEW: ADULT", "ERASE EVERYTHING"};
     static const char *const ABOUT[SET_COUNT] = {"ON: THE PREVIEWS BELOW, AND SEL + PLAY", "HOW LONG A PET-HOUR LASTS",
                                                  "HOW IT'S DRAWN (THEME PACKS)", "SOFT: ONLY HOME'S KEYS. DARK: NONE",
-                                                 "A GENTLE COMPRESSOR, A SOFTER TOP,", "TRY ITS METAL STAGES",
+                                                 "A GENTLE COMPRESSOR, A SOFTER TOP,", "BIGGER WORDS AT THE BOTTOM",
+                                                 "NO SPARKLES, NODS OR FLICKERING", "CHIMES, TAPS AND THEIR CHATTER",
+                                                 "TRY ITS METAL STAGES",
                                                  "HEAR AN ADULT'S MUSIC", "THE PET, AWARDS, BESTS, HALL OF FAME"};
     static const char *const ABOUT2[SET_COUNT] = {"MAKES THINGS HAPPEN. AWARDS WAIT", "TEEN AT 16 HOURS, ADULT AT 40",
                                                   "ALSO SEL + SELECT, ANY TIME", "PLAY BY EAR (A BONUS IN BOUNCE)",
-                                                  "AND AN EVENER: IT AND YOU, EVEN", "(IT STAYS WHERE YOU LEAVE IT)",
+                                                  "AND AN EVENER: IT AND YOU, EVEN", "(KNOBS ZOOM WHILE YOU TURN THEM)",
+                                                  "(THE MUSIC IS THE SAME)", "(NOT THE MUSIC: MASTER IS THAT)",
+                                                  "(IT STAYS WHERE YOU LEAVE IT)",
                                                   "(BACK TO ITS OWN WHEN SANDBOX IS OFF)",
                                                   "AND SETTINGS. TURN SELECT, THEN EDIT"};
-    uint32_t i, n = set_count(), cur = set_row(ui.cursor);
+    uint32_t i, n = set_count(), cur = set_row(ui.cursor), top = ui.cursor > 7u ? ui.cursor - 7u : 0u;   /* 8 rows show: it scrolls */
     int armed = ui.erase_armed && (int32_t)(ui.now - ui.erase_armed) < 0;
     char t[28];
     trophy_room_bg();
     text_c(120, 1, &FONT_B, "SETTINGS", C_AMBER);
-    for (i = 0; i < n; i++) {
+    if (top) text_c(120, 18, &FONT_XS, "^", C_FOG);
+    if (n > top + 8u) text_c(120, 160, &FONT_XS, "v", C_FOG);
+    for (i = top; i < n && i < top + 8u; i++) {
         uint32_t id = set_row(i);
-        int32_t y = 30 + (int32_t)i * 17;
+        int32_t y = 30 + (int32_t)(i - top) * 16;
         int sel = id == cur;
         if (id == SET_SANDBOX) text_set(t, rec.sandbox ? "ON" : "OFF");
         else if (id == SET_PACE) text_set(t, rec.pace == 0u ? "QUICK" : rec.pace == 1u ? "RELAXED" : "REAL TIME");
@@ -1242,6 +1262,9 @@ static void settings_screen(void)
         else if (id == SET_ADULT) text_set(t, pet.stage == STAGE_ADULT ? PERSONA[pet.persona] : PERSONA[ui.persona_preview]);
         else if (id == SET_MUSICIAN) text_set(t, rec.musician == 1u ? "DARK" : rec.musician == 2u ? "SOFT" : "OFF");
         else if (id == SET_MIX) text_set(t, rec.mixhelp ? "ON" : "OFF");
+        else if (id == SET_BIG) text_set(t, rec.big_text ? "ON" : "OFF");
+        else if (id == SET_CALM) text_set(t, rec.calm ? "ON" : "OFF");
+        else if (id == SET_CUES) text_set(t, CUE_NAME[rec.cues & 3u]);
         else text_set(t, armed ? "PRESS EDIT" : "");
         if (sel) box(4, y - 3, 232, 16, id == SET_ERASE && armed ? RGB(110, 20, 30) : RGB(60, 40, 30));
         text(12, y, &FONT_XS, LABEL[id], id == SET_ERASE ? RGB(240, 110, 100) : sel ? C_AMBER : C_CREAM);

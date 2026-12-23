@@ -68,7 +68,7 @@ wait 100
 expect sandbox 1
 tap GLO
 wait 100
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 100
@@ -76,14 +76,14 @@ wait 2500
 shot screen-jazz.png
 tap GLO
 wait 100
-turn PRESET 6
+turn PRESET 9
 turn SELECT -1
 tap HOME
 wait 100
 turn SELECT 1
 tap GLO
 wait 100
-turn PRESET 5
+turn PRESET 8
 turn SELECT 15
 tap HOME
 wait 100
@@ -91,7 +91,7 @@ wait 2500
 shot screen-overlord.png
 tap GLO
 wait 100
-turn PRESET 5
+turn PRESET 8
 turn SELECT -15
 tap HOME
 wait 100

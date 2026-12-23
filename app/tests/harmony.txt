@@ -25,7 +25,7 @@ wait 2000
 # sick: Sandbox, METAL 50
 tap GLO
 turn SELECT 1
-turn PRESET 5
+turn PRESET 8
 turn SELECT 10
 tap HOME
 wait 300

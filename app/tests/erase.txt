@@ -11,7 +11,7 @@ key 3 up
 expect notes 1
 tap GLO
 wait 100
-turn PRESET 5
+turn PRESET 8
 wait 100
 # EDIT alone does nothing: it has to be armed first
 tap EDIT

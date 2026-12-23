@@ -12,6 +12,27 @@ static void pet_copy(void *d, const void *s, uint32_t n)
     const uint8_t *q = (const uint8_t *)s;
     while (n--) *p++ = *q++;
 }
+/* the audio interrupt's own copies (RAM code can't call the ones above, in the flash) */
+PET_INLINE void pet_zero_r(void *d, uint32_t n) { uint8_t *p = (uint8_t *)d; while (n--) *p++ = 0; }
+PET_INLINE void pet_copy_r(void *d, const void *s, uint32_t n)
+{
+    uint8_t *p = (uint8_t *)d;
+    const uint8_t *q = (const uint8_t *)s;
+    while (n--) *p++ = *q++;
+}
+PET_INLINE uint8_t deg_to_note_r(const PetScale *sc, uint8_t root_midi, int16_t degree)   /* pet_music_degree_to_note */
+{
+    int16_t oct = 0, n = (int16_t)sc->count, note;
+    if (n == 0) return root_midi;
+    if (degree > 64) degree = 64;
+    if (degree < -64) degree = -64;
+    while (degree < 0) { degree = (int16_t)(degree + n); oct--; }
+    while (degree >= n) { degree = (int16_t)(degree - n); oct++; }
+    note = (int16_t)(root_midi + oct * 12 + sc->semis[degree]);
+    if (note < 0) note = 0;
+    if (note > 127) note = 127;
+    return (uint8_t)note;
+}
 
 #define LOCK_HOLD_BARS  2u   /* accompaniment lock lasts 2 bars after the
                                 player's last note                       */
@@ -114,6 +135,13 @@ static const GenreDef k_genres[GENRE_COUNT] = {
 /* ====================================================================== */
 /* Helpers                                                                */
 /* ====================================================================== */
+PET_INLINE uint32_t xorshift32_r(uint32_t *s)
+{
+    uint32_t x = *s;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    *s = x;
+    return x;
+}
 static uint32_t xorshift32(uint32_t *s)
 {
     uint32_t x = *s;
@@ -337,7 +365,7 @@ void pet_seq_init(PetSeq *s, uint32_t seed)
     pet_seq_control_defaults(&c);
     pet_seq_apply(s, &c);
     /* first block adopts it immediately */
-    s->live = s->pending;
+    pet_copy_r(&s->live, &s->pending, sizeof s->live);
     s->applied_ver = s->pending_ver;
     s->ppb = (uint16_t)(s->live.prof.beat * s->live.prof.beats);
     s->countdown_q8 = 0;                  /* first pulse at frame 0 */
@@ -457,7 +485,7 @@ PET_RAM_FUNC static void release_all(PetSeq *s)
     }
 }
 
-static inline uint8_t is_locked(const PetSeq *s)
+PET_INLINE uint8_t is_locked(const PetSeq *s)
 {
     return (uint8_t)(s->singing && s->quiet_bars < LOCK_HOLD_BARS);
 }
@@ -480,11 +508,11 @@ PET_RAM_FUNC static void turing_clock(PetSeq *s)
     if (is_locked(s) && !s->breaking && !s->band_pcs) chaos = 0;
 
     bit = (uint16_t)((s->reg >> (len - 1u)) & 1u);
-    if (chaos && (uint8_t)(xorshift32(&s->rng) >> 24) < chaos) bit ^= 1u;
+    if (chaos && (uint8_t)(xorshift32_r(&s->rng) >> 24) < chaos) bit ^= 1u;
     s->reg = (uint16_t)((s->reg << 1) | bit);
 }
 
-static inline uint8_t density(const PetSeq *s)   /* the genre's, shaped by the section */
+PET_INLINE uint8_t density(const PetSeq *s)   /* the genre's, shaped by the section */
 {
     uint32_t d = s->live.prof.density;
     if (s->sec_flags & SEC_SPARSE) d = d * 5u / 8u;
@@ -492,19 +520,19 @@ static inline uint8_t density(const PetSeq *s)   /* the genre's, shaped by the s
     return (uint8_t)(d > 255u ? 255u : d);
 }
 
-static inline int16_t reg_degree(const PetSeq *s)
+PET_INLINE int16_t reg_degree(const PetSeq *s)
 {
     return (int16_t)(((uint16_t)(s->reg & 0xFFu) * s->live.prof.span) >> 8);
 }
 
-static inline const PetScale *cur_scale(const PetSeq *s)
+PET_INLINE const PetScale *cur_scale(const PetSeq *s)
 {
     return s->use_alt ? &s->live.prof.scale_alt : &s->live.prof.scale;
 }
 
-static inline int16_t deg_note(const PetSeq *s, int16_t root_off, int16_t deg)
+PET_INLINE int16_t deg_note(const PetSeq *s, int16_t root_off, int16_t deg)
 {
-    return (int16_t)pet_music_degree_to_note(cur_scale(s),
+    return (int16_t)deg_to_note_r(cur_scale(s),
                     (uint8_t)(s->live.prof.root_midi + root_off), (int16_t)(deg + s->shift));
 }
 
@@ -522,7 +550,7 @@ PET_RAM_FUNC static void play_chord(PetSeq *s, uint16_t len, uint8_t vel)
 /* --- genre step handlers ------------------------------------------------ */
 PET_RAM_FUNC static void step_tremolo(PetSeq *s)      /* Overlord, 32nds */
 {
-    static const uint8_t tones[4] = { 0, 2, 4, 7 };
+    static uint8_t tones[4] = { 0, 2, 4, 7 };
     const PetSeqProfile *p = &s->live.prof;
     if ((s->trem_hits & 7u) == 0) {
         int16_t deg;
@@ -539,7 +567,7 @@ PET_RAM_FUNC static void step_tremolo(PetSeq *s)      /* Overlord, 32nds */
 
 PET_RAM_FUNC static void step_chug(PetSeq *s)         /* Thrash, 16ths */
 {
-    static const uint8_t accent_semis[4] = { 0, 1, 6, 0 }; /* root, b2, b5 */
+    static uint8_t accent_semis[4] = { 0, 1, 6, 0 }; /* root, b2, b5 */
     const PetSeqProfile *p = &s->live.prof;
     int16_t note;
     uint8_t vel, len;
@@ -560,7 +588,7 @@ PET_RAM_FUNC static void step_chug(PetSeq *s)         /* Thrash, 16ths */
 
 PET_RAM_FUNC static void step_arp(PetSeq *s)          /* Chiptune 16ths */
 {
-    static const uint8_t tones[4] = { 0, 2, 4, 7 };
+    static uint8_t tones[4] = { 0, 2, 4, 7 };
     const PetSeqProfile *p = &s->live.prof;
     uint8_t i = s->arp_idx & 3u;
     if (i == 0) {
@@ -579,7 +607,7 @@ PET_RAM_FUNC static void step_arp(PetSeq *s)          /* Chiptune 16ths */
 
 PET_RAM_FUNC static void step_poly(PetSeq *s)         /* Ambient loops */
 {
-    static const uint8_t lens[PET_SEQ_POLY_LANES] = { 7, 11, 13 };
+    static uint8_t lens[PET_SEQ_POLY_LANES] = { 7, 11, 13 };
     uint8_t i;
     for (i = 0; i < PET_SEQ_POLY_LANES; i++) {
         if (s->poly_pos[i] == 0) {
@@ -597,7 +625,7 @@ PET_RAM_FUNC static void step_poly(PetSeq *s)         /* Ambient loops */
 
 PET_RAM_FUNC static void step_bell(PetSeq *s)         /* Velvet 12/8 */
 {
-    static const uint8_t shapes[4][4] = { {0,1,2,3}, {3,2,1,0}, {0,2,1,3}, {1,0,3,2} };
+    static uint8_t shapes[4][4] = { {0,1,2,3}, {3,2,1,0}, {0,2,1,3}, {1,0,3,2} };
     const PetSeqProfile *p = &s->live.prof;
     if ((s->arp_idx & 3u) == 0) turing_clock(s);   /* the register picks each beat's bell shape */
     int16_t deg = (int16_t)(p->prog[s->prog_idx & 3u] + 2 * shapes[(s->reg >> 12) & 3u][s->arp_idx & 3u] + 7);
@@ -623,7 +651,7 @@ PET_RAM_FUNC static void step_band(PetSeq *s)
         return;
     }
     turing_clock(s);
-    if ((xorshift32(&s->rng) >> 24) >= (e == 0 ? 130u : e == 1 ? 190u : 250u)) return;   /* rest (by chance, not the register: its high bits can sit high) */
+    if ((xorshift32_r(&s->rng) >> 24) >= (e == 0 ? 130u : e == 1 ? 190u : 250u)) return;   /* rest (by chance, not the register: its high bits can sit high) */
     for (i = 0; i < p->scale.count; i++) scale = (uint16_t)(scale | 1u << ((root + p->scale.semis[i]) % 12u));
     use = ((s->mel_step & 1u) == 0 || (s->reg & 3u) != 0) ? held : (uint16_t)(scale & ~held);
     if (!use) use = held;
@@ -634,7 +662,7 @@ PET_RAM_FUNC static void step_band(PetSeq *s)
     len = (uint16_t)(e == 0 ? p->note_len * 3u + 2u : e == 1 ? p->note_len : 2u);
     note_on(s, PET_LANE_MELODY, note, (uint8_t)(s->mel_step == 0 ? 108 : 90), len);
     s->st_degree = (int8_t)pc;
-    if (e == 2 && (xorshift32(&s->rng) >> 24) < 40u) { s->run_left = 3; s->run_note = (uint8_t)note; }
+    if (e == 2 && (xorshift32_r(&s->rng) >> 24) < 40u) { s->run_left = 3; s->run_note = (uint8_t)note; }
 }
 
 PET_RAM_FUNC static void step_melody(PetSeq *s)
@@ -683,10 +711,10 @@ PET_RAM_FUNC static void step_melody(PetSeq *s)
     note_on(s, PET_LANE_MELODY, note, vel, p->note_len);
     s->st_degree = (int8_t)deg;
 
-    if ((f & PSF_WT_RUNS) && (xorshift32(&s->rng) >> 24) < 18u) {
+    if ((f & PSF_WT_RUNS) && (xorshift32_r(&s->rng) >> 24) < 18u) {
         s->run_left = 3; s->run_note = (uint8_t)note;
     }
-    if ((f & PSF_M2_CLUSTER) && (xorshift32(&s->rng) >> 24) < 14u)
+    if ((f & PSF_M2_CLUSTER) && (xorshift32_r(&s->rng) >> 24) < 14u)
         note_on(s, PET_LANE_HARMONY, (int16_t)(note + 1), (uint8_t)(vel - 24),
                 (uint16_t)(p->note_len / 2u + 1u));
     if ((f & PSF_FIFTHS) && (s->reg & 0x10u))
@@ -736,17 +764,17 @@ PET_RAM_FUNC static void section_begin(PetSeq *s, uint8_t idx)
     s->sec_flags = sec->flags;
     if (p->form_solo && (s->loops & 1u) && !(sec->flags & SEC_DRUMS_ONLY)) s->sec_flags |= SEC_WILD;
     if (!(s->seen & (1u << L))) {              /* a new motif */
-        uint16_t r = (uint16_t)(xorshift32(&s->rng) >> 16);
+        uint16_t r = (uint16_t)(xorshift32_r(&s->rng) >> 16);
         s->seeds[L] = r ? r : 0xACE1u;
         s->seen = (uint8_t)(s->seen | (1u << L));
     }
     s->reg = s->seeds[L];                      /* the motif comes back */
     if ((sec->flags & SEC_VARY) && s->reg)     /* ...a little changed: one step flipped */
-        s->reg ^= (uint16_t)(1u << (xorshift32(&s->rng) >> 28 & 7u));
+        s->reg ^= (uint16_t)(1u << (xorshift32_r(&s->rng) >> 28 & 7u));
     if (!s->reg) s->reg = 0xACE1u;
     if (idx == 0) s->prog_idx = s->prog_count = 0;   /* the chords start over with the song */
     s->arp_idx = s->trem_hits = s->run_left = 0;
-    pet_zero(s->poly_pos, sizeof s->poly_pos);
+    pet_zero_r(s->poly_pos, sizeof s->poly_pos);
 }
 
 PET_RAM_FUNC static void forget_loops(PetSeq *s);
@@ -819,7 +847,7 @@ PET_RAM_FUNC static void watch_repeats(PetSeq *s)
 /* --- bar & phrase logic ------------------------------------------------- */
 PET_RAM_FUNC static void start_phrase(PetSeq *s)
 {
-    uint32_t r = xorshift32(&s->rng);
+    uint32_t r = xorshift32_r(&s->rng);
     s->singing = 1;
     s->inspire_req = 0;
     s->phrase_bars_left = (uint8_t)(4u + (r & 3u) + ((r >> 2) & 1u)); /* 4..8, if there's no form */
@@ -827,7 +855,7 @@ PET_RAM_FUNC static void start_phrase(PetSeq *s)
     if (!s->reg) s->reg = 0xACE1u;
     s->quiet_bars = LOCK_HOLD_BARS;
     s->arp_idx = s->trem_hits = s->run_left = 0;
-    pet_zero(s->poly_pos, sizeof s->poly_pos);
+    pet_zero_r(s->poly_pos, sizeof s->poly_pos);
     song_begin(s);
     s->st_inspirations++;
     param(s, PET_PARAM_INSPIRE, 1);
@@ -837,7 +865,7 @@ PET_RAM_FUNC static void start_phrase(PetSeq *s)
 
 PET_RAM_FUNC static void end_phrase(PetSeq *s)
 {
-    uint32_t r = xorshift32(&s->rng);
+    uint32_t r = xorshift32_r(&s->rng);
     s->singing = 0;
     s->cadence = 0; s->shift = 0; s->sec_flags = 0; s->breaking = 0;
     release_all(s);
@@ -960,10 +988,10 @@ PET_RAM_FUNC static void adopt_control(PetSeq *s)
 
     if (v == s->applied_ver || (v & 1u)) return;   /* nothing / mid-write */
     PET_BARRIER();
-    tmp = s->pending;
+    pet_copy_r(&tmp, &s->pending, sizeof tmp);
     PET_BARRIER();
     if (s->pending_ver != v) return;               /* torn: retry later  */
-    s->live = tmp;
+    pet_copy_r(&s->live, &tmp, sizeof tmp);
     s->applied_ver = v;
 
     p = &s->live.prof;
@@ -975,14 +1003,14 @@ PET_RAM_FUNC static void adopt_control(PetSeq *s)
     if (s->countdown_q8 > s->live.spp_q8) s->countdown_q8 = s->live.spp_q8;
     s->params_dirty = 1;
     if (!s->singing) {                   /* new idle-gap range applies now */
-        uint32_t r = xorshift32(&s->rng);
+        uint32_t r = xorshift32_r(&s->rng);
         s->idle_target = s->live.idle_min_frames +
                          (((r >> 20) * s->live.idle_span_q) >> 4);
     }
 }
 
 PET_RAM_FUNC
-uint16_t pet_seq_process(PetSeq *s, uint16_t nframes, PetSeqEmitFn emit, void *ctx)
+PET_RAM_FUNC uint16_t pet_seq_process(PetSeq *s, uint16_t nframes, PetSeqEmitFn emit, void *ctx)
 {
     uint32_t end_q8 = (uint32_t)nframes << 8;
     uint32_t t = 0;

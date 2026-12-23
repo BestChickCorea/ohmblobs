@@ -16,6 +16,28 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-23
+
+Following the FM-1 firmware best practices: steady sound, safe saving, easier to read.
+
+- **The sound runs from RAM.** The audio path (the voices, the sequencer, the cues, the output) now runs from the
+  chip's fast RAM instead of from flash, so a slow flash read can't make it late. Its sound tables moved to RAM too.
+- **It measures itself, and backs off if it must.** Every audio block is timed. If it nears its time budget, fewer
+  voices play (8, then 6, then 4) and the mix helper's extras step aside; if it is late again and again, the sound
+  stops for a moment rather than stuttering, and it all comes back once things are quiet.
+- **Saves wait for quiet.** Writing to flash pauses everything for a moment (enough for a click mid-song), so the
+  automatic saves (the counters, a milestone, a knob you turned) now wait until nothing is playing and no key has been
+  pressed for a moment. SAVE, leaving a settings page, hatching and backups still save at once.
+- **Big captions while you turn a knob**, for a second and a half after the last turn.
+- New settings (GLO): **Large Text** (bigger words at the bottom, always), **Calm Motion** (no sparkles, nods or
+  flickering lights) and **Cue Volume** (the chimes, taps and their chatter: Off, Quiet, Medium, Full; the music is
+  unchanged). The settings list scrolls.
+- fm1-base updated to its latest (6469d98).
+- Releases: notes say how each was built (the compiler), what was tested on a real FM-1 and what wasn't, what happens
+  to saved data, and the licence; the installer and README remind you to back up the whole FM-1 with M-Flasher.
+
+The saved pet and records carry over (the record grows by 4 bytes: the new settings).
+
 ## [0.18.1] - 2026-12-14
 
 - Trade answers no longer pile up voices. Some adults' answers (the Crooner's held notes, the Space Cadet's stretched

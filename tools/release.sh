@@ -35,6 +35,7 @@ git tag -a "v$v" -m "$name $v"
 echo "release: tagged v$v"
 
 out="build/release/$v"
+rm -rf "$out"                            # (nothing left over from an earlier try)
 mkdir -p "$out"
 OUT="$out" FW_VERSION="$v" tools/build_web.sh >/dev/null
 if ./build.sh --release "$v" >"$out/build.log" 2>&1; then
@@ -49,5 +50,6 @@ fi
 git ls-files --recurse-submodules | sed "s|^|$slug-$v/|" > "$out/.files"
 ln -sfn "$PWD" "$out/$slug-$v"
 (cd "$out" && zip -q "$slug-$v-source.zip" -@ < .files && rm -f .files "$slug-$v")
+tools/release_notes.sh "$v" > "$out/RELEASE-NOTES.md"
 echo "release: $out/"
 ls -1 "$out"

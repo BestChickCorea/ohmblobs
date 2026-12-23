@@ -13,7 +13,7 @@ expect jam 2
 tap PLAY
 wait 2000
 tap GLO
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 300
@@ -68,7 +68,7 @@ wait 9000
 expect answering 0
 expect ring_used <8
 tap GLO
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 300
@@ -123,7 +123,7 @@ wait 9000
 expect answering 0
 expect ring_used <8
 tap GLO
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 300
@@ -178,7 +178,7 @@ wait 9000
 expect answering 0
 expect ring_used <8
 tap GLO
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 300
@@ -233,7 +233,7 @@ wait 9000
 expect answering 0
 expect ring_used <8
 tap GLO
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 300
@@ -288,7 +288,7 @@ wait 9000
 expect answering 0
 expect ring_used <8
 tap GLO
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 300
@@ -343,7 +343,7 @@ wait 9000
 expect answering 0
 expect ring_used <8
 tap GLO
-turn PRESET 6
+turn PRESET 9
 turn SELECT 1
 tap HOME
 wait 300

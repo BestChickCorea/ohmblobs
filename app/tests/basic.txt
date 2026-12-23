@@ -67,7 +67,7 @@ wait 100
 expect sandbox 1
 tap GLO
 wait 100
-turn PRESET 5
+turn PRESET 8
 turn SELECT 16
 tap HOME
 wait 100

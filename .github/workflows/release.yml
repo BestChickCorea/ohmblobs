@@ -36,6 +36,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
       - name: Prepare a draft without replacing a public release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,8 +55,9 @@ jobs:
           if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
             [[ "$draft" == true ]] || { echo 'Refusing to rebuild a public release'; exit 1; }
           else
+            sh tools/release_notes.sh "$version" > "$RUNNER_TEMP/notes.md"   # <- yours: what changed, tested, saved data
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-              --title "$TITLE $version" --generate-notes "${flags[@]}"
+              --title "$TITLE $version" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
           fi
 
   firmware:
@@ -104,6 +108,18 @@ jobs:
         # the build's description of the firmware (base/docs/FIRMWARE-JSON.md)
         cp app/build/firmware.json build/release-assets/
         # <- yours: any other assets, into build/release-assets/
+        # how it was built: the compiler's version, for the release notes
+        {
+          cc_ver=""
+          for d in "${JIELI_TOOLCHAIN:-}" .toolchain/jieli/toolchain base/.toolchain/jieli/toolchain "$HOME/.jieli/toolchain"; do
+            if [ -n "$d" ] && [ -x "$d/pi32v2/bin/clang" ]; then cc_ver=$("$d/pi32v2/bin/clang" --version 2>/dev/null | sed -n 1p || true); break; fi
+          done
+          echo "Compiler: ${cc_ver:-JieLi pi32v2 clang (its version wasn't readable in this job)}"
+          echo "SDK: AC79 $(git -C "$AC79_SDK" rev-parse --short HEAD)"
+          echo "Emscripten: $(emcc --version 2>/dev/null | sed -n 1p)"
+          echo "Source: $GITHUB_SHA"
+        } > build/release-assets/BUILD-INFO.txt
+        cat build/release-assets/BUILD-INFO.txt
       test: |
         set -euo pipefail
         pkg=$(python3 tools/brand_get.py slug)
@@ -136,9 +152,19 @@ jobs:
               --signer-workflow zvenson/fm1-build/.github/workflows/build.yml \
               --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
           done
+      - uses: actions/checkout@v4
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          path: src
+          submodules: true
       - name: Publish the verified draft
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+        run: |
+          set -euo pipefail
+          info="$PWD/build/attested/build/release-assets/BUILD-INFO.txt"
+          (cd src && sh tools/release_notes.sh "${GITHUB_REF_NAME#v}" "$info") > "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --draft=false

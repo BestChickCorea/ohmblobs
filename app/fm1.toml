@@ -5,6 +5,7 @@ id_prefix = "FM-1_118"         # package identity (chosen for 0.6.0; keep it): d
 usb_manufacturer = "Ohmblobs"
 usb_product = "Ohmblobs"
 o2 = ["pet/pet_seq.c", "pet/pet_music.c", "pet/pet_voice.c"]   # the sequencer and the voice, compiled at -O2
+ram_code_allow = ["out"]   # the sequencer's one call through a pointer: its events, to seq_emit (RAM code too)
 include = ["pet"]
 companion = true                 # a theme of your own, sent from a computer (app.h APP_FILES)
 emu = ["data"]                   # the emulator page keeps the theme slot (web_data) between visits

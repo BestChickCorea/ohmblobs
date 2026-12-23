@@ -23,6 +23,7 @@
 #include "pet_music.h"
 #include "pet_seq.h"
 #include "pet_voice.h"
+#include "pet_config.h"
 #include "pet_gfx.h"
 
 #define SR 44117.647f                    /* the FM-1's measured rate (fm1-dev wiki: Audio Output) */
@@ -99,6 +100,7 @@ typedef struct {
     uint8_t mix_edited, mixk[PV_M_COUNT], rec_pad3;        /* 0.14.1: the mix's knobs, if you've changed them */
     uint32_t awards_hi;                  /* 0.16.0: awards 32 and up */
     uint16_t clock_seen, rec_pad4;       /* 0.18.0: the Town Clock's stations you've hopped to (a bit each) */
+    uint8_t big_text, calm, cues, rec_pad5;   /* 0.19.0: Large Text, Calm Motion, Cue Volume (0 off .. 3 full) */
 } rec_t;
 #define REC_SIZE_V1 172u                 /* before the settings */
 #define REC_SIZE_V2 176u                 /* before the friends' voices */
@@ -110,7 +112,9 @@ PET_STATIC_ASSERT(sizeof(rec_t) <= 512, records_fit);
 PET_STATIC_ASSERT(REC_SIZE_V4 == REC_SIZE_V3 + 8u + ENGINE_COUNT * PV_PRESETS * PV_K_COUNT, records_sound_at_the_end);
 PET_STATIC_ASSERT(REC_SIZE_V5 == REC_SIZE_V4 + 2u + PV_M_COUNT, records_mix_at_the_end);
 PET_STATIC_ASSERT(REC_SIZE_V6 == REC_SIZE_V5 + 4u, records_awards_hi_at_the_end);
-PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V6 + 4u, records_clock_at_the_end);
+#define REC_SIZE_V7 372u                 /* before Large Text, Calm Motion and Cue Volume */
+PET_STATIC_ASSERT(REC_SIZE_V7 == REC_SIZE_V6 + 4u, records_clock_at_the_end);
+PET_STATIC_ASSERT(sizeof(rec_t) == REC_SIZE_V7 + 4u, records_access_at_the_end);
 static rec_t rec;
 static uint8_t rec_dirty;
 
@@ -218,10 +222,12 @@ static volatile uint8_t visitor_melodic; /* a melodic friend visits: it sings a 
 static float gain_now;
 static float buf_l[256], buf_r[256];
 
-static uint8_t scale_up(uint8_t note, uint32_t steps)   /* the note `steps` degrees up, in the mode it sings */
+PET_RAM_FUNC static uint8_t scale_up(uint8_t note, uint32_t steps)   /* the note `steps` degrees up, in the mode it sings */
 {
-    uint16_t mask = pet_music_pc_mask(seq.st_root_pc, (PetMode)seq.st_mode);
-    uint32_t n = note;
+    const PetScale *sc = &pet_scales[seq.st_mode % PET_MODE_COUNT];
+    uint16_t mask = 0;
+    uint32_t n = note, i;
+    for (i = 0; i < sc->count; i++) mask = (uint16_t)(mask | 1u << ((seq.st_root_pc + sc->semis[i]) % 12u));
     while (steps && n < 120u) {
         n++;
         if ((mask >> (n % 12u)) & 1u) steps--;
@@ -230,7 +236,7 @@ static uint8_t scale_up(uint8_t note, uint32_t steps)   /* the note `steps` degr
 }
 
 static volatile uint32_t band_notes, band_in, mel_ons, mel_steps;   /* (tests) Bandleader: its notes, and how many were in your chord */
-static void seq_emit(void *ctx, const PetSeqEvent *e)
+PET_RAM_FUNC static void seq_emit(void *ctx, const PetSeqEvent *e)
 {
     (void)ctx;
     switch (e->type) {
@@ -259,7 +265,10 @@ static void seq_emit(void *ctx, const PetSeqEvent *e)
     }
 }
 
-void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+/* The audio path, from RAM (PET_RAM_FUNC): the cues, the sequencer, the voices, the output. */
+static uint32_t cue_q8[4] = {0u, 110u, 180u, 256u};   /* Cue Volume: off, quiet, medium, full (x/256) */
+static volatile uint32_t mute_blocks;    /* (load shedding: blocks to render as silence after repeated late ones) */
+PET_RAM_FUNC static void audio_block(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t done = 0, i;
     float gain = (float)master_q12 / 4096.0f * 6000000.0f;
@@ -269,7 +278,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         switch (m & 0xFFu) {
         case EV_ON: pv_note_on(PV_LANE_PLAYER, a, b); break;
         case EV_OFF: pv_note_off(PV_LANE_PLAYER, a); break;
-        case EV_DRUM: pv_drum(a, b); break;
+        case EV_DRUM: if (cue_q8[rec.cues & 3u]) pv_drum(a, b * cue_q8[rec.cues & 3u] >> 8); break;   /* the UI's taps: Cue Volume */
         case EV_SPECIES: pv_all_off(); pv_species(a, b); break;
         case EV_PET_ON: pv_note_on(PV_LANE_MELODY, a, b); sung_note = (int32_t)a; break;
         case EV_PET_OFF: pv_note_off(PV_LANE_MELODY, a); sung_note = -1; break;
@@ -298,6 +307,47 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
         done += c;
     }
+    if (mute_blocks) {                   /* over budget again and again: silence a moment, to catch up */
+        mute_blocks--;
+        for (i = 0; i < 2u * n; i++) lr[i] = 0;
+    }
+}
+
+/* Each block timed (TIMER4, plat_ticks24): its load against the block's own time, a decaying peak kept, and the
+ * load shed in the render itself when blocks run long: over 85%, fewer voices and the mix helper bypassed; late
+ * (over 100%) six blocks running, everything off and a moment of silence. Quality comes back only in silence. */
+static volatile uint32_t load_now, load_peak,   /* (per mille of the block's time) */
+                          load_sheds, load_level, load_over, load_late, load_blocks;
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+{
+    uint32_t t0 = plat_ticks24(), dt, budget, pct;
+    PET_FAR(audio_block)(lr, n, master_q12);
+    dt = plat_ticks24() - t0;
+    budget = n * 544u;                   /* the block's own time: n frames at 44,117.6 Hz, in 24 MHz ticks */
+    if (dt > 4000000u) dt = 4000000u;   /* (so dt * 1000 stays in 32 bits: no 64-bit multiply here) */
+    pct = budget ? dt * 1000u / budget : 0u;   /* per mille */
+    load_now = pct;
+    if (pct > load_peak) load_peak = pct;
+    else if (load_peak && (++load_blocks & 63u) == 0u) load_peak--;   /* a slow decay (a point every 64 blocks): the recent peak */
+    if (pct > 850u) {
+        if (++load_over >= 2u && load_level < 2u) {
+            load_level++;
+            load_sheds++;
+            load_over = 0;
+            PET_FAR(pv_quality)(load_level);
+        }
+    } else load_over = 0;
+    if (pct > 1000u) {
+        if (++load_late >= 6u) {         /* still late: everything off, and a breath of silence */
+            load_late = 0;
+            PET_FAR(pv_all_off)();
+            mute_blocks = 40u;
+        }
+    } else load_late = 0;
+    if (load_level && pct < 500u && PET_FAR(pv_busy)() == 0u) {   /* silence: full quality again */
+        load_level = 0;
+        PET_FAR(pv_quality)(0);
+    }
 }
 
 void app_panic(void) { post(EV_ALL_OFF, 0, 0); }
@@ -309,7 +359,7 @@ enum { MODE_HATCH, MODE_HOME, MODE_FEED, MODE_DINER, MODE_BOUNCE, MODE_HURDLE, M
 static struct {
     uint8_t mode, redraw;
     char msg[2][28];
-    uint32_t msg_until;
+    uint32_t msg_until, zoom_until;
     char hint[2][40];                    /* the activity's standing instruction (under a caption) */
     uint32_t keys, btn;
     uint32_t rng;
@@ -563,6 +613,7 @@ static void rec_defaults(void)
     rec.version = REC_VERSION;
     rec_settings_defaults();
     rec.mixhelp = 1;                     /* (Musician mode off, no sound edits: the zeros) */
+    rec.cues = 3;                        /* (Large Text and Calm Motion off) */
 }
 static void rec_settings_defaults(void)
 {
@@ -586,7 +637,8 @@ static void rec_load(void)
     if (rec_was_old) rec_sound_defaults();
     if (n == (int)REC_SIZE_V3 || n == (int)REC_SIZE_V4) { rec.mix_edited = 0; n = (int)REC_SIZE_V5; }
     if (n == (int)REC_SIZE_V5) { rec.awards_hi = 0; n = (int)REC_SIZE_V6; }
-    if (n == (int)REC_SIZE_V6) { rec.clock_seen = 0; n = (int)sizeof rec; }
+    if (n == (int)REC_SIZE_V6) { rec.clock_seen = 0; n = (int)REC_SIZE_V7; }
+    if (n == (int)REC_SIZE_V7) { rec.big_text = 0; rec.calm = 0; rec.cues = 3; n = (int)sizeof rec; }
     if (n == (int)REC_SIZE_V1) rec_settings_defaults();   /* records from before the settings: kept */
     if (n == (int)REC_SIZE_V1 || n == (int)REC_SIZE_V2)
         for (i = 0; i < 4; i++) { rec.friend_voice[i] = 0; rec.friend_look[i] = 0; }
@@ -599,6 +651,30 @@ static void rec_load(void)
     if (rec.pace > 2u || rec.echo > 127u || rec.tone > 127u) rec_settings_defaults();
     if (rec.musician > 2u || rec.mixhelp > 1u || rec.mix_edited > 1u) rec_sound_defaults();
 }
+/* Flash writes only in silence (an erase holds up the interrupts ~17 ms: a click mid-song) or when you ask (SAVE,
+ * leaving a settings page, hatching, a backup). Everything else waits here for a quiet moment. */
+static uint8_t want_pet_save, want_rec_save;
+static uint32_t want_save_since;
+static void save_later(int pet_too, int rec_too)
+{
+    if (!want_pet_save && !want_rec_save) want_save_since = ui.now ? ui.now : 1u;
+    want_pet_save |= (uint8_t)(pet_too != 0);
+    want_rec_save |= (uint8_t)(rec_too != 0);
+}
+static int pet_save(void);
+static void rec_save(void);
+static uint32_t last_key_at;
+static void saves_step(void)             /* a quiet moment: no keys for 1.5 s, it isn't singing, no voice sounding */
+{
+    int quiet;
+    if (!want_pet_save && !want_rec_save) return;
+    quiet = !ui.keys && ui.now - last_key_at > 1500u && !seq.st_singing && !ui.ans_n && PET_FAR(pv_busy)() == 0u;
+    if (!quiet && ui.now - want_save_since < 600000u) return;   /* (never quiet for 10 minutes: save anyway) */
+    if (want_pet_save && pet.hatched) pet_save();
+    if (want_rec_save && rec_dirty) rec_save();
+    want_pet_save = want_rec_save = 0;
+}
+
 static void sound_apply(uint32_t slot)   /* your edits to one Preset DNA, into the voice (or its own, if none) */
 {
     uint32_t k, e = slot / PV_PRESETS, p = slot % PV_PRESETS;
@@ -614,6 +690,7 @@ static void sound_apply_all(void)
     if (rec.mix_edited == 1u)
         for (s = 0; s < PV_M_COUNT; s++) pv_mix_set(s, rec.mixk[s] > 127u ? 127u : rec.mixk[s]);
     pv_mix_help(rec.mixhelp);
+    pv_cue_level(rec.cues);
 }
 static uint32_t hour_ms(void)
 {
@@ -645,7 +722,7 @@ static void award(uint32_t a)            /* earned: said, saved, and anything it
     say(0, 3, PV_SAY_EXCITED);
     song_soon(100);
     ui.award_at = ui.now ? ui.now : 1u;
-    rec_save();
+    save_later(0, 1);
     if (AWARDS[a].unlock != 0xFFu) {
         text_set(t, "UNLOCKED ");
         text_cat(t, pv_instrument_name(AWARDS[a].unlock));
@@ -728,13 +805,15 @@ static void trophy_say(void)             /* the trophy room, read aloud (and cap
 }
 
 /* ------------------------------------------------------------------ settings (GLO) --- */
-enum { SET_SANDBOX, SET_PACE, SET_THEME, SET_MUSICIAN, SET_MIX, SET_SICK, SET_ADULT, SET_ERASE, SET_COUNT };   /* SICK, ADULT: Sandbox mode only */
+enum { SET_SANDBOX, SET_PACE, SET_THEME, SET_MUSICIAN, SET_MIX, SET_BIG, SET_CALM, SET_CUES, SET_SICK, SET_ADULT, SET_ERASE, SET_COUNT };   /* SICK, ADULT: Sandbox mode only */
 static uint32_t set_count(void) { return rec.sandbox ? SET_COUNT : SET_COUNT - 2u; }
 static uint32_t set_row(uint32_t i)      /* the setting on line i (the previews only in Sandbox mode; Erase last) */
 {
     if (i >= set_count()) i = set_count() - 1u;
     return !rec.sandbox && i >= SET_SICK ? SET_ERASE : i;
 }
+static void chime(void);
+static const char *const CUE_NAME[4] = {"OFF", "QUIET", "MEDIUM", "FULL"};
 static const char *const PACE_NAME[3] = {"QUICK: 30 S AN HOUR", "RELAXED: 5 MIN AN HOUR", "REAL TIME"};
 static void setting_say(void)
 {
@@ -747,6 +826,14 @@ static void setting_say(void)
     case SET_MUSICIAN: app_say(rec.musician == 1u ? "MUSICIAN MODE: DARK" : rec.musician == 2u ? "MUSICIAN MODE: SOFT" : "MUSICIAN MODE: OFF",
                                rec.musician == 1u ? "NO KEYS LIT: ALL BY EAR" : rec.musician == 2u ? "ONLY HOME'S KEYS GLOW" : "KEYS LIT: THE NOTES TO PLAY"); break;
     case SET_MIX: app_say(rec.mixhelp ? "MIX HELPER: ON" : "MIX HELPER: OFF", rec.mixhelp ? "EVEN, SOFTER, YOU ON TOP" : "RAW: AS THE ENGINES MAKE IT"); break;
+    case SET_BIG: app_say(rec.big_text ? "LARGE TEXT: ON" : "LARGE TEXT: OFF", rec.big_text ? "BIGGER WORDS AT THE BOTTOM" : "KNOBS STILL ZOOM WHILE TURNED"); break;
+    case SET_CALM: app_say(rec.calm ? "CALM MOTION: ON" : "CALM MOTION: OFF", rec.calm ? "NO SPARKLES, NODS OR FLICKER" : "EVERYTHING MOVES"); break;
+    case SET_CUES: {
+        char t[24] = "CUES: ";
+        text_cat(t, CUE_NAME[rec.cues & 3u]);
+        app_say(t, "CHIMES, TAPS AND CHATTER");
+        break;
+    }
     case SET_SICK: {
         char t[8];
         int_text(pet.sickness, t);
@@ -773,6 +860,15 @@ static void setting_change(int32_t d)
     case SET_MUSICIAN: rec.musician = (uint8_t)(d > 0 ? (rec.musician == 0u ? 2u : rec.musician == 2u ? 1u : 0u)
                                                      : (rec.musician == 0u ? 1u : rec.musician == 1u ? 2u : 0u)); break;   /* OFF, SOFT, DARK */
     case SET_MIX: rec.mixhelp = (uint8_t)!rec.mixhelp; pv_mix_help(rec.mixhelp); break;
+    case SET_BIG: rec.big_text = (uint8_t)!rec.big_text; break;
+    case SET_CALM: rec.calm = (uint8_t)!rec.calm; break;
+    case SET_CUES:
+        rec.cues = (uint8_t)clamp((int32_t)(rec.cues & 3u) + (d > 0 ? 1 : -1), 0, 3);
+        pv_cue_level(rec.cues);
+        rec_dirty = 1;
+        setting_say();
+        chime();                         /* (how loud it is now) */
+        return;
     case SET_SICK: pet.sickness = stat_add(pet.sickness, d * 5); pet_dirty = 1; seq_update(); break;
     case SET_ADULT:
         if (pet.stage != STAGE_ADULT)
@@ -929,10 +1025,10 @@ void app_init(void)
     rec_load();
     if (rec_was_old && pet.musician) rec.musician = 1;   /* Musician mode was the pet's; now it's a setting */
     sound_apply_all();
-    pv_player(rec.inst);
-    pv_echo(rec.echo);
-    pv_player_tone(rec.tone);
-    if (pet.weather == 2u) pv_rain(45u);
+    PET_FAR(pv_player)(rec.inst);
+    PET_FAR(pv_echo)(rec.echo);
+    PET_FAR(pv_player_tone)(rec.tone);
+    if (pet.weather == 2u) PET_FAR(pv_rain)(45u);
     if (!pet.session_day) pet.session_day = 1;   /* the day goes on where it was (the pet clock) */
     new_day();
     ui.rng = 0x9E3779B9u ^ (uint32_t)pet.session_day * 7919u;
@@ -941,7 +1037,7 @@ void app_init(void)
     ui.octave = (int8_t)(pet.octave_plus2 - 2);
     ui.mode = pet.hatched ? MODE_HOME : MODE_HATCH;
     ui.last_note = -1;
-    pv_species(pet.engine, pet.preset);
+    PET_FAR(pv_species)(pet.engine, pet.preset);
     pet_seq_init(&seq, ui.rng);
     seq_update();
 }
@@ -984,7 +1080,7 @@ static void evolve(void)                 /* a teen grows up into what it has hea
     pet.stage = STAGE_ADULT;
     pet.room = PERSONA_ROOM[pet.persona];
     pet.props_mask |= (uint16_t)(1u << pet.persona);
-    pet_save();
+    save_later(1, 0);
     seq_update();
     app_say("EVOLVED!", PERSONA[pet.persona]);
     rec.species_adult |= (uint8_t)(1u << pet.engine);
@@ -1050,7 +1146,7 @@ static void feed_note(uint32_t note)
         else habit(m == PET_MODE_DORIAN ? H_JAZZ : H_FOLK, (uint32_t)score / 25u);
         go_home();
         pet_dirty = 1;
-        pet_save();                      /* a milestone: a craving met */
+        save_later(1, 0);                      /* a milestone: a craving met */
         int_text(score, t);
         text_cat(t, "% IN TASTE");
         if (score >= 75 && pet.meals_today <= MEALS_A_DAY) song_soon(60);
@@ -1088,14 +1184,14 @@ static void diner_note(uint32_t note, uint32_t k)
             text_cat(t, " X ");
             text_cat(t, SPECIES[f]);
             go_home();
-            pet_save();
+            save_later(1, 0);
             app_say("SOUVENIR PATCH!", t);
             award(A_SOUVENIR);
             return;
         }
         go_home();
         pet_dirty = 1;
-        pet_save();
+        save_later(1, 0);
         int_text(score, t);
         text_cat(t, "% IN TUNE");
         app_say("WHAT A HANGOUT", t);
@@ -1373,7 +1469,7 @@ static void fall_asleep(const char *why)
     ui.mode = MODE_SLEEP;
     post(EV_ALL_OFF, 0, 0);
     seq_update();
-    pet_save();
+    save_later(1, 0);
     app_say("ZZZ...", why);
 }
 static void wake(void)
@@ -1413,7 +1509,7 @@ static void hour_tick(void)              /* every pet-hour: its needs move, it g
     }
     if (pet.stage == STAGE_BABY && pet.age_h >= TEEN_AT_H) {
         pet.stage = STAGE_TEEN;
-        pet_save();
+        save_later(1, 0);
         app_say("GROWING UP!", "NOW A TEEN");
         award(A_TEEN);
     } else if (pet.stage == STAGE_TEEN && pet.age_h >= ADULT_AT_H && ui.mode == MODE_HOME) {
@@ -1428,7 +1524,7 @@ static void hour_tick(void)              /* every pet-hour: its needs move, it g
     pet_dirty = 1;
     ui.redraw = 1;
     bests_check();
-    if (rec_dirty && (pet.age_h & 3u) == 0u) rec_save();   /* the counters: every 4 pet-hours */
+    if (rec_dirty && (pet.age_h & 3u) == 0u) save_later(0, 1);   /* the counters: every 4 pet-hours */
 }
 
 static void day_tick(void)               /* midnight: a new day, a new Key & Mode */
@@ -1436,7 +1532,7 @@ static void day_tick(void)               /* midnight: a new day, a new Key & Mod
     pet.session_day++;
     pet.meals_today = 0;
     new_day();
-    pet_save();
+    save_later(1, 0);
     bests_check();
     if (ui.mode != MODE_SLEEP) app_say("MIDNIGHT", "A NEW DAY, A NEW KEY");
 }
@@ -1895,12 +1991,12 @@ static uint16_t stepping_pcs(void)       /* the song's scale; for a baby, its pe
 static int cure_ready(void) { return pet.sickness > 0u && ui.cure_h != (uint16_t)(pet.age_h + 1u); }
 static void chime(void)                  /* a little golden chime */
 {
-    post(EV_BIRD_ON, 96u, 70u);
+    if (rec.cues) post(EV_BIRD_ON, 96u, 30u + 40u * rec.cues / 3u);
     ui.chime_off_at = ui.now + 220u;
 }
 static void praise(int big)              /* a sparkle; now and then a bit of joy */
 {
-    ui.sparkle_at = ui.now ? ui.now : 1u;
+    ui.sparkle_at = rec.calm ? 0u : ui.now ? ui.now : 1u;
     ui.sparkle_big = (uint32_t)big;
     if (big && ui.now - ui.praise_at > 8000u) {
         ui.praise_at = ui.now;
@@ -1911,7 +2007,7 @@ static void praise(int big)              /* a sparkle; now and then a bit of joy
 static void cadence_cure(void)
 {
     if (ui.mode != MODE_HOME) return;
-    ui.bob = 1.0f;
+    if (!rec.calm) ui.bob = 1.0f;
     if (cure_ready()) {
         pet.sickness = stat_add(pet.sickness, -10);
         pet.happiness = stat_add(pet.happiness, 4);
@@ -2554,7 +2650,7 @@ static void clk_key(int32_t note)
     if (pc == (ui.clk_cur + 7u) % 12u || pc == (ui.clk_cur + 5u) % 12u) {   /* a hop, one way or the other */
         ui.clk_cur = (uint8_t)pc;
         ui.clk_hops++;
-        ui.bob = 1.0f;
+        if (!rec.calm) ui.bob = 1.0f;
         rec.clock_seen = (uint16_t)(rec.clock_seen | 1u << pc);
         rec_dirty = 1;
         if (rec.clock_seen == 0xFFFu) award(A_FULL_CIRCLE);
@@ -2654,7 +2750,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     if (rec.notes == 1000u) award(A_NOTES1K);
     if (rec.notes == 10000u) award(A_NOTES10K);
     if (ui.mode != MODE_SLEEP) {         /* it listens: a nod, and a note floats up from your speaker */
-        ui.bob = 1.0f;
+        if (!rec.calm) ui.bob = 1.0f;
         ui.fly[ui.fly_w % 8u].x = (int16_t)(rec.inst == PV_SRC_ITS_VOICE ? 0 : 24);
         ui.fly[ui.fly_w % 8u].y = 0;
         ui.fly[ui.fly_w % 8u].age = 1;
@@ -2665,6 +2761,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     ui.look_x = ((float)k - 13.0f) / 13.0f;   /* it looks at the key you play */
     ui.look_y = 0.6f;
     habits_on_key(note, held_now);
+    last_key_at = ui.now;
     harmony_key(note);
     trade_note_on(note, popcount(held_now));
     birds_key(note);
@@ -2899,6 +2996,7 @@ static void turned(uint32_t enc, int32_t d)
         break;
     default: break;
     }
+    if (enc >= EN_K1 && enc <= EN_K4) ui.zoom_until = ui.now + 1500u;   /* the caption zooms while you turn (each turn: 1.5 s more) */
     if (ui.knob_turns >= 4) { habit(H_DJ, 1); ui.knob_turns = 0; }
     if (enc != EN_ALGO || sel) ui.save_at = ui.now + 3000u;   /* what you set is kept, once you leave the knob */
     seq_update();
@@ -2943,7 +3041,7 @@ static void pressed(uint32_t b)
         sound_apply_all();               /* your sound edits too: every preset as made */
         pet_defaults();
         pet_save();
-        pv_player(rec.inst);
+        PET_FAR(pv_player)(rec.inst);
         post(EV_PLAYER, rec.inst, 0);
         post(EV_ECHO, rec.echo, 0);
         post(EV_TONE, rec.tone, 0);
@@ -3251,6 +3349,7 @@ void app_frame(void)
     ui.tick_at = ui.now;
     events_step();
     harmony_step();
+    saves_step();
     trade_step();
     band_step();
     walk_step();
@@ -3284,8 +3383,8 @@ void app_frame(void)
     }
     if (ui.save_at && (int32_t)(ui.now - ui.save_at) >= 0) {   /* the settings you just made: kept */
         ui.save_at = 0;
-        if (pet.hatched && pet_dirty) pet_save();
-        if (rec_dirty) rec_save();
+        if (pet.hatched && pet_dirty) save_later(1, 0);
+        if (rec_dirty) save_later(0, 1);
     }
     body_step(ui.now);
     lights();
@@ -3415,6 +3514,13 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "ans_poly_max")) *got = (int32_t)ans_poly_max;
     else if (!strcmp(what, "answers")) *got = (int32_t)answers;
     else if (!strcmp(what, "ring_used")) *got = (int32_t)(kring_w - kring_r);
+    else if (!strcmp(what, "load_peak")) *got = (int32_t)load_peak;
+    else if (!strcmp(what, "load_level")) *got = (int32_t)load_level;
+    else if (!strcmp(what, "cues")) *got = rec.cues;
+    else if (!strcmp(what, "calm")) *got = rec.calm;
+    else if (!strcmp(what, "big_text")) *got = rec.big_text;
+    else if (!strcmp(what, "zoom")) *got = (int32_t)(ui.zoom_until && (int32_t)(ui.now - ui.zoom_until) < 0);
+    else if (!strcmp(what, "save_waiting")) *got = want_pet_save | want_rec_save << 1;
     else if (!strcmp(what, "band")) *got = seq.band_pcs;
     else if (!strcmp(what, "band_chord_pct")) *got = band_notes ? (int32_t)(band_in * 100u / band_notes) : -1;
     else if (!strcmp(what, "band_notes")) *got = (int32_t)band_notes;

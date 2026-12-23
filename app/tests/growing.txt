@@ -274,7 +274,7 @@ turn SELECT 1
 turn PRESET -1
 turn SELECT 1
 wait 100
-turn PRESET 5
+turn PRESET 8
 turn SELECT 20
 wait 100
 expect sickness 100

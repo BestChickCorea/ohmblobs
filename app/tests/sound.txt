@@ -87,7 +87,7 @@ tap GLO
 wait 100
 tap GLO
 wait 100
-turn PRESET 7
+turn PRESET 10
 turn SELECT 1
 tap EDIT
 wait 300

@@ -55,7 +55,7 @@ wait 100
 expect mode 1
 tap GLO
 wait 100
-turn PRESET 5
+turn PRESET 8
 turn SELECT 1
 wait 100
 expect sickness >0

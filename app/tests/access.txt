@@ -1,0 +1,32 @@
+# Large Text, Calm Motion and Cue Volume (0.19.0); the settings list scrolls; a knob's caption zooms while it turns.
+wait 900
+tap PLAY
+wait 2400
+tap PLAY
+wait 1000
+turn K3 1
+wait 300
+expect zoom 1
+shot access-zoom.png
+wait 1600
+expect zoom 0
+tap GLO
+wait 100
+turn PRESET 5
+turn SELECT 1
+expect big_text 1
+turn PRESET 1
+turn SELECT 1
+expect calm 1
+turn PRESET 1
+turn SELECT -1
+expect cues 2
+turn PRESET 9
+wait 100
+shot access-settings.png
+tap GLO
+wait 3500
+turn K1 1
+wait 2000
+shot access-large.png
+expect big_text 1

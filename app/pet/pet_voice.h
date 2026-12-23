@@ -51,6 +51,11 @@ const char *pv_knob_name(uint32_t engine, uint32_t knob);
 /* the mix helper: a gentle bus compressor, FM brightness that eases off up high, a soft top end, and the pet a
  * little quieter while you play. (A limiter is always on.) */
 void pv_mix_help(uint32_t on);
+void pv_cue_level(uint32_t level);   /* 0 off .. 3 full: the chatter (and, in the app, the UI's chimes and taps) */
+/* Shedding load (from the render, when its blocks run late): 0 full; 1 six voices; 2 four voices and the mix helper
+ * bypassed (the limiter stays). pv_busy: the voices sounding (0: silence, when quality may come back). */
+void pv_quality(uint32_t level);
+uint32_t pv_busy(void);
 /* The mix's own knobs (in your sounds, after the sixteen presets): 0..127 each, like a preset's; Revert: as made.
  * The limiter's two are on whether the helper is or not. */
 enum { PV_M_EVENER, PV_M_THRESHOLD, PV_M_RATIO, PV_M_ATTACK, PV_M_RELEASE, PV_M_MAKEUP, PV_M_SOFT_TOP, PV_M_FM_EASE,

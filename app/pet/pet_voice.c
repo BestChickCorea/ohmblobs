@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* pet_voice: see pet_voice.h. */
 #include "pet_voice.h"
+#include "pet_config.h"
 #include "pet_types.h"
 #include "pet_seq.h"
 #include "fastmath.h"
@@ -47,7 +48,7 @@ static const preset_t PRESETS_DNA[ENGINE_COUNT][PV_PRESETS] = {
 
 /* your instruments: presets of the four engines, voiced as acoustic things (a cabin's instruments), played clean:
  * no Sickness drive, no chip, no formant from the pet */
-static const preset_t INSTRUMENTS[PV_INSTRUMENTS] = {
+static preset_t INSTRUMENTS[PV_INSTRUMENTS] = {   /* (in RAM: the render reads them) */
     {"UPRIGHT PIANO", {0.002f, 1.9f, 0.0f, 0.35f}, {1.0f, 1.7f, 0.45f, 0.08f}, 0.0f, ENGINE_ALGOR_FM, 1.0f},
     {"KALIMBA", {0.001f, 0.9f, 0.0f, 0.5f}, {6.3f, 1.1f, 0.035f, 0.0f}, 0.0f, ENGINE_ALGOR_FM, 1.0f},
     {"GLOCKENSPIEL", {0.001f, 2.4f, 0.0f, 1.2f}, {3.5f, 0.8f, 0.25f, 0.0f}, 0.0f, ENGINE_ALGOR_FM, 1.0f},
@@ -74,7 +75,7 @@ typedef struct {
 static preset_t PRESETS[ENGINE_COUNT][PV_PRESETS];   /* in use: the DNA, with your edits */
 
 static float sr = 44117.647f, isr = 1.0f / 44117.647f;
-static uint32_t mixhelp = 1;
+static uint32_t mixhelp = 1, vmax = PV_VOICES, shed;   /* shed: load shedding's level (pv_quality) */
 static float comp_env, comp_g = 1.0f, lim_g = 1.0f, air_l, air_r, dc_l, dc_r, dcx_l, dcx_r;
 static float lvl_pet, lvl_you, bal_pet = 1.0f, bal_you = 1.0f;   /* the mix helper's evener */
 static uint32_t eng, pre, vis_eng = 0xFFu;   /* the resident's species, and a visiting friend's (0xFF: none) */
@@ -93,10 +94,10 @@ typedef struct {
     float level;
 } talker_t;
 static talker_t talk[2];
-static const float VOWELS[5][3] = {{730, 1090, 2440}, {530, 1840, 2480}, {270, 2290, 3010}, {570, 840, 2410},
+static float VOWELS[5][3] = {{730, 1090, 2440}, {530, 1840, 2480}, {270, 2290, 3010}, {570, 840, 2410},
                                    {300, 870, 2240}};    /* a, e, i, o, u (Hz) */
-static const float TALK_PITCH[4] = {300.0f, 150.0f, 240.0f, 120.0f};    /* Algor, Bellows, Spline, Thump */
-static const float TALK_SHIFT[4] = {1.25f, 0.85f, 1.1f, 0.8f};          /* small and bright .. big and round */
+static float TALK_PITCH[4] = {300.0f, 150.0f, 240.0f, 120.0f};    /* Algor, Bellows, Spline, Thump */
+static float TALK_SHIFT[4] = {1.25f, 0.85f, 1.1f, 0.8f};          /* small and bright .. big and round */
 static volatile float player_level;
 static const preset_t *P = &PRESETS[0][0];
 static voice_t v[PV_VOICES];
@@ -110,20 +111,20 @@ static volatile uint32_t kicks, snares;
 static float echo[ECHO_N] PLAT_POOL;
 static uint32_t echo_w;
 
-static inline float noise(void)
+PET_INLINE float noise(void)
 {
     rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
     return (float)(int32_t)rng * (1.0f / 2147483648.0f);
 }
-static inline float mtof(float n) { return 440.0f * fm_exp2f((n - 69.0f) * (1.0f / 12.0f)); }
-static inline float blep(float t, float dt)  /* polyBLEP for the saw and the pulse */
+PET_INLINE float mtof(float n) { return 440.0f * fm_exp2f((n - 69.0f) * (1.0f / 12.0f)); }
+PET_INLINE float blep(float t, float dt)  /* polyBLEP for the saw and the pulse */
 {
     if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
     if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
     return 0.0f;
 }
-static inline float saw(float ph, float dt) { return 2.0f * ph - 1.0f - blep(ph, dt); }
-static inline float pulse(float ph, float dt, float w)
+PET_INLINE float saw(float ph, float dt) { return 2.0f * ph - 1.0f - blep(ph, dt); }
+PET_INLINE float pulse(float ph, float dt, float w)
 {
     float p2 = ph + 1.0f - w;
     if (p2 >= 1.0f) p2 -= 1.0f;
@@ -211,6 +212,8 @@ const char *pv_knob_name(uint32_t e, uint32_t k)
     return k == PV_K_VIBRATO ? "VIBRATO" : "LEVEL";
 }
 void pv_mix_help(uint32_t on) { mixhelp = on ? 1u : 0u; }
+static float talk_gain = 1.0f;
+void pv_cue_level(uint32_t level) { static const float G[4] = {0.0f, 0.4f, 0.7f, 1.0f}; talk_gain = G[level & 3u]; }   /* their chatter: Cue Volume */
 
 /* the mix's knobs: their values in the units you'd think in, and what the render uses */
 static const knob_map_t MMAP[PV_M_COUNT] = {
@@ -271,19 +274,19 @@ void pv_init(float rate)
     for (i = 0; i < ECHO_N; i++) echo[i] = 0.0f;
     for (i = 0; i < ENGINE_COUNT * PV_PRESETS; i++) pv_preset_revert(i / PV_PRESETS, i % PV_PRESETS);
     pv_mix_revert();
-    pv_species(ENGINE_ALGOR_FM, 0);
+    PET_FAR(pv_species)(ENGINE_ALGOR_FM, 0);
 }
 
-void pv_species(uint32_t e, uint32_t p)
+PET_RAM_FUNC void pv_species(uint32_t e, uint32_t p)
 {
     eng = e < ENGINE_COUNT ? e : 0;
     pre = p < PV_PRESETS ? p : 0;
     P = &PRESETS[eng][pre];
 }
 
-void pv_visitor(uint32_t e) { vis_eng = e < ENGINE_COUNT ? e : 0xFFu; }
+PET_RAM_FUNC void pv_visitor(uint32_t e) { vis_eng = e < ENGINE_COUNT ? e : 0xFFu; }
 
-void pv_player(uint32_t src) { player_src = src; }
+PET_RAM_FUNC void pv_player(uint32_t src) { player_src = src; }
 
 const char *pv_instrument_name(uint32_t i) { return INSTRUMENTS[i % PV_INSTRUMENTS].name; }
 
@@ -292,7 +295,7 @@ const char *pv_preset_name(uint32_t e, uint32_t p)
     return PRESETS[e % ENGINE_COUNT][p % PV_PRESETS].name;
 }
 
-void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
+PET_RAM_FUNC void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
 {
     uint32_t i, best = 0, best_age = 0xFFFFFFFFu;
     voice_t *o;
@@ -302,7 +305,7 @@ void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
         pv_drum(lane == PV_LANE_BASS ? 36u : 37u, vel);
         return;
     }
-    for (i = 0; i < PV_VOICES; i++) {    /* a free voice, else the one released longest ago, else the oldest */
+    for (i = 0; i < vmax; i++) {         /* a free voice, else the one released longest ago, else the oldest */
         uint32_t a = v[i].stage == 4 ? 0u : v[i].stage == 3 ? v[i].age >> 1 : v[i].age;
         if (v[i].stage == 4) { best = i; break; }
         if (a < best_age) { best_age = a; best = i; }
@@ -336,7 +339,7 @@ void pv_note_on(uint32_t lane, uint32_t note, uint32_t vel)
     if (o->env > 0.3f) o->env = 0.3f;    /* a stolen voice restarts softly, without a click */
 }
 
-void pv_note_off(uint32_t lane, uint32_t note)
+PET_RAM_FUNC void pv_note_off(uint32_t lane, uint32_t note)
 {
     uint32_t i;
     for (i = 0; i < PV_VOICES; i++)
@@ -346,7 +349,7 @@ void pv_note_off(uint32_t lane, uint32_t note)
         }
 }
 
-void pv_drum(uint32_t note, uint32_t vel)
+PET_RAM_FUNC void pv_drum(uint32_t note, uint32_t vel)
 {
     uint32_t i, k, slot = 0xFFu;
     float t_max = -1.0f;
@@ -371,7 +374,7 @@ void pv_drum(uint32_t note, uint32_t vel)
     dr[slot].vel = (float)vel * (1.0f / 127.0f);
 }
 
-void pv_param(uint32_t id, int32_t val)
+PET_RAM_FUNC void pv_param(uint32_t id, int32_t val)
 {
     switch (id) {
     case PET_PARAM_DRIVE: drive = (float)val; break;
@@ -385,13 +388,13 @@ void pv_param(uint32_t id, int32_t val)
     }
 }
 
-void pv_rain(uint32_t level) { rain = (float)level * (1.0f / 127.0f); }
-void pv_echo(uint32_t level) { echo_amt = (float)level * (0.4f / 127.0f); echo_fb = 0.15f + (float)level * (0.4f / 127.0f); }
-void pv_player_tone(uint32_t level) { ptone = (float)level * (1.0f / 127.0f); }
+PET_RAM_FUNC void pv_rain(uint32_t level) { rain = (float)level * (1.0f / 127.0f); }
+PET_RAM_FUNC void pv_echo(uint32_t level) { echo_amt = (float)level * (0.4f / 127.0f); echo_fb = 0.15f + (float)level * (0.4f / 127.0f); }
+PET_RAM_FUNC void pv_player_tone(uint32_t level) { ptone = (float)level * (1.0f / 127.0f); }
 
-static uint32_t talk_rnd(talker_t *k) { k->seed ^= k->seed << 13; k->seed ^= k->seed >> 17; k->seed ^= k->seed << 5; return k->seed; }
+PET_INLINE uint32_t talk_rnd(talker_t *k) { k->seed ^= k->seed << 13; k->seed ^= k->seed >> 17; k->seed ^= k->seed << 5; return k->seed; }
 
-static void talk_syllable(talker_t *k)   /* the next syllable: its vowel, its length, its pitch on the contour */
+PET_RAM_FUNC static void talk_syllable(talker_t *k)   /* the next syllable: its vowel, its length, its pitch on the contour */
 {
     const float *vw = VOWELS[talk_rnd(k) % 5u];
     float pos = k->nsyl > 1u ? (float)k->syl / (float)(k->nsyl - 1u) : 0.0f, p;
@@ -408,7 +411,7 @@ static void talk_syllable(talker_t *k)   /* the next syllable: its vowel, its le
     k->t = 0.0f;
 }
 
-void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour, int32_t semis)
+PET_RAM_FUNC void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contour, int32_t semis)
 {
     float up = fm_exp2f((float)semis * (1.0f / 12.0f));   /* higher or lower: the pitch, and half as much the vowels */
     talker_t *k = &talk[who & 1u];
@@ -428,7 +431,7 @@ void pv_talk(uint32_t who, uint32_t species, uint32_t syllables, uint32_t contou
 
 int pv_talking(uint32_t who) { return talk[who & 1u].on; }
 
-static inline float talk_sample(talker_t *k)
+PET_INLINE float talk_sample(talker_t *k)
 {
     float s = 0.0f, src, a, out = 0.0f, e;
     uint32_t i;
@@ -471,21 +474,21 @@ uint32_t pv_held(uint32_t lane)
     return n;
 }
 
-void pv_lane_off(uint32_t lane)
+PET_RAM_FUNC void pv_lane_off(uint32_t lane)
 {
     uint32_t i;
     for (i = 0; i < PV_VOICES; i++)
         if (v[i].held && v[i].lane == lane) { v[i].held = 0; if (v[i].stage < 3) v[i].stage = 3; }
 }
 
-void pv_all_off(void)
+PET_RAM_FUNC void pv_all_off(void)
 {
     uint32_t i;
     for (i = 0; i < PV_VOICES; i++) { v[i].held = 0; if (v[i].stage < 3) v[i].stage = 3; }
 }
 
 /* one melodic voice's sample, by species */
-static inline float voice_sample(voice_t *o)
+PET_INLINE float voice_sample(voice_t *o)
 {
     const float *p = o->P->p;
     uint32_t veng = o->eng;
@@ -545,7 +548,7 @@ static inline float voice_sample(voice_t *o)
     return s;
 }
 
-static inline float env_step(voice_t *o, const adsr_t *e)
+PET_INLINE float env_step(voice_t *o, const adsr_t *e)
 {
     uint32_t veng = o->eng;
     switch (o->stage) {
@@ -570,7 +573,7 @@ static inline float env_step(voice_t *o, const adsr_t *e)
     return o->env;
 }
 
-static inline float drum_sample(drum_t *d)
+PET_INLINE float drum_sample(drum_t *d)
 {
     float t = d->t, s = 0.0f, a;
     switch (d->kind) {
@@ -605,7 +608,22 @@ static inline float drum_sample(drum_t *d)
     return s * d->vel;
 }
 
-void pv_render(float *l, float *r, uint32_t n)
+PET_RAM_FUNC void pv_quality(uint32_t level)
+{
+    uint32_t i;
+    shed = level > 2u ? 2u : level;
+    vmax = shed == 0u ? PV_VOICES : shed == 1u ? (PV_VOICES > 6u ? 6u : PV_VOICES) : (PV_VOICES > 4u ? 4u : PV_VOICES);
+    for (i = vmax; i < PV_VOICES; i++)   /* the voices above the cap: let go (they fade, then cost nothing) */
+        if (v[i].stage < 3) { v[i].held = 0; v[i].stage = 3; }
+}
+PET_RAM_FUNC uint32_t pv_busy(void)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < PV_VOICES; i++) n += v[i].stage != 4;
+    return n;
+}
+
+PET_RAM_FUNC void pv_render(float *l, float *r, uint32_t n)
 {
     /* tiny leftovers of decaying filters and followers: to zero (denormal floats can be very slow) */
     if (fm_fabsf(lvl_pet) < 1e-12f) lvl_pet = 0.0f;
@@ -644,8 +662,8 @@ void pv_render(float *l, float *r, uint32_t n)
         }
         for (k = 0; k < 6u; k++)
             if (dr[k].on) dsum += drum_sample(&dr[k]);
-        if (talk[0].on) { float x = talk_sample(&talk[0]); s += x; if (talk[0].env * 0.8f > peak) peak = talk[0].env * 0.8f; }
-        if (talk[1].on) { float x = talk_sample(&talk[1]); s += x * 0.85f; if (talk[1].env * 0.8f > vpeak) vpeak = talk[1].env * 0.8f; }
+        if (talk[0].on) { float x = talk_sample(&talk[0]) * talk_gain; s += x; if (talk[0].env * 0.8f > peak) peak = talk[0].env * 0.8f; }
+        if (talk[1].on) { float x = talk_sample(&talk[1]) * talk_gain; s += x * 0.85f; if (talk[1].env * 0.8f > vpeak) vpeak = talk[1].env * 0.8f; }
         if (trem > 0.0f)                 /* the crooner's tremolo, 6 Hz */
             s *= 1.0f - trem * 0.5f * (1.0f + fm_sinf(TWO_PI * trem_ph));
         trem_ph += 6.0f * isr;
@@ -654,7 +672,7 @@ void pv_render(float *l, float *r, uint32_t n)
         if (lfo_ph >= 1000.0f) lfo_ph -= 1000.0f;
         s *= duck;
         duck += (1.0f - duck) * 0.0004f;
-        if (mixhelp) {   /* even: the pet and your instrument meet in the middle, neither on top (up to 4 dB each way) */
+        if (mixhelp && shed < 2u) {   /* even: the pet and your instrument meet in the middle, neither on top (up to 4 dB each way) */
             lvl_pet += (s * s - lvl_pet) * 0.0001f;
             lvl_you += (mine * mine - lvl_you) * 0.0001f;
             if ((i & 31u) == 0u) {
@@ -698,7 +716,7 @@ void pv_render(float *l, float *r, uint32_t n)
             float xl = outl, xr = out, pk, g;
             dc_l = xl - dcx_l + 0.9995f * dc_l; dcx_l = xl; xl = dc_l;   /* no DC */
             dc_r = xr - dcx_r + 0.9995f * dc_r; dcx_r = xr; xr = dc_r;
-            if (mixhelp) {
+            if (mixhelp && shed < 2u) {
                 /* a soft top end: a little of the highs rounded off (the FM's glassy edge, the drive's fizz) */
                 air_l += 0.55f * (xl - air_l); air_r += 0.55f * (xr - air_r);
                 xl += m_air * (air_l - xl); xr += m_air * (air_r - xr);

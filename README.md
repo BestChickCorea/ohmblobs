@@ -12,7 +12,8 @@ FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.m
 in Chrome or Edge and click the screen; `site/Ohmblobs Guide.html`
 explains everything (see `site/READ_ME_FIRST.txt`).
 
-**Install!** https://bestchickcorea.github.io/ohmblobs/install/
+**Install!** https://bestchickcorea.github.io/ohmblobs/install/ (first time? Back up the whole FM-1 with
+[M-Flasher](https://github.com/jvitkauskas/m-flasher) before you install anything.)
 
 **The Manual** https://bestchickcorea.github.io/ohmblobs/manual/
 

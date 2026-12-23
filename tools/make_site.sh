@@ -50,6 +50,21 @@ for f in "$OUT/index.html" "$OUT/install/index.html" "$OUT/backup/index.html"; d
     [ -f "$f" ] || continue
     sed -i.bak "s/$(tools/brand_get.py slug | tr a-z A-Z)/$(tools/brand_get.py name)/g" "$f" && rm -f "$f.bak"
 done
+# the installer: before the first install, a full image of the FM-1 with M-Flasher (the backup page keeps the pet only)
+if [ -f "$OUT/install/index.html" ]; then
+    python3 - "$OUT/install/index.html" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+note = ('<p class="small mflasher"><strong>Before your first install:</strong> back up the whole FM-1 with '
+        '<a href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher</a> '
+        '(a full image of its flash), so you can always go back.</p>\n  ')
+i = s.find('<p class="backup">')
+if i >= 0 and "mflasher" not in s:
+    s = s[:i] + note + s[i:]
+    open(p, "w", encoding="utf-8").write(s)
+PY
+fi
 # one look on every page (web/ohm.css): fm1-base's front, installer and backup pages too
 for f in "$OUT/index.html" "$OUT/install/index.html" "$OUT/backup/index.html"; do
     [ -f "$f" ] && python3 tools/brand_style.py "$f"

@@ -39,11 +39,22 @@
 #define PET_BARRIER()          do { } while (0)
 #endif
 
-/* Place hot ISR code/data in RAM on target to avoid I-cache misses and
- * XIP stalls. Host builds leave these empty. */
+/* The audio path runs from RAM on the FM-1 (out of the XIP cache's way: an uncached flash read is ~255 cycles).
+ * PET_RAM_FUNC: fm1-base's PLAT_RAM_CODE (section .app_ram; the build checks over the disassembly that it calls only
+ * RAM code). PET_FAR(fn): flash code calling RAM code (a direct call doesn't reach). PET_INLINE: a helper the RAM
+ * code uses, always inlined (an out-of-line copy would be in flash). The host, the browser and the unit tests
+ * (PET_TEST) leave these plain. */
 #ifndef PET_RAM_FUNC
+#if defined(PLAT_HOST) || defined(PLAT_WEB) || defined(PET_TEST)
 #define PET_RAM_FUNC
+#define PET_FAR(fn) (&(fn))
+#else
+#include "plat.h"
+#define PET_RAM_FUNC PLAT_RAM_CODE
+#define PET_FAR(fn) PLAT_FAR(fn)
 #endif
+#endif
+#define PET_INLINE static inline __attribute__((always_inline))
 
 #define PET_STATIC_ASSERT(cond, name) \
     typedef char pet_static_assert_##name[(cond) ? 1 : -1]

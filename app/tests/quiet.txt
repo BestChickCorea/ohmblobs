@@ -1,0 +1,16 @@
+# Flash writes wait for silence: a knob turned while it sings is saved once it stops and the sound has died away.
+# And the render's load is measured (TIMER4) and kept as a peak.
+wait 900
+tap PLAY
+wait 2400
+tap PLAY
+wait 3000
+expect singing 1
+turn K3 1
+wait 4000
+expect save_waiting >0
+tap PLAY
+wait 6000
+expect save_waiting 0
+expect load_peak >0
+expect load_level 0

@@ -134,7 +134,10 @@ def with_backup(html, bak):
         raise SystemExit(f"backup page: script ids not renamed: {sorted(set(left))}")
     body = body.replace("<h2", "<h3").replace("</h2>", "</h3>")
     section = ('<section id="bk" aria-labelledby="bk-h">\n  <h2 id="bk-h">Back up first</h2>\n'
-               f'  <p class="small">Installing can lose what {BRAND["name"]} has saved. Back up here first; restore it after.</p>\n' + body + '</section>\n  <h2>Install</h2>\n')
+               f'  <p class="small">Installing can lose what {BRAND["name"]} has saved. Back up here first; restore it after.</p>\n'
+               '  <p class="small"><strong>And once, the whole FM-1:</strong> a full image of its flash with '
+               '<a href="https://github.com/jvitkauskas/m-flasher" target="_blank" rel="noopener">M-Flasher</a>, '
+               'so you can always go back to how it came.</p>\n' + body + '</section>\n  <h2>Install</h2>\n')
     # the installer's "Back up first" box becomes the section; the confirm dialog's link goes to it
     a = html.index('<p class="backup">')
     b = html.index("</p>", a) + 4
