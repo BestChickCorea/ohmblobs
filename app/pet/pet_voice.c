@@ -2,10 +2,11 @@
 /* pet_voice: see pet_voice.h. */
 /* fastmath's helpers are static inline, not always_inline: one the compiler leaves out of line lands in flash, which
  * the voices (RAM code) can't call. On the device they are made always_inline here, before anything else includes them. */
-#if defined(__clang__) && !defined(PLAT_HOST) && !defined(PLAT_WEB) && !defined(PET_TEST)
-#pragma clang attribute push (__attribute__((always_inline)), apply_to = function)
+#if !defined(PLAT_HOST) && !defined(PLAT_WEB) && !defined(PET_TEST)
+#include <stdint.h>                      /* (first: only fastmath's own functions get the attribute) */
+#define inline inline __attribute__((always_inline))   /* (JieLi's clang has no #pragma clang attribute) */
 #include "fastmath.h"
-#pragma clang attribute pop
+#undef inline
 #else
 #include "fastmath.h"
 #endif
