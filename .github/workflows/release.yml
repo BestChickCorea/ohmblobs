@@ -114,7 +114,7 @@ jobs:
           for d in "${JIELI_TOOLCHAIN:-}" .toolchain/jieli/toolchain base/.toolchain/jieli/toolchain "$HOME/.jieli/toolchain"; do
             if [ -n "$d" ] && [ -x "$d/pi32v2/bin/clang" ]; then cc_ver=$("$d/pi32v2/bin/clang" --version 2>/dev/null | sed -n 1p || true); break; fi
           done
-          echo "Compiler: ${cc_ver:-JieLi pi32v2 clang (its version wasn't readable in this job)}"
+          echo "Compiler: ${cc_ver:-JieLi pi32v2 clang (its version was not readable in this job)}"
           echo "SDK: AC79 $(git -C "$AC79_SDK" rev-parse --short HEAD)"
           echo "Emscripten: $(emcc --version 2>/dev/null | sed -n 1p)"
           echo "Source: $GITHUB_SHA"
