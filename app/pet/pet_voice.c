@@ -1,10 +1,18 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* pet_voice: see pet_voice.h. */
+/* fastmath's helpers are static inline, not always_inline: one the compiler leaves out of line lands in flash, which
+ * the voices (RAM code) can't call. On the device they are made always_inline here, before anything else includes them. */
+#if defined(__clang__) && !defined(PLAT_HOST) && !defined(PLAT_WEB) && !defined(PET_TEST)
+#pragma clang attribute push (__attribute__((always_inline)), apply_to = function)
+#include "fastmath.h"
+#pragma clang attribute pop
+#else
+#include "fastmath.h"
+#endif
 #include "pet_voice.h"
 #include "pet_config.h"
 #include "pet_types.h"
 #include "pet_seq.h"
-#include "fastmath.h"
 #include "plat.h"                        /* PLAT_POOL: the echo's line in the pool, not the 96 KB of .bss */
 
 #define TWO_PI 6.2831853f
