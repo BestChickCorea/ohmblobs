@@ -47,7 +47,8 @@ else
     echo "release: no firmware build here (the JieLi toolchain: base/tools/setup_toolchain.sh); see $out/build.log"
 fi
 # the source, fm1-base and felucca-bsp included (everything git tracks, at the tag)
-git ls-files --recurse-submodules | sed "s|^|$slug-$v/|" > "$out/.files"
+{ git ls-files; git -C base ls-files | sed 's|^|base/|'; git -C base/bsp ls-files | sed 's|^|base/bsp/|'; } |
+    sed "s|^|$slug-$v/|" > "$out/.files"   # (each repository's own list: some shells won't let git enter submodules)
 ln -sfn "$PWD" "$out/$slug-$v"
 (cd "$out" && zip -q "$slug-$v-source.zip" -@ < .files && rm -f .files "$slug-$v")
 tools/release_notes.sh "$v" > "$out/RELEASE-NOTES.md"
