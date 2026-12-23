@@ -1932,7 +1932,7 @@ static uint32_t harmony_kind(void)       /* AUTO: what its persona likes */
 static uint8_t harmony_note(uint32_t note)   /* in the scale it's singing: a diatonic third, fifth, sixth, octave */
 {
     static const uint8_t STEPS[HARM_COUNT] = {2, 2, 4, 5, 7};
-    uint32_t h = scale_up((uint8_t)note, STEPS[harmony_kind()]);
+    uint32_t h = PET_FAR(scale_up)((uint8_t)note, STEPS[harmony_kind()]);
     if (h > 96u) h -= 12u;
     return (uint8_t)h;
 }
