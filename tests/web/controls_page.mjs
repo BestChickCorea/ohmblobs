@@ -160,7 +160,11 @@ await p.keyboard.press('Escape'); await sleep(100);
 await p.click('.obc-tools button[title^="Keep"]'); await sleep(900);
 check(/Saved/.test(await text('#obc-status')) && !/not saved/.test(await text('.obc-where')), 'Save keeps it on the FM-1');
 check(link.writes() > 0, `... written to its flash (${link.writes()} writes)`);
+await part('pet'); await sleep(300);
 await shot('connected-1440');
+await p.click('.obc-views [data-view="all"]'); await sleep(200); await p.evaluate(() => scrollTo(0, 0));
+await shot('all-controls-1440');
+await p.click('.obc-views [data-view="main"]'); await sleep(200);
 
 /* a phone */
 await p.setViewport({ width: 390, height: 750 });
