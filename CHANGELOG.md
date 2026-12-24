@@ -16,6 +16,10 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-24
+
+Its sound from a computer, on one screen.
+
 - **Controls from a computer.** A new Controls page (on the site, as the installer's second tab, and as
   "Ohmblobs Controls.html") changes its sound over USB on one screen: the main knobs, a picture of how its sound is
   made that is also the menu, and one editor for the part you pick, with the FM-1's own words beside it. A draggable
@@ -25,6 +29,10 @@ Each entry also says whether the saved pet carries over (its record has its own 
   read, set and described by the firmware itself. What a computer changes waits for its Save: the automatic saves
   hold off until then (or until SAVE on the FM-1); a computer that goes quiet for 12 s lets go, and its changes are
   kept as a knob's would be.
+- Every sound knob now has its value in real units on the page (ms, s, Hz, dB, %, BPM), from the firmware.
+- The page's installer copy says to install Ohmblobs 0.20 or later for its Controls.
+
+The saved pet and records carry over unchanged (the save format is the same as 0.19.0's).
 
 ## [0.19.0] - 2026-12-23
 
