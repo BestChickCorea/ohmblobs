@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 300" width="1100" height="300" role="img" aria-label="Ohmblobs: four little synth blobs singing, with music notes floating up">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f0fb"/><stop offset=".55" stop-color="#ece4fb"/><stop offset="1" stop-color="#e3f6f2"/>
+    </linearGradient>
+    <radialGradient id="glowB" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff86b6" stop-opacity=".35"/><stop offset="1" stop-color="#ff86b6" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glowT" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#4fe3cf" stop-opacity=".35"/><stop offset="1" stop-color="#4fe3cf" stop-opacity="0"/></radialGradient>
+    <linearGradient id="algor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b79bff"/><stop offset="1" stop-color="#7a4fd6"/></linearGradient>
+    <linearGradient id="bellows" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb3cf"/><stop offset="1" stop-color="#d0417e"/></linearGradient>
+    <linearGradient id="spline" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ff0e2"/><stop offset="1" stop-color="#12998b"/></linearGradient>
+    <linearGradient id="thump" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe0a3"/><stop offset="1" stop-color="#e8a848"/></linearGradient>
+    <g id="eyes"><circle cx="-13" cy="-6" r="7" fill="#2a2145"/><circle cx="13" cy="-6" r="7" fill="#2a2145"/><circle cx="-11" cy="-9" r="2.4" fill="#fff"/><circle cx="15" cy="-9" r="2.4" fill="#fff"/></g>
+    <g id="note"><path d="M0,0 v-26 l16,-5 v24" fill="none" stroke="#2a2145" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="-5" cy="1" rx="6.5" ry="5" transform="rotate(-20 -5 1)" fill="#2a2145"/><ellipse cx="11" cy="-6" rx="6.5" ry="5" transform="rotate(-20 11 -6)" fill="#2a2145"/></g>
+  </defs>
+  <rect width="1100" height="300" rx="28" fill="url(#sky)"/>
+  <circle cx="160" cy="40" r="190" fill="url(#glowB)"/>
+  <circle cx="990" cy="270" r="210" fill="url(#glowT)"/>
+  <!-- a little ground and its hum -->
+  <path d="M40,262 C260,240 420,276 620,258 S920,238 1060,262" fill="none" stroke="#b79bff" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round" opacity=".7"/>
+
+  <text x="550" y="104" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', Nunito, 'Varela Round', Quicksand, 'Segoe UI', system-ui, sans-serif" font-size="78" font-weight="800" fill="#2a2145" letter-spacing="-1">Ohmblobs</text>
+  <text x="550" y="140" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', Nunito, 'Segoe UI', system-ui, sans-serif" font-size="21" fill="#6c6488">a musical pet that lives inside your M-VAVE FM-1 · play to it, and it sings back</text>
+
+  <!-- Algor: the FM one, a little antenna -->
+  <g transform="translate(250,222)">
+    <path d="M-48,8 C-52,-30 -24,-50 2,-48 C30,-48 52,-26 48,8 C46,32 22,40 0,40 C-24,40 -46,32 -48,8 Z" fill="url(#algor)"/>
+    <path d="M0,-48 q5,-11 15,-13" fill="none" stroke="#5b37b0" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="-62" r="5.5" fill="#ff86b6"/>
+    <use href="#eyes"/><path d="M-8,12 q8,8 16,0" fill="none" stroke="#2a2145" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="-30" cy="6" rx="7" ry="4" fill="#ff86b6" opacity=".55"/><ellipse cx="30" cy="6" rx="7" ry="4" fill="#ff86b6" opacity=".55"/>
+  </g>
+  <!-- Bellows: round and puffed, singing -->
+  <g transform="translate(450,226)">
+    <path d="M-54,6 C-56,-30 -28,-46 0,-46 C30,-46 56,-30 54,6 C52,30 26,38 0,38 C-26,38 -52,30 -54,6 Z" fill="url(#bellows)"/>
+    <use href="#eyes"/><ellipse cx="0" cy="14" rx="9" ry="11" fill="#2a2145"/><ellipse cx="0" cy="18" rx="5" ry="4" fill="#ff86b6"/>
+    <ellipse cx="-34" cy="6" rx="7" ry="4" fill="#fff" opacity=".45"/><ellipse cx="34" cy="6" rx="7" ry="4" fill="#fff" opacity=".45"/>
+  </g>
+  <!-- Spline: tall and wavy -->
+  <g transform="translate(650,220)">
+    <path d="M-42,14 C-46,-34 -26,-60 0,-60 C26,-60 46,-34 42,14 C40,36 20,42 0,42 C-20,42 -40,36 -42,14 Z" fill="url(#spline)"/>
+    <path d="M-30,-40 q10,-8 20,0 t20,0 t20,0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+    <use href="#eyes"/><path d="M-8,14 q8,6 16,0" fill="none" stroke="#2a2145" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <!-- Thump: squat, a drummer's grin -->
+  <g transform="translate(850,232)">
+    <path d="M-58,10 C-60,-18 -32,-34 0,-34 C32,-34 60,-18 58,10 C56,28 30,32 0,32 C-30,32 -56,28 -58,10 Z" fill="url(#thump)"/>
+    <use href="#eyes" transform="translate(0,4) scale(.9)"/><path d="M-14,12 q14,10 28,0" fill="none" stroke="#2a2145" stroke-width="3" stroke-linecap="round"/>
+    <path d="M44,-26 l22,-26 M58,-30 l14,-18" stroke="#7a5320" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- the notes, floating up -->
+  <use href="#note" transform="translate(330,212) rotate(-12) scale(.85)"/>
+  <use href="#note" transform="translate(530,206) rotate(10) scale(.7)"/>
+  <use href="#note" transform="translate(730,204) rotate(-8) scale(.8)"/>
+  <use href="#note" transform="translate(950,214) rotate(14) scale(.7)"/>
+  <g fill="#ff86b6"><circle cx="140" cy="210" r="5"/><circle cx="980" cy="120" r="6"/><circle cx="190" cy="120" r="4"/></g>
+  <g fill="#4fe3cf"><circle cx="920" cy="70" r="5"/><circle cx="120" cy="80" r="6"/><circle cx="1010" cy="200" r="4"/></g>
+</svg>

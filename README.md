@@ -1,28 +1,64 @@
-# Ohmblobs
+<p align="center"><img src="docs/readme/banner.svg" width="100%" alt="Ohmblobs: four little synth blobs singing, with music notes floating up"></p>
 
-A cozy, slightly uncanny musical pet that lives inside the M-VAVE FM-1. Hatch one of four synth creatures and care
-for it by playing music: feed it phrases in the mode it craves, pop static gremlins with the filter, and jam while it
-sings its own Turing-machine melodies. Neglect it and it slowly becomes a black metal overlord. Unofficial: not made
-or endorsed by M-VAVE.
+<p align="center"><b>Hatch a blob. Feed it melodies. Pop the static gremlins. Jam while it sings.<br>
+Ignore it for too long and it becomes a black metal overlord.</b></p>
 
-**Status: prototype (0.20.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
-FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.md`.
+<p align="center">A cozy, slightly uncanny musical pet that lives inside the M-VAVE FM-1. It learns from how you play, and quietly
+trains your ear along the way. Unofficial: not made or endorsed by M-VAVE.</p>
 
-**Play it in your browser:** https://bestchickcorea.github.io/ohmblobs/emu/ — or open `site/Ohmblobs Emulator.html`
-in Chrome or Edge and click the screen; `site/Ohmblobs Guide.html`
-explains everything (see `site/READ_ME_FIRST.txt`).
+<p align="center">
+<a href="https://bestchickcorea.github.io/ohmblobs/emu/"><b>▶ Play in your browser</b></a> &nbsp;·&nbsp;
+<a href="https://bestchickcorea.github.io/ohmblobs/install/"><b>💾 Install</b></a> &nbsp;·&nbsp;
+<a href="https://bestchickcorea.github.io/ohmblobs/controls/"><b>🎛️ Controls</b></a> &nbsp;·&nbsp;
+<a href="https://bestchickcorea.github.io/ohmblobs/manual/"><b>📖 Manual</b></a> &nbsp;·&nbsp;
+<a href="https://bestchickcorea.github.io/ohmblobs/studio/"><b>🎨 Theme Studio</b></a>
+</p>
 
-**Install!** https://bestchickcorea.github.io/ohmblobs/install/ (first time? Back up the whole FM-1 with
-[M-Flasher](https://github.com/jvitkauskas/m-flasher) before you install anything.)
+## Come say hi
 
-**The Manual** https://bestchickcorea.github.io/ohmblobs/manual/
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="https://bestchickcorea.github.io/ohmblobs/emu/"><img src="docs/readme/emulator.png" width="100%" alt="The Ohmblobs emulator in a browser"></a>
+<h3><a href="https://bestchickcorea.github.io/ohmblobs/emu/">🥚 Play it right now</a></h3>
+The whole firmware, running in your browser. No FM-1, no install, no excuses: your computer keyboard is the keys, and your pet lives in the tab.
+</td>
+<td width="50%" valign="top">
+<a href="https://bestchickcorea.github.io/ohmblobs/install/"><img src="docs/readme/installer.png" width="100%" alt="The installer page"></a>
+<h3><a href="https://bestchickcorea.github.io/ohmblobs/install/">💾 Move one into your FM-1</a></h3>
+Back up, press <b>Install</b>, and a blob moves in. Chrome or Edge, over USB. First time? Save a full image of your FM-1 with <a href="https://github.com/jvitkauskas/m-flasher">M-Flasher</a> first.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://bestchickcorea.github.io/ohmblobs/controls/"><img src="docs/readme/controls.png" width="100%" alt="The Controls page: the pet's band as a picture, and its envelope"></a>
+<h3><a href="https://bestchickcorea.github.io/ohmblobs/controls/">🎛️ Fiddle from your computer</a></h3>
+Every knob on one screen: drag its envelope, poke the mix, <b>Compare</b> with the saved sound, undo anything. Nothing is kept until you say <b>Save</b>.
+</td>
+<td width="50%" valign="top">
+<a href="https://bestchickcorea.github.io/ohmblobs/manual/"><img src="docs/readme/guide.png" width="100%" alt="The Ohmblobs guide"></a>
+<h3><a href="https://bestchickcorea.github.io/ohmblobs/manual/">📖 Read the care instructions</a></h3>
+How to hatch it, feed it, play with it, grow it up, call the birds, and cure a bad case of METAL.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="https://bestchickcorea.github.io/ohmblobs/studio/"><img src="docs/readme/studio.png" width="100%" alt="Theme Studio"></a>
+<h3><a href="https://bestchickcorea.github.io/ohmblobs/studio/">🎨 Draw your own blobs</a></h3>
+Doodle new looks for your pet and its town, and send them straight to the FM-1.
+</td>
+<td width="50%" valign="top">
+<a href="https://bestchickcorea.github.io/ohmblobs/kit/ohmblobs-theme-kit.zip"><img src="docs/readme/kit.png" width="100%" alt="A theme pack drawn in the Sketchbook style"></a>
+<h3><a href="https://bestchickcorea.github.io/ohmblobs/kit/ohmblobs-theme-kit.zip">🧰 Grab the theme kit</a></h3>
+Templates, dot swatches and an artist's guide in one zip, for drawing a whole theme pack of your own.
+</td>
+</tr>
+</table>
 
-**Controls** https://bestchickcorea.github.io/ohmblobs/controls/ (its sound from a computer, on one screen: Chrome or Edge, over USB)
+## Meet the blobs
 
-**Theme Studio** https://bestchickcorea.github.io/ohmblobs/studio/
-
-**Download the Custom theme builder kit zip file** https://bestchickcorea.github.io/ohmblobs/kit/ohmblobs-theme-kit.zip
-
+Four little synth creatures (an FM one, a filter one, a wavetable one and a drummer), each egg its own voice. Here's
+a day in Timber Hollow:
 
 <table>
 <tr><td align="center"><img src="docs/readme/hatch.png" width="240" alt="Pick an egg"><br><sub>Pick an egg</sub></td><td align="center"><img src="docs/readme/home.png" width="240" alt="Home, in the Sketchbook look"><br><sub>Home, in the Sketchbook look</sub></td><td align="center"><img src="docs/readme/talk.png" width="240" alt="A friend drops in (SEL+K3 tunes its voice)"><br><sub>A friend drops in (SEL+K3 tunes its voice)</sub></td></tr>
@@ -30,10 +66,10 @@ explains everything (see `site/READ_ME_FIRST.txt`).
 <tr><td align="center"><img src="docs/readme/overlord.png" width="240" alt="Neglected: black metal overlord"><br><sub>Neglected: black metal overlord</sub></td><td align="center"><img src="docs/readme/trophy.png" width="240" alt="The trophy room"><br><sub>The trophy room</sub></td><td align="center"><img src="docs/readme/settings.png" width="240" alt="Settings and sandbox"><br><sub>Settings and sandbox</sub></td></tr>
 </table>
 
-<table><tr>
-<td align="center"><img src="docs/readme/emulator.png" width="380" alt="The browser emulator"><br><sub>The browser emulator</sub></td>
-<td align="center"><img src="docs/readme/studio.png" width="380" alt="Theme Studio"><br><sub>Theme Studio: send your own drawings to the FM-1</sub></td>
-</tr></table>
+**Status: prototype (0.20.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
+FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.md`. Everything on the site also comes
+as files that open from disk: `site/Ohmblobs Emulator.html`, `Guide`, `Controls`, `Theme Studio` (start with
+`site/READ_ME_FIRST.txt`).
 
 Every page on the site shares one look, `web/ohm.css`: lilac paper by day, twilight by night, with teal and berry
 blobs. The page makers add it through `tools/brand_style.py`.
