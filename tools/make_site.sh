@@ -11,6 +11,7 @@
 #   firmware/           the package (SLUG-VERSION.fwsc; brand.json), the download and what install/ writes
 #   emu/                the emulator (web/emulator.html, tools/make_emulator.py): one file
 #   manual/             the guide (docs/guide.html, tools/make_guide.py): one file
+#   controls/           every control live over USB, on one screen (web/control); also the installer's Controls tab
 #   studio/             the Theme Studio (web/theme_studio.html, tools/make_studio.py): your drawings to the FM-1
 #   kit/                the theme kit (tools/make_kit.sh): templates, dot swatches, the artist's guide
 #   words/              the screen reader's words files
@@ -37,8 +38,10 @@ python3 base/tools/make_site.py app "$PKG" "$V" "$OUT"
 # the firmware's own emulator and guide, each one file, linked to each other and to the installer
 export FW_VERSION="$V" FW_GUIDE_URL="../manual/" FW_EMU_URL="../emu/" FW_INSTALL_URL="../install/"
 export FW_STUDIO_URL="../studio/" FW_KIT_URL="../kit/$(tools/brand_get.py slug)-theme-kit.zip"
-rm -rf "$OUT/emu" "$OUT/manual" "$OUT/studio" "$OUT/kit"
-mkdir -p "$OUT/emu" "$OUT/manual" "$OUT/studio" "$OUT/kit" "$OUT/img"
+rm -rf "$OUT/emu" "$OUT/manual" "$OUT/studio" "$OUT/kit" "$OUT/controls"
+mkdir -p "$OUT/emu" "$OUT/manual" "$OUT/studio" "$OUT/kit" "$OUT/img" "$OUT/controls"
+node tools/make_controls.mjs app/build/emu/app.wasm --check
+python3 tools/make_controls_page.py "$OUT/controls/index.html"
 python3 tools/make_emulator.py app/build/emu/app.wasm "$OUT/emu/index.html"
 python3 tools/make_guide.py docs/guide.html "$OUT/manual/index.html"
 python3 tools/make_studio.py "$OUT/studio/index.html"
@@ -63,6 +66,18 @@ i = s.find('<p class="backup">')
 if i >= 0 and "mflasher" not in s:
     s = s[:i] + note + s[i:]
     open(p, "w", encoding="utf-8").write(s)
+PY
+fi
+# the installer's second tab: Controls (the same page as controls/)
+if [ -f "$OUT/install/index.html" ]; then
+    python3 - "$OUT/install/index.html" <<'PY'
+import sys
+sys.path.insert(0, "tools")
+from make_controls_page import with_controls
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+if 'id="obc"' not in s:
+    open(p, "w", encoding="utf-8").write(with_controls(s))
 PY
 fi
 # one look on every page (web/ohm.css): fm1-base's front, installer and backup pages too

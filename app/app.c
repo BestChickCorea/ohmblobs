@@ -597,12 +597,17 @@ static void pet_load(void)
 }
 
 static uint8_t backup_held;
+/* a computer at the controls (remote.inc): the buttons it holds, when it last spoke, what it changed and hasn't saved */
+static uint32_t obr_heard, obr_btn;
+static uint8_t obr_unsaved_pet, obr_unsaved_rec;
+static int obr_holding(void) { return obr_unsaved_pet || obr_unsaved_rec; }
+static void obr_tick(uint32_t now);
 static int pet_save(void)                /* "Tuck In" and the milestones: the main loop only */
 {
     int r;
     if (backup_held) return -1;          /* a backup streams the flash: no saving meanwhile */
     r = plat_store_save(OBJ_PET, &pet, sizeof pet);
-    if (r == 0) pet_dirty = 0;
+    if (r == 0) pet_dirty = 0, obr_unsaved_pet = 0;
     return r;
 }
 
@@ -670,6 +675,7 @@ static void saves_step(void)             /* a quiet moment: no keys for 1.5 s, i
 {
     int quiet;
     if (!want_pet_save && !want_rec_save) return;
+    if (obr_holding()) return;           /* (what a computer changed waits for its Save: remote.inc) */
     quiet = !ui.keys && ui.now - last_key_at > 1500u && !seq.st_singing && !ui.ans_n && PET_FAR(pv_busy)() == 0u;
     if (!quiet && ui.now - want_save_since < 600000u) return;   /* (never quiet for 10 minutes: save anyway) */
     if (want_pet_save && pet.hatched) pet_save();
@@ -702,7 +708,7 @@ static uint32_t hour_ms(void)
 static void rec_save(void)
 {
     if (backup_held) return;
-    if (plat_store_save(OBJ_RECORDS, &rec, sizeof rec) == 0) rec_dirty = 0;
+    if (plat_store_save(OBJ_RECORDS, &rec, sizeof rec) == 0) rec_dirty = 0, obr_unsaved_rec = 0;
 }
 
 static uint32_t popcount(uint32_t x) { uint32_t n = 0; while (x) { n += x & 1u; x >>= 1; } return n; }
@@ -3207,9 +3213,10 @@ static void pressed(uint32_t b)
 
 static void input(void)
 {
-    uint32_t keys = plat_keys(), btn = plat_buttons(), k, prev;
+    uint32_t keys = plat_keys(), btn = plat_buttons() | obr_btn, k, prev;
     int32_t d;
     ui.now = plat_ms();
+    obr_tick(ui.now);
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
         if ((keys & bit) && !(ui.keys & bit)) key_down(k, keys);
@@ -3466,6 +3473,8 @@ void app_backup_restored(void)           /* a pet from a backup: it walks in */
     app_say("RESTORED", SPECIES[pet.engine]);
 }
 
+#include "remote.inc"                    /* the controls over USB, for a computer */
+
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {
@@ -3522,6 +3531,10 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "calm")) *got = rec.calm;
     else if (!strcmp(what, "big_text")) *got = rec.big_text;
     else if (!strcmp(what, "zoom")) *got = (int32_t)(ui.zoom_until && (int32_t)(ui.now - ui.zoom_until) < 0);
+    else if (!strcmp(what, "remote_holding")) *got = obr_holding();
+    else if (!strcmp(what, "tone")) *got = rec.tone;
+    else if (!strcmp(what, "echo_level")) *got = rec.echo;
+    else if (!strcmp(what, "preset")) *got = pet.preset;
     else if (!strcmp(what, "save_waiting")) *got = want_pet_save | want_rec_save << 1;
     else if (!strcmp(what, "band")) *got = seq.band_pcs;
     else if (!strcmp(what, "band_chord_pct")) *got = band_notes ? (int32_t)(band_in * 100u / band_notes) : -1;

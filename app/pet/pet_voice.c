@@ -274,6 +274,58 @@ void pv_mix_revert(void)
 }
 const char *pv_mix_name(uint32_t k) { return k < PV_M_COUNT ? MIX_NAME[k] : ""; }
 
+/* ---- a knob's value in the units you'd think in, for the screen and a computer (main loop) ---- */
+enum { U_S, U_PCT, U_X, U_NUM, U_HZ, U_DB, U_MS, U_RATIO, U_LEVEL };
+static const uint8_t U_ENV[4] = {U_S, U_S, U_PCT, U_S};
+static const uint8_t U_P[ENGINE_COUNT][4] = {{U_X, U_NUM, U_S, U_PCT}, {U_HZ, U_PCT, U_NUM, U_PCT},
+                                              {U_NUM, U_NUM, U_HZ, U_PCT}, {U_NUM, U_PCT, U_S, U_PCT}};
+static const uint8_t U_MIX[PV_M_COUNT] = {U_X, U_DB, U_RATIO, U_MS, U_MS, U_DB, U_PCT, U_NUM, U_DB, U_MS};
+static char *put_s(char *t, const char *s) { while (*s) *t++ = *s++; *t = 0; return t; }
+static char *put_fixed(char *t, float x, uint32_t places)   /* x with this many decimals (0 .. 2) */
+{
+    static const uint32_t P[3] = {1u, 10u, 100u};
+    char b[12];
+    int n = 0;
+    uint32_t u;
+    if (x < 0.0f) { *t++ = '-'; x = -x; }
+    u = (uint32_t)(x * (float)P[places] + 0.5f);
+    do {
+        b[n++] = (char)('0' + u % 10u);
+        u /= 10u;
+        if ((uint32_t)n == places) b[n++] = '.';
+    } while ((u || (uint32_t)n <= (places ? places + 1u : 0u)) && n < 11);
+    while (n) *t++ = b[--n];
+    *t = 0;
+    return t;
+}
+static void unit_text(uint32_t u, float y, char *t)          /* t: 16 bytes */
+{
+    switch (u) {
+    case U_S: if (y < 1.0f) put_s(put_fixed(t, y * 1000.0f, 0), " ms"); else put_s(put_fixed(t, y, 2), " s"); break;
+    case U_MS: put_s(put_fixed(t, y, y < 10.0f ? 1u : 0u), " ms"); break;
+    case U_PCT: put_s(put_fixed(t, y * 100.0f, 0), "%"); break;
+    case U_X: put_fixed(put_s(t, "x"), y, 2); break;
+    case U_HZ: put_s(put_fixed(t, y, y < 100.0f ? 2u : 0u), " Hz"); break;
+    case U_DB: put_s(put_fixed(y > 0.05f ? put_s(t, "+") : t, y, 1), " dB"); break;
+    case U_RATIO: put_s(put_fixed(t, y, 1), ":1"); break;
+    case U_LEVEL: { float db = 6.0206f * fm_log2f(y); put_s(put_fixed(db > 0.05f ? put_s(t, "+") : t, db, 1), " dB"); break; }
+    default: put_fixed(t, y, 2); break;
+    }
+}
+void pv_knob_text(uint32_t e, uint32_t k, uint32_t v, char *t)
+{
+    const uint32_t u = k < 4u ? U_ENV[k] : k < 8u ? U_P[e % ENGINE_COUNT][k - 4u] : k == PV_K_VIBRATO ? U_NUM : U_LEVEL;
+    t[0] = 0;
+    if (k >= PV_K_COUNT) return;
+    unit_text(u, knob_value(kmap(e, k), v), t);
+    if (k == PV_K_VIBRATO) { while (*t) t++; put_s(t, " st"); }   /* (semitones) */
+}
+void pv_mix_text(uint32_t k, uint32_t v, char *t)
+{
+    t[0] = 0;
+    if (k < PV_M_COUNT) unit_text(U_MIX[k], knob_value(&MMAP[k], v), t);
+}
+
 void pv_init(float rate)
 {
     uint32_t i;

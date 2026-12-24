@@ -64,6 +64,8 @@ void pv_mix_set(uint32_t knob, uint32_t value);
 uint32_t pv_mix_knob(uint32_t knob);
 void pv_mix_revert(void);
 const char *pv_mix_name(uint32_t knob);
+void pv_knob_text(uint32_t engine, uint32_t knob, uint32_t value, char *t);   /* "120 ms", "2.4 kHz", "+3.0 dB" (t: 16) */
+void pv_mix_text(uint32_t knob, uint32_t value, char *t);
 
 /* for the screen: read by the main loop, written by the render */
 float pv_mouth(void);                    /* 0..1: the loudest of the pet's own voices (the singing-O); yours only

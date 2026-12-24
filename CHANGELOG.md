@@ -16,6 +16,16 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+- **Controls from a computer.** A new Controls page (on the site, as the installer's second tab, and as
+  "Ohmblobs Controls.html") changes its sound over USB on one screen: the main knobs, a picture of how its sound is
+  made that is also the menu, and one editor for the part you pick, with the FM-1's own words beside it. A draggable
+  envelope, real units (ms, Hz, dB, %), Undo, Compare (the saved sound, then your edits again), a reset on every
+  control, Settings behind a gear, and "All controls" with everything at once. Works by keyboard and on a phone.
+- The firmware answers the same USB messages as FM 101's and Subtract 101's (app/remote.inc): every control by name,
+  read, set and described by the firmware itself. What a computer changes waits for its Save: the automatic saves
+  hold off until then (or until SAVE on the FM-1); a computer that goes quiet for 12 s lets go, and its changes are
+  kept as a knob's would be.
+
 ## [0.19.0] - 2026-12-23
 
 Following the FM-1 firmware best practices: steady sound, safe saving, easier to read.

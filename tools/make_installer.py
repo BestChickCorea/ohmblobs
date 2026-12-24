@@ -33,6 +33,7 @@ sys.path.insert(0, str(BASE / "tools"))
 import make_site as ms  # noqa: E402  (fm1-base's site generator: the same page, filled the same way)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brand_style import styled  # noqa: E402  (web/ohm.css: the same look on every page)
+from make_controls_page import with_controls  # noqa: E402  (the Controls tab: web/control)
 
 BRAND = json.loads((ROOT / "brand.json").read_text())
 INSTALLER = f"{BRAND['name']} Installer.html"
@@ -226,6 +227,8 @@ def main():
     # the backup page, as tools/make_site.py makes backup/index.html, into the installer as its first section
     if backup:
         html = with_backup(html, ms.tool_pages(APP, conf, {"NAME": name})["backup/index.html"])
+    # and its second tab: Controls, live over USB (FM 101's and Subtract 101's way)
+    html = with_controls(html)
 
     out.mkdir(parents=True, exist_ok=True)
     (out / INSTALLER).write_text(styled(html), encoding="utf-8")
