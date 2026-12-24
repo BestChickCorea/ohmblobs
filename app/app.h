@@ -33,6 +33,9 @@ void app_backup_flush(void);
 void app_backup_hold(int on);
 void app_backup_restored(void);
 
+#define APP_SYSEX                        /* the controls over USB, for a computer (remote.inc) */
+int app_sysex(const uint8_t *p, uint32_t n);
+
 /* the contract: the platform calls these */
 void app_init(void);                     /* boot: the voice, then the saved pet (or an egg) */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);   /* audio interrupt */

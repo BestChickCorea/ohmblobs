@@ -2,3 +2,4 @@ app/build/
 build/
 app/web/
 __pycache__/
+tests/web/node_modules/

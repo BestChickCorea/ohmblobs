@@ -1,0 +1,54 @@
+# The controls over USB (remote.inc): a computer sets what the knobs set; what it changes waits for its Save
+#   app/build/host/ohmblobs_host app/tests/remote.txt OUTDIR
+wait 900
+tap PLAY
+wait 2400
+tap PLAY
+wait 2000
+# HELLO: protocol 1, 39 controls, 4 Preset DNAs per species, the version
+sysex F0 7D 4F 42 01 F7
+sysex_out
+# your tone (control 1) to 100: it answers 100, the caption says it, and it's held, not saved
+sysex F0 7D 4F 42 04 00 01 40 64 F7
+expect_sysex F0 7D 4F 42 44 40 64 F7
+expect tone 100
+expect remote_holding 1
+sysex F0 7D 4F 42 0A F7
+expect_sysex F0 7D 4F 42 4A 59 4F 55 52 20 54 4F 4E 45 00 37 38 25 00 F7
+# ECHO past its top: clamped to 127
+sysex F0 7D 4F 42 04 00 03 41 10 F7
+expect_sysex F0 7D 4F 42 44 40 7F F7
+expect echo_level 127
+# a friend's voice, with no friend over: as it was
+sysex F0 7D 4F 42 04 00 07 40 03 F7
+expect_sysex F0 7D 4F 42 44 40 00 F7
+# a knob turned on the FM-1 shows in DUMP (the voice: control 0)
+turn PRESET 1
+wait 300
+expect preset 1
+sysex F0 7D 4F 42 03 F7
+sysex_out
+# quiet for a long while: the automatic save still waits for the computer
+turn K4 1
+wait 6000
+expect remote_holding 1
+expect save_waiting >0
+# Save from the computer: kept now
+sysex F0 7D 4F 42 06 02 F7
+expect_sysex F0 7D 4F 42 46 02 00 F7
+expect remote_holding 0
+sysex F0 7D 4F 42 0A F7
+expect_sysex F0 7D 4F 42 4A 53 41 56 45 44 00 46 52 4F 4D 20 54 48 45 20 43 4F 4D 50 55 54 45 52 00 F7
+# the computer goes away while holding a change: after 12 s it lets go, and the change is kept as a knob's would be
+sysex F0 7D 4F 42 04 00 01 40 10 F7
+expect remote_holding 1
+wait 14000
+expect remote_holding 0
+expect tone 16
+# a value's words: tempo (control 37) at 120 reads 120 BPM
+sysex F0 7D 4F 42 08 00 25 40 78 F7
+sysex_out
+# not ours (FM 101's HELLO): left alone, and the pet carries on
+sysex F0 7D 46 4D 01 F7
+wait 200
+expect tone 16

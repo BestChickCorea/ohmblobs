@@ -64,7 +64,8 @@ jobs:
           export PATH="$GITHUB_WORKSPACE/base/.venv/bin:$GITHUB_WORKSPACE/base/.toolchain/node/bin:$PATH"
           set +u; source "$RUNNER_TEMP/emsdk/emsdk_env.sh"; set -u
           ./build.sh                                  # the package (and an installer in build/site)
-          OUT=site tools/build_web.sh                 # emulator, guide, installer, READ_ME_FIRST into site/
+          OUT=site tools/build_web.sh                 # emulator, guide, controls, installer, READ_ME_FIRST into site/
+          (cd tests/web && npm install --no-save --ignore-scripts --no-audit --no-fund --silent puppeteer-core@26.1.0)
           tests/run_tests.sh
 
       - name: Commit site/

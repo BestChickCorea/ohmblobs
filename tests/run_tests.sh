@@ -34,4 +34,18 @@ if command -v node >/dev/null 2>&1; then
     node tests/web/theme_pack_test.mjs build/sketch.thm | tail -1 | grep -q "all ok" && echo "  ok   the browser's packer" || { echo "  FAIL the browser's packer"; fail=1; }
 fi
 [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1 && node tests/web/emu_smoke.mjs app/build/emu/app.wasm | tail -1
+# the Controls page against the firmware itself, in Chrome (npm install --no-save puppeteer-core in tests/web)
+if [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1; then
+    node tools/make_controls.mjs app/build/emu/app.wasm --check || fail=1
+    if [ -d tests/web/node_modules/puppeteer-core ]; then
+        python3 tools/make_controls_page.py "build/ctl/$(tools/brand_get.py name) Controls.html" >/dev/null
+        if out=$(node tests/web/controls_page.mjs "build/ctl/$(tools/brand_get.py name) Controls.html" app/build/emu/app.wasm); then
+            echo "  ok   controls page ($(echo "$out" | grep -c '^  ok') checks)"
+        else
+            echo "$out" | grep -E "FAIL"; fail=1
+        fi
+    else
+        echo "  (no puppeteer-core in tests/web: the Controls page was not tested in Chrome)"
+    fi
+fi
 exit $fail

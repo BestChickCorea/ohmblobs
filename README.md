@@ -17,6 +17,8 @@ explains everything (see `site/READ_ME_FIRST.txt`).
 
 **The Manual** https://bestchickcorea.github.io/ohmblobs/manual/
 
+**Controls** https://bestchickcorea.github.io/ohmblobs/controls/ (its sound from a computer, on one screen: Chrome or Edge, over USB)
+
 **Theme Studio** https://bestchickcorea.github.io/ohmblobs/studio/
 
 **Download the Custom theme builder kit zip file** https://bestchickcorea.github.io/ohmblobs/kit/ohmblobs-theme-kit.zip
