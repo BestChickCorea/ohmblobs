@@ -18,4 +18,4 @@ Things to try in the emulator
 5. KNOB 1 all the way up (key 2, held): a Tempo Tantrum. Tap a steady beat to ground it.
 6. SAVE (Enter) tucks it in. Reload the page: a new day, your pet still there.
 
-Built 24 Dec 2026 from 6310829.
+Built 24 Dec 2026 from b06c461.
