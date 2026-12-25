@@ -349,9 +349,11 @@ async function askAll(access, { ms = 500, tries = ASK_TRIES, skip = () => false 
 
 const PROTO = 1;
 const HEAD = [0xF0, 0x7D, 0x4F, 0x42];                          // "OB"
-const CMD = { hello: 1, describe: 2, dump: 3, set: 4, state: 5, act: 6, names: 7, text: 8, says: 10 };
-const ACT = { save: 2, panic: 4, button: 5 };
-const B_PLAY = 10;                                       // (plat.h: FX SEL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY ..)
+const CMD = { hello: 1, describe: 2, dump: 3, set: 4, state: 5, act: 6, names: 7, text: 8, screen: 9, says: 10, pet: 11 };
+const ACT = { save: 2, note: 3, panic: 4, button: 5, turn: 6 };
+const BUTTONS = ['FX', 'SEL', 'ENV', 'LFO', 'EDIT', 'GLO', 'HOME', 'SAVE', 'ARP', 'SEQ', 'PLAY', 'REC', 'OCT-', 'OCT+'];   // plat.h B_*
+const ENCODERS = ['SELECT', 'ALGORITHM', 'PRESETS', 'K1', 'K2', 'K3', 'K4'];                                        // plat.h EN_*
+const B_PLAY = 10;
 const MODES = ['Home', 'Hatching', 'A game or an event', 'Settings', 'Your sounds', 'Another page'];
 const two = v => [(v >> 7) & 127, v & 127], val = v => two(v + 8192), num = (d, i) => (d[i] << 7) | d[i + 1];
 const str = d => String.fromCharCode(...d);
@@ -438,9 +440,21 @@ class Ob {
     if (d[1] === 1) throw new Error('Not now: the FM-1 is busy (a backup?). Try again in a moment.');
     if (d[1]) throw new Error('The FM-1 didn’t understand that.');
   }
+  /* the screen in words */
+  async screen() { return str(await this.ask(CMD.screen)); }
+  /* how the pet is doing (app/remote.inc obr_pet) */
+  async pet() {
+    const d = await this.ask(CMD.pet), s = cstrs(d.slice(26));
+    return { hatched: !!d[0], stage: d[1], species: d[2], preset: d[3], food: d[4], joy: d[5], clean: d[6], metal: d[7],
+      metalStage: d[8], face: d[9], persona: d[10], leaning: d[11], hour: d[12], minute: d[13], root: d[14], mode: d[15],
+      meals: d[16], ageH: num(d, 17), awards: d[19], lowest: d[20], keys: d[21], page: d[22], event: d[23], friend: d[24],
+      room: d[25], name: s[0], speciesName: s[1], personaName: s[2], leaningName: s[3] };
+  }
   save() { return this.act(ACT.save); }
+  note(n, down) { return this.act(ACT.note, n, down ? 1 : 0); }
+  turn(e, clicks) { return this.act(ACT.turn, typeof e === 'string' ? ENCODERS.indexOf(e) : e, 64 + clicks); }
   panic() { return this.act(ACT.panic); }
-  button(b, down) { return this.act(ACT.button, b, down ? 1 : 0); }
+  button(b, down) { return this.act(ACT.button, typeof b === 'string' ? BUTTONS.indexOf(b) : b, down ? 1 : 0); }
 }
 
 // SPDX-License-Identifier: MPL-2.0
