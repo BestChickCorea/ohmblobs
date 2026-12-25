@@ -1,0 +1,23 @@
+# The computer's SEL held across a press (0.21.1): SEL + ENV from the computer opens the Walking Path, every time.
+# (The let-go timer compared clocks unsigned: a message stamped a millisecond ahead read as weeks gone, and SEL was let go.)
+wait 900
+tap PLAY
+wait 2400
+tap PLAY
+wait 3000
+sysex F0 7D 4F 42 06 05 01 01 F7
+sysex F0 7D 4F 42 06 05 02 01 F7
+wait 40
+sysex F0 7D 4F 42 06 05 02 00 F7
+sysex F0 7D 4F 42 06 05 01 00 F7
+wait 300
+expect mode 11
+tap HOME
+wait 500
+sysex F0 7D 4F 42 06 05 01 01 F7
+wait 1
+sysex F0 7D 4F 42 06 05 03 01 F7
+sysex F0 7D 4F 42 06 05 03 00 F7
+sysex F0 7D 4F 42 06 05 01 00 F7
+wait 300
+expect mode 12

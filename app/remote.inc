@@ -321,7 +321,9 @@ static void obr_pet(void)
 
 static void obr_tick(uint32_t now)       /* a computer that went away lets go of its buttons, and of what it held */
 {
-    if (!obr_heard || now - obr_heard < OBR_LOST) return;
+    /* (signed: obr_heard can be a millisecond ahead of now, its | 1 or a message taken after this frame read the
+     * clock; unsigned, that came out as weeks gone, and the computer's buttons and held changes were let go mid-press) */
+    if (!obr_heard || (int32_t)(now - obr_heard) < (int32_t)OBR_LOST) return;
     obr_btn = 0;
     obr_keys = 0;
     if (obr_holding()) {
