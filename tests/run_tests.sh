@@ -34,6 +34,15 @@ if command -v node >/dev/null 2>&1; then
     node tests/web/theme_pack_test.mjs build/sketch.thm | tail -1 | grep -q "all ok" && echo "  ok   the browser's packer" || { echo "  FAIL the browser's packer"; fail=1; }
 fi
 [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1 && node tests/web/emu_smoke.mjs app/build/emu/app.wasm | tail -1
+# the assistant (tools/ohmblobs-mcp): its copy of the manual, and every tool against the firmware itself
+node tools/ohmblobs-mcp/make_guide_json.mjs --check || fail=1
+if [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1; then
+    if out=$(timeout 600 node tools/ohmblobs-mcp/test_mcp.mjs app/build/emu/app.wasm); then
+        echo "  ok   assistant ($(echo "$out" | grep -c '^  ok') checks)"
+    else
+        echo "$out" | grep -E "FAIL" || echo "FAIL assistant (it took over 10 minutes)"; fail=1
+    fi
+fi
 # the Controls page against the firmware itself, in Chrome (npm install --no-save puppeteer-core in tests/web)
 if [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1; then
     timeout 120 node tools/make_controls.mjs app/build/emu/app.wasm --check || { echo "FAIL controls.json check (or it took over 2 minutes)"; fail=1; }

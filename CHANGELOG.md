@@ -16,6 +16,17 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+- **An assistant.** `Ohmblobs.mcpb` (a release download) is a Claude desktop extension: with the FM-1 on USB, Claude
+  can look in on the pet (food, joy, cleanliness, METAL, its face, today's key and mode with its notes, what it needs
+  and how to give it that), read the screen in words, answer from the manual, and play with it (buttons, knobs,
+  notes, any sound control by name). It can also check that every control and page works, and that a meal feeds it.
+  It saves only when asked. The source: `tools/ohmblobs-mcp`, tested tool by tool against the firmware itself.
+- The firmware answers four more USB messages for it: a note on its keys, a knob's clicks, the screen in words, and
+  how the pet is doing.
+- **Fixed:** on the Controls page, a stepped knob (Algor's FM ratio) jumped back after a nudge, so the arrow keys
+  could get stuck on it. It now stays where it was turned, as the FM-1's own sound editor keeps it. (Found by the
+  assistant's control check.)
+
 - **Faces.** The pets aren't stuck with an open "O" any more: when they aren't singing they wear how they feel.
   Content (a little smile), happy (a smile, rosy cheeks), listening while you play, sad (worried brows, a frown, and a
   tear when it's very low), hungry (a wobbly mouth, a drip), grumpy (heavy lids, a cross brow, also when it's

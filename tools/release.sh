@@ -37,7 +37,7 @@ echo "release: tagged v$v"
 out="build/release/$v"
 rm -rf "$out"                            # (nothing left over from an earlier try)
 mkdir -p "$out"
-OUT="$out" FW_VERSION="$v" tools/build_web.sh >/dev/null
+OUT="$out" FW_VERSION="$v" MCPB=1 tools/build_web.sh >/dev/null
 if ./build.sh --release "$v" >"$out/build.log" 2>&1; then
     cp "app/build/$slug-$v.fwsc" "$out/"
     for f in build/site/*Installer.html; do cp "$f" "$out/"; done   # (the folder carries the version; the pages

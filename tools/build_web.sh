@@ -6,6 +6,7 @@
 #   OUT/NAME Guide.html       the guide, its screenshots inside
 #   OUT/NAME Theme Studio.html  your drawings into a theme, sent to the FM-1 (or kept as mytheme.thm)
 #   OUT/NAME Controls.html    every control live over USB, on one screen (web/control)
+#   OUT/NAME.mcpb             with MCPB=1: the assistant (tools/ohmblobs-mcp), a Claude desktop extension
 #   OUT/NAME Installer.html   back up and install, the firmware inside (./build.sh makes the package); Controls too
 #   OUT/READ_ME_FIRST.txt     what to try                                   (NAME: brand.json)
 # With Emscripten installed, fm1-base's own build is used; without it, tools/wasi/emcc (clang + a WASI C library:
@@ -35,6 +36,8 @@ python3 tools/make_guide.py docs/guide.html "$OUT/$NAME Guide.html"
 python3 tools/make_studio.py "$OUT/$NAME Theme Studio.html"
 node tools/make_controls.mjs app/build/emu/app.wasm --check
 python3 tools/make_controls_page.py "$OUT/$NAME Controls.html"
+node tools/ohmblobs-mcp/make_guide_json.mjs --check
+[ "${MCPB:-0}" = 1 ] && tools/make_mcpb.sh "$OUT/$NAME.mcpb"   # the assistant, for the Claude desktop app (needs npm)
 tools/make_kit.sh "$OUT/$NAME Theme Kit.zip"
 if [ -f "app/build/$SLUG.fwsc" ]; then
     python3 tools/make_installer.py "app/build/$SLUG.fwsc" "$OUT"

@@ -3,3 +3,4 @@ build/
 app/web/
 __pycache__/
 tests/web/node_modules/
+tools/ohmblobs-mcp/node_modules/

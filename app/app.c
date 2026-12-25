@@ -600,7 +600,8 @@ static void pet_load(void)
 
 static uint8_t backup_held;
 /* a computer at the controls (remote.inc): the buttons it holds, when it last spoke, what it changed and hasn't saved */
-static uint32_t obr_heard, obr_btn;
+static uint32_t obr_heard, obr_btn, obr_keys;   /* (and the keys it holds, and the clicks it has turned) */
+static int32_t obr_enc[NE];
 static uint8_t obr_unsaved_pet, obr_unsaved_rec;
 static int obr_holding(void) { return obr_unsaved_pet || obr_unsaved_rec; }
 static void obr_tick(uint32_t now);
@@ -3238,7 +3239,7 @@ static void pressed(uint32_t b)
 
 static void input(void)
 {
-    uint32_t keys = plat_keys(), btn = plat_buttons() | obr_btn, k, prev;
+    uint32_t keys = plat_keys() | obr_keys, btn = plat_buttons() | obr_btn, k, prev;
     int32_t d;
     ui.now = plat_ms();
     obr_tick(ui.now);
@@ -3253,8 +3254,11 @@ static void input(void)
     ui.btn = btn;                        /* (pressed reads SEL held from it) */
     for (k = 0; k < NB; k++)
         if ((btn >> k & 1u) && !(prev >> k & 1u)) pressed(k);
-    for (k = 0; k < NE; k++)
-        if ((d = plat_enc((int)k)) != 0) turned(k, d);
+    for (k = 0; k < NE; k++) {
+        d = plat_enc((int)k) + obr_enc[k];
+        obr_enc[k] = 0;
+        if (d != 0) turned(k, d);
+    }
 }
 
 void app_input_only(void) { input(); }

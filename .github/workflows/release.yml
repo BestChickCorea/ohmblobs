@@ -108,6 +108,8 @@ jobs:
         # the build's description of the firmware (base/docs/FIRMWARE-JSON.md)
         cp app/build/firmware.json build/release-assets/
         # <- yours: any other assets, into build/release-assets/
+        # the assistant, for the Claude desktop app (tools/ohmblobs-mcp)
+        if command -v npm >/dev/null 2>&1; then tools/make_mcpb.sh build/release-assets/Ohmblobs.mcpb; fi
         # how it was built: the compiler's version, for the release notes
         {
           cc_ver=""

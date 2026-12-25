@@ -19,7 +19,9 @@
  *   06 ACT action args ..            -> action, 0 done, 1 not now, 2 not understood
  *   07 NAMES from:2                  -> from:2, then the Preset DNA names of the pet's species 0 ..
  *   08 TEXT i:2 value:2              -> value:2, then how the screen writes it 0, the next value's 0 .., as many as fit
+ *   09 SCREEN                        -> what the screen shows, in words
  *   0A SAYS                          -> the caption's top line 0, its bottom line 0 (empty when none shows)
+ *   0B PET                           -> how the pet is doing: see obr_pet
  *   7F                               -> not understood: the cmd */
 #define OBR_PROTO 1u
 #define OBR_MAX 340u                     /* what the FM-1's USB ring takes without a wait */
@@ -81,8 +83,11 @@ static int32_t obr_get(uint32_t i)
 {
     uint8_t src[PV_INSTRUMENTS + 1 + 4 * ENGINE_COUNT];
     uint32_t n, k;
-    if (i >= R_SND0 && i < R_MIX0) return (int32_t)pv_preset_knob(pet.engine, pet.preset, i - R_SND0);
-    if (i >= R_MIX0 && i < R_SET0) return (int32_t)pv_mix_knob(i - R_MIX0);
+    /* an edited knob reads where it was turned, as your sounds (SEL + GLO) keeps it: a stepped knob (an FM ratio) read
+     * back from its value would land on its step's own place, and a click from there could come back to it */
+    if (i >= R_SND0 && i < R_MIX0)
+        return rec.snd_edited >> obr_slot() & 1u ? rec.snd[obr_slot()][i - R_SND0] : (int32_t)pv_preset_knob(pet.engine, pet.preset, i - R_SND0);
+    if (i >= R_MIX0 && i < R_SET0) return rec.mix_edited == 1u ? rec.mixk[i - R_MIX0] : (int32_t)pv_mix_knob(i - R_MIX0);
     switch (i) {
     case R_VOICE: return pet.preset;
     case R_TONE: return rec.tone;
@@ -263,10 +268,62 @@ static void obr_says(void)               /* the caption, while it shows */
     }
     obr_1(0);
 }
+static const char *const OBR_MODE[14] = {"HATCHING: PICK AN EGG", "HOME", "FEEDING", "THE DINER", "CONTOUR BOUNCE",
+                                         "INTERVAL HURDLES", "A TANTRUM", "ASLEEP", "THE TROPHY ROOM", "SETTINGS",
+                                         "YOUR SOUNDS", "THE WALKING PATH", "CHORD SANDWICHES", "THE TOWN CLOCK"};
+static const char *const OBR_FACE[FACE_COUNT] = {"CONTENT", "HAPPY", "DELIGHTED", "LISTENING", "SAD", "HUNGRY", "GRUMPY",
+                                                 "SLEEPY", "SURPRISED", "BLEH"};
+static const char *const OBR_STAGE[4] = {"EGG", "BABY", "TEEN", "ADULT"};
+static void obr_n10(int32_t v) { char t[12]; int_text(v, t); obr_s(t); }
+/* the screen in words: the page, the caption, the instruction under it, and how it's doing */
+static void obr_screen(void)
+{
+    obr_s(OBR_MODE[ui.mode % 14u]);
+    if (ui.mode == MODE_HOME) { obr_s(", "); obr_s(ROOM_NAME[pet.room & 7u]); }
+    if (ui.ev) { obr_s(". EVENT: "); obr_s(EVENT_NAME[ui.ev % EVT_COUNT]); }
+    if (ui.visitor) { obr_s(". A FRIEND IS OVER: "); obr_s(SPECIES[(ui.visitor - 1u) % ENGINE_COUNT]); }
+    obr_s(". ");
+    if ((int32_t)(plat_ms() - ui.msg_until) < 0 && ui.msg[0][0]) {
+        obr_s("CAPTION: "); obr_s(ui.msg[0]);
+        if (ui.msg[1][0]) { obr_s(": "); obr_s(ui.msg[1]); }
+        obr_s(". ");
+    }
+    if (ui.hint[0][0]) {
+        obr_s("INSTRUCTION: "); obr_s(ui.hint[0]);
+        if (ui.hint[1][0]) { obr_s(" "); obr_s(ui.hint[1]); }
+        obr_s(". ");
+    }
+    if (pet.hatched && ui.mode != MODE_HATCH) {
+        obr_s("FOOD "); obr_n10(pet.hunger); obr_s(", JOY "); obr_n10(pet.happiness);
+        obr_s(", CLEAN "); obr_n10(pet.cleanliness); obr_s(", METAL "); obr_n10(pet.sickness);
+        obr_s(". IT LOOKS "); obr_s(OBR_FACE[face_now() % FACE_COUNT]);
+        obr_s(". TODAY: "); obr_s(NOTE_NAME[ui.day_root % 12u]); obr_s(" "); obr_s(MODE_NAME[ui.day_mode % PET_MODE_COUNT]); obr_s(".");
+    }
+}
+/* PET: hatched, stage, species, preset, food, joy, clean, metal (0..100 each), metal stage, face, persona, leaning,
+ * hour, minute, today's root, today's mode, meals today, age in pet-hours:2, awards, the lowest key's note, keys, mode,
+ * event, friend (species + 1, 0 none), room; then its name 0, species 0, persona 0, leaning 0 */
+static void obr_pet(void)
+{
+    uint32_t a = 0, k;
+    for (k = 0; k < A_COUNT; k++) a += has_award(k) ? 1u : 0u;
+    obr_1(pet.hatched); obr_1(pet.stage); obr_1(pet.engine); obr_1(pet.preset);
+    obr_1(pet.hunger); obr_1(pet.happiness); obr_1(pet.cleanliness); obr_1(pet.sickness);
+    obr_1(pet_metal_stage(pet.sickness)); obr_1(face_now()); obr_1(pet.persona); obr_1(leaning());
+    obr_1(hour_now()); obr_1(pet.clock_min % 60u); obr_1(ui.day_root); obr_1(ui.day_mode);
+    obr_1(pet.meals_today); obr_2(pet.age_h); obr_1(a);
+    obr_1((uint32_t)key_note(0)); obr_1(NKEYS); obr_1(ui.mode); obr_1(ui.ev); obr_1(ui.visitor); obr_1(pet.room);
+    obr_s(pet.name); obr_1(0);
+    obr_s(SPECIES[pet.engine % ENGINE_COUNT]); obr_1(0);
+    obr_s(pet.persona ? PERSONA[pet.persona % GENRE_COUNT] : ""); obr_1(0);
+    obr_s(leaning() ? PERSONA[leaning() % GENRE_COUNT] : ""); obr_1(0);
+}
+
 static void obr_tick(uint32_t now)       /* a computer that went away lets go of its buttons, and of what it held */
 {
     if (!obr_heard || now - obr_heard < OBR_LOST) return;
     obr_btn = 0;
+    obr_keys = 0;
     if (obr_holding()) {
         obr_unsaved_pet = obr_unsaved_rec = 0;
         save_later(1, 1);                /* (kept, as a knob's turn would be) */
@@ -274,7 +331,7 @@ static void obr_tick(uint32_t now)       /* a computer that went away lets go of
     obr_heard = 0;
 }
 
-enum { OBR_SAVE = 2, OBR_PANIC = 4, OBR_BUTTON = 5 };
+enum { OBR_SAVE = 2, OBR_NOTE = 3, OBR_PANIC = 4, OBR_BUTTON = 5, OBR_TURN = 6 };
 static uint32_t obr_act(uint32_t act, const uint8_t *p, uint32_t n)
 {
     switch (act) {
@@ -286,8 +343,21 @@ static uint32_t obr_act(uint32_t act, const uint8_t *p, uint32_t n)
         want_pet_save = want_rec_save = 0;
         app_say("SAVED", "FROM THE COMPUTER");
         return 0;
+    case OBR_NOTE: {                     /* note (MIDI), 1 down / 0 up: the key it sits on, as a finger would */
+        int32_t k;
+        if (n < 2u) return 2;
+        k = note_key((int32_t)p[0]);
+        if (k < 0) return 1;             /* (off the keys at this octave) */
+        obr_keys = p[1] ? obr_keys | 1u << k : obr_keys & ~(1u << k);
+        return 0;
+    }
+    case OBR_TURN:                       /* encoder (plat.h EN_*), clicks + 64 */
+        if (n < 2u || p[0] >= NE) return 2;
+        obr_enc[p[0]] += (int32_t)p[1] - 64;
+        return 0;
     case OBR_PANIC:
         obr_btn = 0;
+        obr_keys = 0;
         app_panic();
         return 0;
     case OBR_BUTTON:                     /* button (plat.h B_*), 1 down, 0 up: as on the panel */
@@ -367,8 +437,12 @@ int app_sysex(const uint8_t *p, uint32_t n)
             obr_s(t);
             obr_1(0);
         }
+    } else if (cmd == 9u) {
+        obr_screen();
     } else if (cmd == 10u) {
         obr_says();
+    } else if (cmd == 11u) {
+        obr_pet();
     } else {
         obr_begin(0x3F);
         obr_1(cmd);

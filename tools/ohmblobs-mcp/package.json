@@ -1,0 +1,11 @@
+{
+  "name": "ohmblobs-assistant",
+  "version": "0.1.0",
+  "description": "An assistant for Ohmblobs, the musical pet on an M-VAVE FM-1: it says how the pet is doing and what it needs, knows its manual, reads the screen, and plays with it over USB.",
+  "license": "MPL-2.0",
+  "type": "module",
+  "bin": { "ohmblobs-assistant": "server.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "@julusian/midi": "^3.0.0" },
+  "scripts": { "test": "node test_mcp.mjs" }
+}

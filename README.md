@@ -11,7 +11,8 @@ trains your ear along the way. Unofficial: not made or endorsed by M-VAVE.</p>
 <a href="https://bestchickcorea.github.io/ohmblobs/install/"><b>💾 Install</b></a> &nbsp;·&nbsp;
 <a href="https://bestchickcorea.github.io/ohmblobs/controls/"><b>🎛️ Controls</b></a> &nbsp;·&nbsp;
 <a href="https://bestchickcorea.github.io/ohmblobs/manual/"><b>📖 Manual</b></a> &nbsp;·&nbsp;
-<a href="https://bestchickcorea.github.io/ohmblobs/studio/"><b>🎨 Theme Studio</b></a>
+<a href="https://bestchickcorea.github.io/ohmblobs/studio/"><b>🎨 Theme Studio</b></a> &nbsp;·&nbsp;
+<a href="https://github.com/BestChickCorea/ohmblobs/releases/latest/download/Ohmblobs.mcpb"><b>🤖 Assistant</b></a>
 </p>
 
 ## Come say hi
@@ -54,6 +55,10 @@ Templates, dot swatches and an artist's guide in one zip, for drawing a whole th
 </td>
 </tr>
 </table>
+
+<p align="center">🤖 <b>Ask Claude how it's doing.</b> With the Claude desktop app, <a href="https://github.com/BestChickCorea/ohmblobs/releases/latest/download/Ohmblobs.mcpb">Ohmblobs.mcpb</a>
+is an assistant that looks in on your pet over USB: what it needs, which notes it's craving, and anything in the manual
+(<a href="tools/ohmblobs-mcp/">how it works</a>).</p>
 
 ## Meet the blobs
 
