@@ -1,3 +1,3 @@
-Every test in tests/run_tests.sh passes in fm1-base's host simulator (the unit tests and the app's scripted tests, the new USB controls test among them), and the Controls page's test passes in Chrome against the firmware itself (the emulator's WebAssembly build); the browser emulator was played.
-The firmware builds on GitHub, and fm1-base's checks pass there (the RAM-code check, the sizes).
-Not yet played on a real FM-1 by the maker before release: the Controls page over real USB (connecting, how quickly a drag answers, Save, Compare), the automatic saves waiting for the page's Save, and the 12-second let-go when a computer goes quiet. 0.19.0's steadier sound and saves in quiet moments still want a real FM-1 too.
+Played on a real FM-1 by the maker: 0.20.0, the Controls page over USB with it (connecting, dragging, Compare, Save), and 0.19.0's steadier sound and saves in quiet moments.
+Every test in tests/run_tests.sh passes in fm1-base's host simulator; the Controls page's test (in Chrome) and the assistant's (every tool, over the real protocol) pass against the firmware itself (the emulator's WebAssembly build). The firmware builds on GitHub, and fm1-base's checks pass there.
+Not yet played on a real FM-1 before release: the new faces, and the assistant over real USB (Ohmblobs.mcpb in the Claude desktop app).

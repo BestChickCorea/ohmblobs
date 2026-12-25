@@ -16,6 +16,10 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-24
+
+Faces, and an assistant.
+
 - **An assistant.** `Ohmblobs.mcpb` (a release download) is a Claude desktop extension: with the FM-1 on USB, Claude
   can look in on the pet (food, joy, cleanliness, METAL, its face, today's key and mode with its notes, what it needs
   and how to give it that), read the screen in words, answer from the manual, and play with it (buttons, knobs,
@@ -26,6 +30,9 @@ Each entry also says whether the saved pet carries over (its record has its own 
 - **Fixed:** on the Controls page, a stepped knob (Algor's FM ratio) jumped back after a nudge, so the arrow keys
   could get stuck on it. It now stays where it was turned, as the FM-1's own sound editor keeps it. (Found by the
   assistant's control check.)
+- Tests: time limits on the Controls page's checks, so a hang fails in minutes.
+
+The saved pet and records carry over unchanged (the same save format as 0.20.0).
 
 - **Faces.** The pets aren't stuck with an open "O" any more: when they aren't singing they wear how they feel.
   Content (a little smile), happy (a smile, rosy cheeks), listening while you play, sad (worried brows, a frown, and a
