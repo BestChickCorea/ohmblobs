@@ -36,13 +36,13 @@ fi
 [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1 && node tests/web/emu_smoke.mjs app/build/emu/app.wasm | tail -1
 # the Controls page against the firmware itself, in Chrome (npm install --no-save puppeteer-core in tests/web)
 if [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1; then
-    node tools/make_controls.mjs app/build/emu/app.wasm --check || fail=1
+    timeout 120 node tools/make_controls.mjs app/build/emu/app.wasm --check || { echo "FAIL controls.json check (or it took over 2 minutes)"; fail=1; }
     if [ -d tests/web/node_modules/puppeteer-core ]; then
         python3 tools/make_controls_page.py "build/ctl/$(tools/brand_get.py name) Controls.html" >/dev/null
-        if out=$(node tests/web/controls_page.mjs "build/ctl/$(tools/brand_get.py name) Controls.html" app/build/emu/app.wasm); then
+        if out=$(timeout 300 node tests/web/controls_page.mjs "build/ctl/$(tools/brand_get.py name) Controls.html" app/build/emu/app.wasm); then
             echo "  ok   controls page ($(echo "$out" | grep -c '^  ok') checks)"
         else
-            echo "$out" | grep -E "FAIL"; fail=1
+            echo "$out" | grep -E "FAIL" || echo "FAIL controls page (it took over 5 minutes, or Chrome failed)"; fail=1
         fi
     else
         echo "  (no puppeteer-core in tests/web: the Controls page was not tested in Chrome)"
