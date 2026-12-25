@@ -71,7 +71,7 @@ a day in Timber Hollow:
 <tr><td align="center"><img src="docs/readme/overlord.png" width="240" alt="Neglected: black metal overlord"><br><sub>Neglected: black metal overlord</sub></td><td align="center"><img src="docs/readme/trophy.png" width="240" alt="The trophy room"><br><sub>The trophy room</sub></td><td align="center"><img src="docs/readme/settings.png" width="240" alt="Settings and sandbox"><br><sub>Settings and sandbox</sub></td></tr>
 </table>
 
-**Status: prototype (0.21.0).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
+**Status: prototype (0.21.1).** It runs in fm1-base's host simulator and in the browser emulator, and builds for the
 FM-1 (0.6.0 is the first FM-1 build). What changed in each version: `CHANGELOG.md`. Everything on the site also comes
 as files that open from disk: `site/Ohmblobs Emulator.html`, `Guide`, `Controls`, `Theme Studio` (start with
 `site/READ_ME_FIRST.txt`).
