@@ -305,7 +305,74 @@ typedef struct {
     int asleep, egg, angry;
     uint32_t stage;
     uint16_t look;                                                  /* its colour (KNOB 1/4), 0: its own */
+    uint32_t face;                                                  /* FACE_*: how it feels (app.c face_now) */
+    int tear;                                                       /* very sad */
 } critter_t;
+
+/* ---- its expressions: a curve of a mouth, brows, cheeks, a tear ---- */
+static void curve(int32_t cx, int32_t y, int32_t w, int32_t bend, int32_t thick, uint16_t c)
+{                                        /* a mouth's line: bend > 0 a smile (the ends up), < 0 a frown */
+    for (int32_t x = -w; x <= w; x++) {
+        int32_t dy = bend - bend * x * x / (w * w);                 /* 0 at the ends, bend in the middle */
+        box(cx + x, y + dy - thick / 2, 1, thick, c);
+    }
+}
+static void brow(int32_t x, int32_t y, int32_t len, int32_t rise, uint16_t c)
+{                                        /* from x (inner end) outward by len (signed); rise: how far the inner end lifts */
+    int32_t n = len < 0 ? -len : len;
+    for (int32_t i = 0; i <= n; i++) box(x + (len < 0 ? -i : i), y - rise + rise * i / (n ? n : 1), 2, 3, c);
+}
+static void cheeks(int32_t ecx, int32_t ex, int32_t ey, int32_t er, uint16_t base)
+{
+    uint16_t pink = mix(base, RGB(255, 110, 150), 150);
+    ellipse(ecx - ex - er / 3, ey + er + 6, er * 2 / 3, er / 3 + 1, pink);
+    ellipse(ecx + ex + er / 3, ey + er + 6, er * 2 / 3, er / 3 + 1, pink);
+}
+static void happy_eye(int32_t x, int32_t y, int32_t r)             /* ^ : eyes shut with joy, a soft arch */
+{
+    curve(x, y + r / 3, r, -(r * 2 / 3), 4, C_INK);
+}
+static void lid(int32_t x, int32_t y, int32_t r, int32_t down, uint16_t c)   /* a heavy lid over an eye, its edge dark */
+{
+    for (int32_t dy = -r - 1; dy <= down; dy++) {
+        int32_t hw = isqrt32((r + 1) * (r + 1) - dy * dy > 0 ? (r + 1) * (r + 1) - dy * dy : 0);
+        span(x - hw, x + hw + 1, y + dy, dy >= down - 1 ? mix(c, C_INK, 170) : c);
+    }
+}
+static void face_mouth(const critter_t *c, int32_t mx, int32_t my, int32_t mw, uint16_t base)
+{                                        /* the mouth while it isn't singing */
+    const int32_t w = mw > 6 ? mw : 6, t = 3;
+    switch (c->face) {
+    case FACE_HAPPY: case FACE_LISTEN: curve(mx, my + 2, w, 6, t, C_INK); break;
+    case FACE_DELIGHT:                   /* a big open grin, a tongue */
+        for (int32_t y = 0; y <= w * 3 / 4; y++) {
+            int32_t hw = isqrt32(w * w - (y * 4 / 3) * (y * 4 / 3) > 0 ? w * w - (y * 4 / 3) * (y * 4 / 3) : 0);
+            span(mx - hw - 1, mx + hw + 2, my + y, C_INK);
+            if (hw > 1) span(mx - hw + 1, mx + hw, my + y, y > w / 3 ? RGB(230, 100, 120) : RGB(90, 20, 30));
+        }
+        break;
+    case FACE_SAD: curve(mx, my + 8, w * 3 / 4, -5, t, C_INK); break;
+    case FACE_GRUMPY: box(mx - w * 2 / 3, my + 5, w * 4 / 3, t, C_INK); box(mx + w * 2 / 3 - 2, my + 6, 3, t, C_INK); break;
+    case FACE_HUNGRY:                    /* a wobbly mouth, a drip */
+        for (int32_t x = -w; x <= w; x++) {
+            int32_t k = (x + w) % 8;
+            box(mx + x, my + 4 + (k < 4 ? k : 8 - k) - 2, 1, t, C_INK);
+        }
+        ellipse(mx + w - 2, my + 11 + (int32_t)(rec.calm ? 0u : ui.anim / 6u % 4u), 2, 3, RGB(170, 220, 255));
+        break;
+    case FACE_YUCK:                      /* bleh: a tongue out */
+        curve(mx, my + 7, w * 3 / 4, -3, t, C_INK);
+        ellipse(mx + 3, my + 11, 5, 5, RGB(230, 100, 120));
+        box(mx + 3, my + 8, 1, 7, RGB(180, 60, 90));
+        break;
+    case FACE_SLEEPY: case FACE_SURPRISE:
+        ellipse(mx, my + 6, c->face == FACE_SURPRISE ? 6 : 4, c->face == FACE_SURPRISE ? 7 : 4, C_INK);
+        ellipse(mx, my + 6, c->face == FACE_SURPRISE ? 4 : 2, c->face == FACE_SURPRISE ? 5 : 2, RGB(90, 20, 30));
+        break;
+    default: curve(mx, my + 3, w * 3 / 4, 3, t, C_INK); break;      /* content: a little smile */
+    }
+    (void)base;
+}
 
 static void fur_body(const critter_t *c, int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t base)
 {
@@ -332,14 +399,15 @@ static void fur_body(const critter_t *c, int32_t cx, int32_t cy, int32_t rx, int
     }
 }
 
-static void eye(int32_t x, int32_t y, int32_t r, float lx, float ly, int shut, int half, int paint)
+static void lid(int32_t x, int32_t y, int32_t r, int32_t down, uint16_t c);
+static void eye(int32_t x, int32_t y, int32_t r, float lx, float ly, int shut, int half, int paint, uint16_t fur)
 {
     disc(x, y, r + 1, C_INK);
     disc(x, y, r, paint ? C_INK : C_CREAM);
     if (shut) { box(x - r, y - 1, 2 * r + 1, 2, C_INK); return; }
     disc(x + (int32_t)(lx * (float)(r - 5)), y + (int32_t)(ly * (float)(r - 5)), r / 2 > 3 ? r / 2 : 3, paint ? C_CREAM : C_INK);
     disc(x + (int32_t)(lx * (float)(r - 5)) - 2, y + (int32_t)(ly * (float)(r - 5)) - 2, 1, paint ? C_INK : RGB(255, 255, 255));
-    if (half) box(x - r, y - r, 2 * r + 1, r, mix(C_INK, C_FOG, 60));   /* serene half-closed lids */
+    if (half) lid(x, y, r - 1, half > 1 ? -r / 3 : 0, fur);         /* lids, in its fur: heavy (1), or narrowed (2) */
 }
 
 static void props(const critter_t *c, int32_t cx, int32_t top, int32_t ex, int32_t ey, int32_t mouth_y, int32_t mouth_b, int32_t rx)
@@ -478,7 +546,9 @@ static void critter(const critter_t *c)
         box(cx - 2, cy - 18, 4, 30, C_INK);
     }
     /* the singing-O: its height follows the voice's envelope (a pack's frames: closed .. wide open) */
-    if (art_has(THM_MOUTH)) {
+    if (c->mouth < 0.12f && !c->asleep && c->metal < 3) {
+        face_mouth(c, mx, my, mw, base);                            /* quiet: its expression (a pack's mouth sings) */
+    } else if (art_has(THM_MOUTH)) {
         uint32_t nf = art_frames(THM_MOUTH), f = (uint32_t)(c->mouth * (float)(nf - 1u) + 0.5f);
         art_draw(THM_MOUTH, f, mx, my, q8x, q8y, ART_NONE, 0);
     } else {
@@ -487,17 +557,53 @@ static void critter(const critter_t *c)
         if (mh > 12) ellipse(mx, my + mh - mh / 4, mw * 2 / 3, mh / 5, RGB(230, 100, 120));
     }
     /* googly eyes, resting on top */
-    if (art_has(THM_EYE)) {                                         /* a pack's eyes: the white, the pupil, shut */
+    if (c->face == FACE_DELIGHT && !c->asleep && c->metal < 3) {   /* shut with joy: ^ ^ (over any pack) */
+        happy_eye(ecx - ex, ey, er);
+        happy_eye(ecx + ex, ey, er);
+    } else if (art_has(THM_EYE)) {                                  /* a pack's eyes: the white, the pupil, shut */
         int shut = blink || c->asleep;
+        const float lyy = c->face == FACE_SAD || c->face == FACE_HUNGRY ? 0.7f : c->face == FACE_SURPRISE ? 0.0f : ui.look_y;
+        const float lxx = c->face == FACE_SURPRISE ? 0.0f : ui.look_x;
         for (int side = -1; side <= 1; side += 2) {
             int32_t x = ecx + side * ex;
             if (shut && art_draw(THM_EYE_SHUT, 0, x, ey, q8x, q8x, ART_NONE, side > 0)) continue;
             art_draw(THM_EYE, 0, x, ey, q8x, q8x, ART_NONE, side > 0);
-            if (!shut) art_draw(THM_PUPIL, 0, x + (int32_t)(ui.look_x * 5.0f), ey + (int32_t)(ui.look_y * 5.0f), 256u, 256u, ART_NONE, 0);
+            if (!shut) art_draw(THM_PUPIL, 0, x + (int32_t)(lxx * 5.0f), ey + (int32_t)(lyy * 5.0f), 256u, 256u, ART_NONE, 0);
+            if (!shut && (c->face == FACE_SLEEPY || c->face == FACE_GRUMPY))   /* heavy lids */
+                lid(x, ey, er - 2, c->face == FACE_SLEEPY ? 0 : -er / 3, base);
         }
     } else {
-        eye(ecx - ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
-        eye(ecx + ex, ey, er, ui.look_x, ui.look_y, blink || c->asleep, c->persona == GENRE_AMBIENT_SPACE, c->metal >= 3);
+        const int big = c->face == FACE_SURPRISE ? 3 : 0;
+        const float lyy = c->face == FACE_SAD || c->face == FACE_HUNGRY ? 0.6f : c->face == FACE_SURPRISE ? 0.0f : ui.look_y;
+        const float lxx = c->face == FACE_SURPRISE ? 0.0f : ui.look_x;
+        const int lids = c->face == FACE_GRUMPY ? 2 : c->persona == GENRE_AMBIENT_SPACE || c->face == FACE_SLEEPY ? 1 : 0;
+        eye(ecx - ex, ey, er + big, lxx, lyy, blink || c->asleep, lids, c->metal >= 3, base);
+        eye(ecx + ex, ey, er + big, lxx, lyy, blink || c->asleep, lids, c->metal >= 3, base);
+    }
+    /* brows, cheeks and a tear, over any eyes */
+    if (!c->asleep && !c->angry && c->metal < 3) {
+        const int32_t by0 = ey - er - 6;
+        switch (c->face) {
+        case FACE_SAD: case FACE_HUNGRY:                            /* worried: the inner ends up */
+            brow(ecx - ex + er / 2, by0, -er - 2, 5, C_INK);
+            brow(ecx + ex - er / 2, by0, er + 2, 5, C_INK);
+            break;
+        case FACE_GRUMPY: case FACE_YUCK:                           /* cross: the inner ends down */
+            brow(ecx - ex + er / 2, by0 + 2, -er - 2, -4, C_INK);
+            brow(ecx + ex - er / 2, by0 + 2, er + 2, -4, C_INK);
+            break;
+        case FACE_SURPRISE:                                         /* up and away, arched */
+            curve(ecx - ex, by0 - 4, er, -3, 3, C_INK);
+            curve(ecx + ex, by0 - 4, er, -3, 3, C_INK);
+            break;
+        default: break;
+        }
+        if (c->face == FACE_HAPPY || c->face == FACE_DELIGHT || c->face == FACE_LISTEN) cheeks(ecx, ex, ey, er, base);
+        if (c->tear) {                                              /* very sad: a tear, sliding down */
+            int32_t slide = rec.calm ? 6 : (int32_t)(ui.anim % 40u) / 2;
+            ellipse(ecx - ex - er + 2, ey + er + 2 + slide, 3, 4, RGB(150, 210, 255));
+            disc(ecx - ex - er + 1, ey + er + 1 + slide, 1, RGB(235, 248, 255));
+        }
     }
     if (c->metal >= 2 && !art_has(METAL_FACE[c->metal > 3u ? 3u : c->metal])) {   /* spiky wristbands */
         box(cx - rx - 4, cy + 10, 8, 10, C_INK);
@@ -1335,6 +1441,8 @@ static void draw(void)
     res.egg = ui.mode == MODE_HATCH;
     res.angry = ui.mode == MODE_TANTRUM;
     res.stage = pet.stage;
+    res.face = ui.mode == MODE_HATCH ? FACE_CONTENT : face_now();
+    res.tear = res.face == FACE_SAD && pet.happiness < 20u;
     res.look = ui.mode == MODE_HATCH ? 0u : LOOKS[pet.fur_look % 6u];
     res.fx = ui.visitor ? GFX_DUO_RES_FOOT_X : GFX_FOOT_X;
     res.fy = GFX_FOOT_Y - (ui.mode == MODE_HURDLE ? (int32_t)(ui.jump * (24 - ui.jump)) / 4 : 0);
@@ -1350,6 +1458,8 @@ static void draw(void)
     vis.egg = 0;
     vis.angry = 0;
     vis.stage = STAGE_BABY;
+    vis.face = ui.door > 0.5f ? FACE_SURPRISE : ui.keys ? FACE_LISTEN : FACE_HAPPY;   /* a friend over is glad to be */
+    vis.tear = 0;
     vis.look = ui.visitor ? LOOKS[rec.friend_look[(ui.visitor - 1u) & 3u] % 6u] : 0u;
     vis.fx = GFX_DUO_VIS_FOOT_X;
     vis.fy = GFX_DUO_VIS_FOOT_Y;

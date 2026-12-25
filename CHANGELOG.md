@@ -16,6 +16,14 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+- **Faces.** The pets aren't stuck with an open "O" any more: when they aren't singing they wear how they feel.
+  Content (a little smile), happy (a smile, rosy cheeks), listening while you play, sad (worried brows, a frown, and a
+  tear when it's very low), hungry (a wobbly mouth, a drip), grumpy (heavy lids, a cross brow, also when it's
+  dirty or the METAL is setting in), sleepy at night, and for a moment: delighted (eyes shut with joy, a grin) at a
+  good meal, an award or a sparkle; surprised when a friend knocks, or when you come back after a while; "bleh"
+  (tongue out) at a bad meal. A visiting friend looks glad to be there. In both built-in looks, and over a theme
+  pack's eyes; a pack's mouth still sings. Calm Motion keeps the tear and the drip still.
+
 ## [0.20.0] - 2026-12-24
 
 Its sound from a computer, on one screen.

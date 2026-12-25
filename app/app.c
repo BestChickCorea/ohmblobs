@@ -394,6 +394,8 @@ static struct {
     uint8_t chord_root, chord_q, chord_ok, chord_n_seen, star_pc, star_hit, tense_note;
     uint32_t chord_at, star_at, dom_at, tense_at, tiptoe_until, sparkle_at, sparkle_big, chime_off_at, praise_at;
     uint16_t cure_h;                               /* the pet-hour (+1) of the last Cadence Cure */
+    uint8_t react;                                 /* its face for a moment (FACE_*): a meal, an award, a friend */
+    uint32_t react_until;
     uint8_t persona_preview;                       /* K4: hear an adult persona before it evolves */
     int8_t octave;
     int32_t knob_turns;                            /* K1/K2 detents: the DJ habit */
@@ -671,6 +673,10 @@ static void save_later(int pet_too, int rec_too)
 static int pet_save(void);
 static void rec_save(void);
 static uint32_t last_key_at;
+/* its face: how it's doing (the stats), or for a moment what just happened (face_now; pet_draw.h draws them) */
+enum { FACE_CONTENT, FACE_HAPPY, FACE_DELIGHT, FACE_LISTEN, FACE_SAD, FACE_HUNGRY, FACE_GRUMPY, FACE_SLEEPY,
+       FACE_SURPRISE, FACE_YUCK, FACE_COUNT };
+static void react(uint32_t face, uint32_t ms) { ui.react = (uint8_t)face; ui.react_until = ui.now + ms; }
 static void saves_step(void)             /* a quiet moment: no keys for 1.5 s, it isn't singing, no voice sounding */
 {
     int quiet;
@@ -727,6 +733,7 @@ static void award(uint32_t a)            /* earned: said, saved, and anything it
     else rec.awards_hi |= 1u << (a - 32u);
     if (pet.awards_life < 255u) pet.awards_life++;
     ui.award_new = (uint8_t)a;
+    react(FACE_DELIGHT, 2500u);
     say(0, 3, PV_SAY_EXCITED);
     song_soon(100);
     ui.award_at = ui.now ? ui.now : 1u;
@@ -1158,6 +1165,7 @@ static void feed_note(uint32_t note)
         int_text(score, t);
         text_cat(t, "% IN TASTE");
         if (score >= 75 && pet.meals_today <= MEALS_A_DAY) song_soon(60);
+        react(pet.meals_today > MEALS_A_DAY ? FACE_GRUMPY : score >= 75 ? FACE_DELIGHT : score >= 40 ? FACE_HAPPY : FACE_YUCK, 2600u);
         app_say(pet.meals_today > MEALS_A_DAY ? "STUFFED..." : score >= 75 ? "YUM!" : score >= 40 ? "NOT BAD" : "BLEH...",
                 pet.meals_today > MEALS_A_DAY ? "THAT'S A LOT FOR ONE DAY" : t);
         rec.meals++;
@@ -1637,6 +1645,7 @@ static void friend_door(uint32_t next)   /* a friend at the door (next: species 
 {
     ui.visitor = (uint8_t)next;
     ui.door = 1.0f;
+    react(next ? FACE_SURPRISE : FACE_SAD, next ? 900u : 1800u);   /* a friend! / goodbye */
     post(EV_VISITOR, next ? next - 1u : ENGINE_COUNT, 0);
     if (ui.key_moved || ui.pivot) {      /* the friend in the other key has gone: back to our own key */
         int moved = ui.key_moved;
@@ -1997,6 +2006,20 @@ static uint16_t stepping_pcs(void)       /* the song's scale; for a baby, its pe
     return m;
 }
 static int cure_ready(void) { return pet.sickness > 0u && ui.cure_h != (uint16_t)(pet.age_h + 1u); }
+/* its face: how it's doing (the stats), or for a moment what just happened. pet_draw.h draws them */
+static uint32_t face_now(void)
+{
+    if (ui.react_until && (int32_t)(ui.now - ui.react_until) < 0) return ui.react;
+    if (pet_metal_stage(pet.sickness) >= 2u) return FACE_GRUMPY;   /* (feeling edgy) */
+    if (pet.hunger < 25u) return FACE_HUNGRY;
+    if (pet.happiness < 30u) return FACE_SAD;
+    if (pet.cleanliness < 25u) return FACE_GRUMPY;
+    if (night() && ui.now - last_key_at > 8000u) return FACE_SLEEPY;
+    if (ui.keys) return FACE_LISTEN;                               /* you're playing: all ears */
+    if (pet.happiness >= 70u && pet.hunger >= 45u) return FACE_HAPPY;
+    return FACE_CONTENT;
+}
+
 static void chime(void)                  /* a little golden chime */
 {
     if (rec.cues) post(EV_BIRD_ON, 96u, 30u + 40u * rec.cues / 3u);
@@ -2006,6 +2029,7 @@ static void praise(int big)              /* a sparkle; now and then a bit of joy
 {
     ui.sparkle_at = rec.calm ? 0u : ui.now ? ui.now : 1u;
     ui.sparkle_big = (uint32_t)big;
+    if (big) react(FACE_DELIGHT, 1100u);
     if (big && ui.now - ui.praise_at > 8000u) {
         ui.praise_at = ui.now;
         pet.happiness = stat_add(pet.happiness, 1);
@@ -2769,6 +2793,7 @@ static void key_down(uint32_t k, uint32_t held_now)
     ui.look_x = ((float)k - 13.0f) / 13.0f;   /* it looks at the key you play */
     ui.look_y = 0.6f;
     habits_on_key(note, held_now);
+    if (ui.now - last_key_at > 30000u && ui.mode == MODE_HOME) react(FACE_SURPRISE, 600u);   /* oh! you're back */
     last_key_at = ui.now;
     harmony_key(note);
     trade_note_on(note, popcount(held_now));
@@ -3532,6 +3557,8 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "big_text")) *got = rec.big_text;
     else if (!strcmp(what, "zoom")) *got = (int32_t)(ui.zoom_until && (int32_t)(ui.now - ui.zoom_until) < 0);
     else if (!strcmp(what, "remote_holding")) *got = obr_holding();
+    else if (!strcmp(what, "face")) *got = (int32_t)face_now();
+    else if (!strcmp(what, "happiness")) *got = pet.happiness;
     else if (!strcmp(what, "tone")) *got = rec.tone;
     else if (!strcmp(what, "echo_level")) *got = rec.echo;
     else if (!strcmp(what, "preset")) *got = pet.preset;

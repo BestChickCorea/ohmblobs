@@ -1,0 +1,23 @@
+# Its faces (0.21.0): how it's doing, and a moment's reaction (FACE_*: 0 content, 1 happy, 2 delight, 3 listening,
+# 4 sad, 5 hungry, 6 grumpy, 7 sleepy, 8 surprised, 9 yuck)
+wait 900
+tap PLAY
+wait 2400
+tap PLAY
+wait 3000
+# newly hatched and well fed: happy
+expect face 1
+# you play: all ears
+key 0 down
+wait 200
+expect face 3
+key 0 up
+wait 200
+# away for a while, then a note: oh! you're back
+wait 32000
+key 4 down
+wait 100
+expect face 8
+key 4 up
+wait 1200
+expect face 1
