@@ -16,11 +16,15 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-24
+
 - **Fixed:** buttons held from a computer (the assistant's SEL + ENV, SEL + HOME, SEL + a knob) were sometimes let go
   mid-press on a real FM-1, so SEL + ENV opened feeding instead of the Walking Path. The 12-second "the computer has
   gone" timer compared two clocks unsigned, and a message stamped a millisecond ahead of the frame read as weeks
   gone. The same slip could drop the Controls page's "wait for Save" hold and save its edits early. Found by the
   assistant's page check on a real FM-1.
+
+The saved pet and records carry over unchanged.
 
 ## [0.21.0] - 2026-12-24
 
