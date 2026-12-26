@@ -9,6 +9,9 @@ Install on the FM-1 (when this folder has "{{NAME}} Installer.html"): open it in
 connect the FM-1 by USB, straight to the computer, press Connect, allow MIDI, then Install.
 Back up first, on the same page, and once with M-Flasher (the whole FM-1).
 
+In your DAW: the VST3 / AU plugin is on the releases page, for Mac and Windows:
+https://github.com/BestChickCorea/ohmblobs/releases/latest (Ohmblobs-Plugin-Mac.zip, -Windows.zip).
+
 Things to try in the emulator
 1. SELECT (arrow keys) picks an egg, PRESETS (up/down) its voice; play the keys (A to ').
    PLAY (Space) hatches it.

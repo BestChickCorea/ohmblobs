@@ -34,6 +34,12 @@ if command -v node >/dev/null 2>&1; then
     node tests/web/theme_pack_test.mjs build/sketch.thm | tail -1 | grep -q "all ok" && echo "  ok   the browser's packer" || { echo "  FAIL the browser's packer"; fail=1; }
 fi
 [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1 && node tests/web/emu_smoke.mjs app/build/emu/app.wasm | tail -1
+# the plugin (plugin/): its compile flags still the emulator's, and its core (cmake, when there is one)
+tools/plugin_flags.py --check 2>/dev/null | tail -1 | grep -q "match" && echo "  ok   plugin flags" || { echo "FAIL plugin flags: run tools/plugin_flags.py"; fail=1; }
+if command -v cmake >/dev/null 2>&1; then
+    if cmake -S plugin -B build/plugin-core -DCMAKE_BUILD_TYPE=Release -DOB_CORE_ONLY=ON >/dev/null && cmake --build build/plugin-core --target obcore_test -j2 >/dev/null 2>&1 \
+        && build/plugin-core/obcore_test | tail -1 | grep -q "all ok"; then echo "  ok   plugin core"; else echo "FAIL plugin core"; fail=1; fi
+fi
 # the assistant (tools/ohmblobs-mcp): its copy of the manual, and every tool against the firmware itself
 node tools/ohmblobs-mcp/make_guide_json.mjs --check || fail=1
 if [ -f app/build/emu/app.wasm ] && command -v node >/dev/null 2>&1; then

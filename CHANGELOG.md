@@ -16,6 +16,16 @@ Each entry also says whether the saved pet carries over (its record has its own 
 
 ## [Unreleased]
 
+- **New: Ohmblobs in your DAW.** The whole pet as a VST3 and AU instrument (`plugin/`), for a Mac (VST3 + AU,
+  Apple silicon and Intel) and Windows (VST3): the same code as the FM-1 and the emulator, with its screen, knobs,
+  buttons and keys in the plugin window. MIDI notes play its keys and it sings back; each project keeps its own
+  blob, saved with the song. Not signed by Apple: the zip's *How to install.txt* has the one Terminal line that lets
+  it run. GitHub builds both, checks them with pluginval (and auval on the Mac), and attaches
+  `Ohmblobs-Plugin-Mac.zip` and `Ohmblobs-Plugin-Windows.zip` to each release. Built with DPF (ISC).
+- The README, the front page, the manual (a new "In your DAW" section, and the assistant's copy of it), the
+  installer, the emulator and READ_ME_FIRST all point to it.
+- The firmware itself is unchanged; the pet's record carries over.
+
 ## [0.21.1] - 2026-12-24
 
 - **Fixed:** buttons held from a computer (the assistant's SEL + ENV, SEL + HOME, SEL + a knob) were sometimes let go

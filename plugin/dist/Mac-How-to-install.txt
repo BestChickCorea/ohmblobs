@@ -1,0 +1,32 @@
+OHMBLOBS: THE PLUGIN, FOR A MAC (VST3 and AU, Apple silicon and Intel)
+=====================================================================
+
+The whole pet, in your DAW: its screen and panel in the plugin's window. It hears the notes you play, sings back,
+and lives in your project (each song has its own blob, saved with it).
+
+1. INSTALL
+   Copy  Ohmblobs.component  to  ~/Library/Audio/Plug-Ins/Components   (AU: Logic, GarageBand, MainStage...)
+   Copy  Ohmblobs.vst3       to  ~/Library/Audio/Plug-Ins/VST3         (VST3: Ableton Live, Bitwig, Reaper...)
+   (~ is your home folder. In the Finder: Go > Go to Folder..., then paste the path.)
+
+2. LET IT RUN (once)
+   This plugin isn't signed by Apple, so macOS blocks it at first. Open Terminal and paste this line, then press
+   Return:
+
+     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Ohmblobs.component ~/Library/Audio/Plug-Ins/VST3/Ohmblobs.vst3
+
+   It removes the "downloaded from the internet" mark from those two files. Nothing else changes.
+
+3. OPEN YOUR DAW
+   Look for Ohmblobs among the instruments (maker: BestChickCorea), on a MIDI or instrument track. In Logic, if it
+   doesn't show, restart Logic once (it checks new Audio Units at start).
+
+PLAYING WITH IT
+   - Its keys: your DAW's MIDI notes, its keys on screen, or your computer keys (A S D F G H J K L ; ' white,
+     W E R Y U O P black; Z X move the octave; Space is PLAY). Click the plugin window first.
+   - SEL + a button: click SEL (it lights), then the button. Holding Shift holds SEL too.
+   - Knobs: drag up or down, or scroll.
+   - One blob per DAW session for now: a second Ohmblobs stays quiet and says so.
+   - The manual: https://bestchickcorea.github.io/ohmblobs/manual/
+
+Unofficial: not made or endorsed by M-VAVE. MPL-2.0; see LICENSE and THIRD-PARTY-NOTICES.txt.

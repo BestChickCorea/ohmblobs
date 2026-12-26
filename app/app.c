@@ -3504,6 +3504,10 @@ void app_backup_restored(void)           /* a pet from a backup: it walks in */
 
 #include "remote.inc"                    /* the controls over USB, for a computer */
 
+#ifdef PLAT_WEB
+int app_lowest_note(void) { return (int)key_note(0); }   /* the plugin's: where the DAW's notes land (plugin/core) */
+#endif
+
 #ifdef PLAT_HOST
 int app_expect(const char *what, int *got)
 {

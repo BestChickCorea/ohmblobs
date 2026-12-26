@@ -231,7 +231,8 @@ def main():
     html = with_controls(html)
 
     out.mkdir(parents=True, exist_ok=True)
-    (out / INSTALLER).write_text(styled(html), encoding="utf-8")
+    from plugin_note import with_plugin_note  # the VST3 / AU plugin, for a DAW
+    (out / INSTALLER).write_text(styled(with_plugin_note(html)), encoding="utf-8")
     print(f"installer {out / INSTALLER} ({len(html) // 1024} KB): {name} {version}, {product}, "
           f"sha256 {hashlib.sha256(raw).hexdigest()[:12]}")
 

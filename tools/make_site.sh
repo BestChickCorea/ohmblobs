@@ -68,6 +68,8 @@ if i >= 0 and "mflasher" not in s:
     open(p, "w", encoding="utf-8").write(s)
 PY
 fi
+# the installer: the plugin, for a DAW
+[ -f "$OUT/install/index.html" ] && python3 tools/plugin_note.py "$OUT/install/index.html"
 # the installer's second tab: Controls (the same page as controls/)
 if [ -f "$OUT/install/index.html" ]; then
     python3 - "$OUT/install/index.html" <<'PY'

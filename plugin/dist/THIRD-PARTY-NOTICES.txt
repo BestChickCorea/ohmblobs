@@ -1,0 +1,15 @@
+Ohmblobs's plugin (MPL-2.0: see LICENSE) is built from:
+
+  Ohmblobs                https://github.com/BestChickCorea/ohmblobs                    MPL-2.0
+  fm1-base (the FM-1 platform and its simulator)  https://github.com/charlesvestal/fm1-base   MPL-2.0, with the parts
+                          listed in its LICENSING.md under their own licences
+  DPF, the DISTRHO Plugin Framework (the VST3 and AU parts, the window)
+                          https://github.com/DISTRHO/DPF    ISC: Copyright (C) 2012-2026 Filipe Coelho
+  pugl (DPF's windows)    https://github.com/DISTRHO/pugl   ISC: Copyright 2012-2022 David Robillard
+  NanoVG (DPF's drawing)  https://github.com/memononen/nanovg   zlib: Copyright (c) 2013 Mikko Mononen
+  The DejaVu Sans font (in DPF)   Bitstream Vera / DejaVu licence
+
+Their full licence texts are in the source: plugin/dpf/LICENSE, plugin/dpf/dgl/src/pugl-upstream/COPYING,
+plugin/dpf/dgl/src/nanovg/LICENSE.txt, and fm1-base's LICENSES/.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Unit is a trademark of Apple Inc.

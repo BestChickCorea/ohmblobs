@@ -12,7 +12,8 @@ trains your ear along the way. Unofficial: not made or endorsed by M-VAVE.</p>
 <a href="https://bestchickcorea.github.io/ohmblobs/controls/"><b>🎛️ Controls</b></a> &nbsp;·&nbsp;
 <a href="https://bestchickcorea.github.io/ohmblobs/manual/"><b>📖 Manual</b></a> &nbsp;·&nbsp;
 <a href="https://bestchickcorea.github.io/ohmblobs/studio/"><b>🎨 Theme Studio</b></a> &nbsp;·&nbsp;
-<a href="https://github.com/BestChickCorea/ohmblobs/releases/latest/download/Ohmblobs.mcpb"><b>🤖 Assistant</b></a>
+<a href="https://github.com/BestChickCorea/ohmblobs/releases/latest/download/Ohmblobs.mcpb"><b>🤖 Assistant</b></a> &nbsp;·&nbsp;
+<a href="#-keep-one-in-your-daw"><b>🎹 VST3 / AU plugin</b></a>
 </p>
 
 ## Come say hi
@@ -52,6 +53,19 @@ Doodle new looks for your pet and its town, and send them straight to the FM-1.
 <a href="https://bestchickcorea.github.io/ohmblobs/kit/ohmblobs-theme-kit.zip"><img src="docs/readme/kit.png" width="100%" alt="A theme pack drawn in the Sketchbook style"></a>
 <h3><a href="https://bestchickcorea.github.io/ohmblobs/kit/ohmblobs-theme-kit.zip">🧰 Grab the theme kit</a></h3>
 Templates, dot swatches and an artist's guide in one zip, for drawing a whole theme pack of your own.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="#-keep-one-in-your-daw"><img src="docs/readme/plugin.png" width="100%" alt="The Ohmblobs plugin in a DAW: the pet's screen, knobs, buttons and keys"></a>
+</td>
+<td width="50%" valign="top">
+<h3>🎹 Keep one in your DAW</h3>
+The whole pet as a <b>VST3 and AU instrument</b>: its screen and panel in the plugin window. Play it from a MIDI track and it
+sings back, and every song keeps its own blob, saved with the project.<br><br>
+<a href="https://github.com/BestChickCorea/ohmblobs/releases/latest/download/Ohmblobs-Plugin-Mac.zip"><b>Mac</b></a> (VST3 + AU, Apple silicon and Intel) &nbsp;·&nbsp;
+<a href="https://github.com/BestChickCorea/ohmblobs/releases/latest/download/Ohmblobs-Plugin-Windows.zip"><b>Windows</b></a> (VST3, 64-bit)<br>
+<sub>Not signed by Apple: the zip's <i>How to install.txt</i> has the one Terminal line that lets it run (<a href="plugin/">more</a>).</sub>
 </td>
 </tr>
 </table>

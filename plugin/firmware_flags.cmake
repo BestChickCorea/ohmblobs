@@ -1,0 +1,48 @@
+# made by tools/plugin_flags.py from the browser emulator's build: the same firmware, compiled the same way
+set(OB_FW_UNITS
+  "${OB_ROOT}/app/pet/pet_music.c"
+  "${OB_ROOT}/app/pet/pet_seq.c"
+  "${OB_ROOT}/app/pet/pet_voice.c"
+)
+set(OB_FW_UNIT_FLAGS
+  "-std=gnu99"
+  "-DPLAT_HOST"
+  "-DPLAT_WEB"
+  "-DFM1B_BACKUP=1"
+  "-DFM1B_RES=1"
+  "-DFM1B_LCD_PANEL=1"
+  "-DFM1B_COMPANION=1"
+  "-DFELUCCA_ID=\"FM-1_11800\""
+  "-DFM1B_BACKUP_EXT=\"pet\""
+  "-I${OB_ROOT}/base/host"
+  "-I${OB_ROOT}/base/device"
+  "-I${OB_ROOT}/base/include"
+  "-I${OB_ROOT}/base/lib"
+  "-I${OB_ROOT}/app"
+  "-I${OB_ROOT}/app/build/gen"
+  "-I${OB_ROOT}/app/pet"
+  "-I${OB_ROOT}/app/pet"
+)
+set(OB_FW_MAIN "${OB_ROOT}/base/web/emu/emu_web.c")
+set(OB_FW_MAIN_FLAGS
+  "-std=gnu99"
+  "-DPLAT_HOST"
+  "-DPLAT_WEB"
+  "-DFM1B_BACKUP=1"
+  "-DFM1B_RES=1"
+  "-DFM1B_LCD_PANEL=1"
+  "-DFM1B_COMPANION=1"
+  "-DFELUCCA_ID=\"FM-1_11800\""
+  "-DFM1B_BACKUP_EXT=\"pet\""
+  "-DFM1B_EMU_RESAMPLE=1"
+  "-DFM1B_EMU_MIDI=1"
+  "-DFM1B_EMU_PORT=1"
+  "-DFM1B_EMU_DATA=1"
+  "-I${OB_ROOT}/base/host"
+  "-I${OB_ROOT}/base/device"
+  "-I${OB_ROOT}/base/include"
+  "-I${OB_ROOT}/base/lib"
+  "-I${OB_ROOT}/app"
+  "-I${OB_ROOT}/app/build/gen"
+  "-I${OB_ROOT}/app/pet"
+)
