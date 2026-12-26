@@ -79,7 +79,7 @@ jobs:
           cmake --build build/plugin -j4
           (cd build/plugin && ctest --output-on-failure)
           lipo -info build/plugin/bin/Ohmblobs.component/Contents/MacOS/Ohmblobs
-      - name: Sign ad hoc (Apple silicon runs nothing unsigned; not notarized)
+      - name: Sign ad hoc (Apple silicon runs nothing unsigned, and this is not notarized)
         run: |
           codesign --force --deep --sign - build/plugin/bin/Ohmblobs.component
           codesign --force --deep --sign - build/plugin/bin/Ohmblobs.vst3
@@ -111,7 +111,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { path: dl, merge-multiple: true }
-      - name: Upload (the release workflow makes the release: wait for it)
+      - name: Upload (once the release workflow has made the release)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
