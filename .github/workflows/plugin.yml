@@ -16,12 +16,15 @@ permissions:
 jobs:
   linux:
     name: Firmware headers, the core's test, Windows VST3 (cross), Linux check
+    timeout-minutes: 60
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
       - name: Tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q cmake mingw-w64 libx11-dev libgl1-mesa-dev libxext-dev libxrandr-dev libxcursor-dev xvfb
+        timeout-minutes: 15
+        env: { DEBIAN_FRONTEND: noninteractive }
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends cmake mingw-w64 libx11-dev libgl1-mesa-dev libxext-dev libxrandr-dev libxcursor-dev xvfb
       - name: The firmware's generated headers (and the host simulator)
         run: python3 base/tools/build.py app --host
       - uses: actions/upload-artifact@v4
@@ -51,6 +54,7 @@ jobs:
   windows-check:
     name: pluginval on Windows
     needs: linux
+    timeout-minutes: 60
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -67,6 +71,7 @@ jobs:
   mac:
     name: Mac VST3 + AU (universal), auval and pluginval
     needs: linux
+    timeout-minutes: 60
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
